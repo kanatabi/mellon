@@ -23,6 +23,7 @@ import type {
 	SecretPayload,
 	TagCount,
 	SearchResults,
+	FinanceMeta,
 	NotificationPage,
 	NotificationQuery,
 	TaskComment,
@@ -427,6 +428,9 @@ export const client: AdminApi = {
 		call<void>(`/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}`, {
 			method: 'DELETE'
 		}),
+
+	// ---- finance (lumen internal/finance, M0 wire) ----
+	financeMeta: () => call<FinanceMeta>('/finance/v1'),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

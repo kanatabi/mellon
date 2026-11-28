@@ -45,6 +45,7 @@ import type {
 	SecretPath,
 	SearchResults,
 	TagCount,
+	FinanceMeta,
 	NotificationPage,
 	TaskComment,
 	TaskCreateInput,
@@ -585,6 +586,11 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 			call<void>('DELETE', `/admin/tasks/${enc(taskId)}/comments/${enc(commentId)}`, {
 				op: 'tasks.comments.delete'
 			}),
+
+		// --- finance (lumen internal/finance, M0 wire) ---
+		// The API root is versioned in the path; the workspace/plan/expense
+		// verbs join it with their milestones.
+		financeMeta: () => call<FinanceMeta>('GET', '/admin/finance/v1', { op: 'finance.meta' }),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

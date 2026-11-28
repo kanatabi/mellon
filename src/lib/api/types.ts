@@ -451,6 +451,15 @@ export interface TaskPatchInput {
 	assignedTo?: string | null;
 }
 
+/** The finance API root's capability reply (lumen /admin/finance/v1). The
+ *  path version is the contract; the portal confirms the mount before it
+ *  offers the workspace UI. */
+export interface FinanceMeta {
+	app: string;
+	apiVersion: string;
+	defaultCurrency: string;
+}
+
 export interface NotificationQuery {
 	unread?: boolean;
 	/** Opaque cursor from the previous page's `nextBefore`. */
@@ -703,6 +712,11 @@ export interface AdminApi {
 	taskSubtaskDelete(taskId: string, subtaskId: string): Promise<void>;
 	taskCommentCreate(taskId: string, body: string): Promise<TaskComment>;
 	taskCommentDelete(taskId: string, commentId: string): Promise<void>;
+
+	// ---- finance (lumen internal/finance, M0 wire) ----
+	/** The versioned API root: app, apiVersion, defaultCurrency. The
+	 *  workspace/plan/expense methods land with their milestones. */
+	financeMeta(): Promise<FinanceMeta>;
 
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster

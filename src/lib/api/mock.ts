@@ -9,6 +9,7 @@ import { slugify } from '../slug.ts';
 import type {
 	EstateRow,
 	AdminPhoto,
+	FinanceMeta,
 	NotificationItem,
 	NotificationPage,
 	NotificationQuery,
@@ -2231,6 +2232,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				if (comment.authorId !== actor.id && roleOf(project) !== 'admin')
 					throw new AdminApiError(403, 'forbidden');
 				taskComments = taskComments.filter((row) => row.id !== comment.id);
+			},
+
+			// ---- finance (lumen internal/finance, M0 wire) ----
+			async financeMeta() {
+				return { app: 'finance', apiVersion: 'v1', defaultCurrency: 'IDR' } satisfies FinanceMeta;
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----

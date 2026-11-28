@@ -112,6 +112,11 @@ export const ROUTE_TABLE: RouteClass[] = [
 		note: 'timezone-aware stats rollup (X-Client-Timezone)'
 	},
 	{
+		prefix: '/admin/finance',
+		upstream: 'cms',
+		note: 'the finance app: versioned API root + workspaces/plans/expenses (env DB)'
+	},
+	{
 		prefix: '/admin/notifications',
 		upstream: 'admin',
 		note: 'the bell: list, unread count, mark-read, mark-all (no send door)'

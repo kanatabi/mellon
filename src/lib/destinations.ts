@@ -7,9 +7,11 @@ import {
 	LayoutGrid,
 	ListTodo,
 	Tag,
-	Users
+	Users,
+	Wallet
 } from 'lucide-svelte';
 import type { Command } from './commands.ts';
+import { FINANCE_SCOPES } from './finance/scopes.ts';
 
 /**
  * The destination table — ONE truth for the rail AND the palette.
@@ -31,6 +33,9 @@ export interface Destination {
 	/** Palette search text when the rail's label is terser than the door
 	 *  (`Vault · edit values`). Falls back to `label`. */
 	paletteTitle?: string;
+	/** ANY-OF requirement for THIS row. The group gate (if any) still
+	 *  applies; a group whose rows all fail is dropped. */
+	scopes?: string[];
 	hue: string;
 	/** Display-only today (no sequence handler exists) — kept for the rows
 	 *  that already advertise one. */
@@ -64,11 +69,27 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
 	},
 	{
 		label: 'Tools',
-		// any of the three grants opens the workspace door; the page's own 403
-		// stays the page's business (courtesy gate only).
-		scopes: ['tasks:create', 'tasks:update', 'tasks:manage'],
 		items: [
-			{ id: 'go.tasks', href: '/tasks', icon: ListTodo, label: 'Tasks', hue: 'var(--accent-teal)' }
+			{
+				id: 'go.tasks',
+				href: '/tasks',
+				icon: ListTodo,
+				label: 'Tasks',
+				hue: 'var(--accent-teal)',
+				// any of the three grants opens the workspace door; the page's
+				// own 403 stays the page's business (courtesy gate only).
+				scopes: ['tasks:create', 'tasks:update', 'tasks:manage']
+			},
+			{
+				id: 'go.finance',
+				href: '/finance',
+				icon: Wallet,
+				label: 'Finance',
+				hue: 'var(--accent-teal)',
+				// ANY finance scope opens the app shell; the granular reads and
+				// writes are enforced by lumen per route.
+				scopes: [...FINANCE_SCOPES]
+			}
 		]
 	},
 	{
@@ -148,9 +169,19 @@ export function groupHeld(group: DestinationGroup, held: (scope: string) => bool
 			: true;
 }
 
-/** The filtered table — the rail renders it, the palette derives from it. */
+/** Row visibility inside a held group: no row requirement = everyone;
+ *  `scopes` = ANY of them (finance's mixed read/write grants). */
+export function itemHeld(item: Destination, held: (scope: string) => boolean): boolean {
+	return item.scopes === undefined ? true : item.scopes.some(held);
+}
+
+/** The filtered table — the rail renders it, the palette derives from it.
+ *  Groups are filtered first, then rows; a group with no visible row is
+ *  dropped so the rail never shows an empty section. */
 export function visibleDestinationGroups(held: (scope: string) => boolean): DestinationGroup[] {
-	return DESTINATION_GROUPS.filter((group) => groupHeld(group, held));
+	return DESTINATION_GROUPS.filter((group) => groupHeld(group, held))
+		.map((group) => ({ ...group, items: group.items.filter((item) => itemHeld(item, held)) }))
+		.filter((group) => group.items.length > 0);
 }
 
 /** The palette's `go to` rows: one per visible destination, scope-gated by

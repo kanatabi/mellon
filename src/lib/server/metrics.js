@@ -110,6 +110,8 @@ export const OP = {
 	TasksSubtaskDelete: 'tasks.subtasks.delete',
 	TasksCommentCreate: 'tasks.comments.create',
 	TasksCommentDelete: 'tasks.comments.delete',
+	// the finance app (lumen internal/finance; cms plane)
+	FinanceMeta: 'finance.meta',
 	// the estate-generic bell (lumen internal/notifications; admin plane).
 	// The SEND door is absent by design: it is app-to-app, never a portal verb.
 	NotificationsList: 'notifications.list',

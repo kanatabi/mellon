@@ -256,6 +256,10 @@ async function route(ctx: Ctx) {
 		}
 	}
 
+	// --- finance (the app's versioned API root; M0 wire) ---
+	if (p[0] === 'finance' && p[1] === 'v1' && p.length === 2 && request.method === 'GET')
+		return json(await api.financeMeta());
+
 	// --- tasks + notifications (the app-center; the SEND door is NOT here —
 	//     it is app-to-app and never rides the portal's relay) ---
 	const zone = request.headers.get('X-Client-Timezone') ?? undefined;

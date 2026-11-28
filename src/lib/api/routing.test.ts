@@ -78,7 +78,10 @@ describe('route-class table — CMS plane (CMS_URL)', () => {
 		['task subtasks', '/admin/tasks/t1/subtasks/s1'],
 		['task invite inbox', '/admin/task-invites'],
 		['task invite accept', '/admin/task-invites/i1/accept'],
-		['task stats', '/admin/task-stats']
+		['task stats', '/admin/task-stats'],
+		['finance api root', '/admin/finance/v1'],
+		['finance workspaces', '/admin/finance/v1/workspaces'],
+		['finance expense detail', '/admin/finance/v1/expenses/e1']
 	])('%s routes to cms', (_name, path) => {
 		expect(upstreamFor(path)).toBe('cms');
 	});
@@ -96,6 +99,7 @@ describe('route-class table — discipline', () => {
 		expect(() => upstreamFor('/apify')).toThrow(RoutingError); // not /api
 		expect(() => upstreamFor('/administrator/posts')).toThrow(RoutingError);
 		expect(() => upstreamFor('/admin/tasks-archive')).toThrow(RoutingError); // not /admin/tasks
+		expect(() => upstreamFor('/admin/finance-archive')).toThrow(RoutingError); // not /admin/finance
 		expect(() => upstreamFor('/admin/task-project')).toThrow(RoutingError); // not /admin/task-projects
 		expect(() => upstreamFor('/admin')).toThrow(RoutingError); // bare prefix is no class
 	});

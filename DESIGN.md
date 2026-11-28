@@ -732,6 +732,16 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
     navigations and cleared on close. Scope courtesy: affordances hidden
     without the matching scope; the drawer degrades read-only without
     `tasks:update`.
+- **Finance (`/finance`)** — the second app (M0 shell, 2026-11-29). The rail
+  shows it for ANY of the eleven `finance:*` scopes (the Tools group now
+  gates each row independently — Tasks and Finance never bleed), the route is
+  `cms` in the dual-upstream table, and the server load gates on a finance
+  scope + confirms the versioned API root (`/admin/finance/v1`: app,
+  apiVersion, default currency) through the same-origin relay. A missing
+  scope answers 403 during the load; a cms without finance mounted answers
+  that status honestly instead of a 500. The workspace sub-sidebar, plan and
+  period selectors and the budget/expense surfaces land with M1–M7; the
+  portal-native shell and tokens are the contract they build on.
 - **The notifications bell** (topbar): the count is the layout load's
   fail-soft read (0 on an outage — never a 503); the panel is
   PULL-ON-OPEN (mounted per open, one `limit=20` read, no polling) with

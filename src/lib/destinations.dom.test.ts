@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { destinationCommands, visibleDestinationGroups } from './destinations.ts';
+import { FINANCE_SCOPES } from './finance/scopes.ts';
 
 const nav = () => {};
 
@@ -13,6 +14,24 @@ describe('the destination table (rail + palette, one truth)', () => {
 		}
 		const none = visibleDestinationGroups(heldOf([]));
 		expect(none.some((g) => g.items.some((i) => i.href === '/tasks'))).toBe(false);
+	});
+
+	it('offers Finance when ANY finance scope is held, and never otherwise', () => {
+		for (const scope of FINANCE_SCOPES) {
+			const groups = visibleDestinationGroups(heldOf([scope]));
+			expect(groups.some((g) => g.items.some((i) => i.href === '/finance'))).toBe(true);
+		}
+		const none = visibleDestinationGroups(heldOf([]));
+		expect(none.some((g) => g.items.some((i) => i.href === '/finance'))).toBe(false);
+	});
+
+	it('gates each Tools row independently (tasks and finance never bleed)', () => {
+		const tasksOnly = visibleDestinationGroups(heldOf(['tasks:create']));
+		expect(tasksOnly.flatMap((g) => g.items).map((i) => i.href)).toEqual(['/', '/tasks']);
+		const financeOnly = visibleDestinationGroups(heldOf(['finance:plan.read']));
+		expect(financeOnly.flatMap((g) => g.items).map((i) => i.href)).toEqual(['/', '/finance']);
+		const neither = visibleDestinationGroups(heldOf(['content:manage']));
+		expect(neither.some((g) => g.label === 'Tools')).toBe(false);
 	});
 
 	it('gates the control plane and admin groups on their scopes', () => {
