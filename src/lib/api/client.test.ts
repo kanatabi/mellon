@@ -105,3 +105,38 @@ describe('browser client tasks surface — relay paths + timezone', () => {
 		expect(errorText(e)).toBe(copy);
 	});
 });
+
+describe('browser client finance surface — version + errors', () => {
+	type Sent = { url: string; method: string; ifMatch?: string | null };
+	let sent: Sent[] = [];
+	function stub(status = 200, body: unknown = {}) {
+		sent = [];
+		vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+			const headers = new Headers(init?.headers);
+			sent.push({
+				url: String(input),
+				method: init?.method ?? 'GET',
+				ifMatch: headers.get('If-Match')
+			});
+			return new Response(JSON.stringify(body), { status });
+		});
+	}
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('omits If-Match when the caller supplies no version (lumen answers 428)', async () => {
+		stub(428, { error: 'If-Match (or expectedVersion) is required' });
+		await client.financeWorkspaceUpdate('w1', { name: 'Family' }).catch(() => {});
+		expect(sent).toHaveLength(1);
+		expect(sent[0].ifMatch).toBeNull();
+	});
+
+	it('sends If-Match for a versioned update and preserves 409 details', async () => {
+		stub(409, { error: 'version conflict', currentVersion: 4 });
+		const e = (await client
+			.financeWorkspaceUpdate('w1', { name: 'Family' }, 3)
+			.catch((x) => x)) as ApiError;
+		expect(sent[0].ifMatch).toBe('3');
+		expect(e.status).toBe(409);
+		expect(e.details).toEqual({ currentVersion: 4 });
+	});
+});

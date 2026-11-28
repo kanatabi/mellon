@@ -207,7 +207,10 @@ export class AdminApiError extends Error {
 		 * answered — the same id both services' logs print. Never rendered in
 		 * UI copy (ghost-field doctrine: the wire message renders verbatim);
 		 * it rides for logs and support escalation. */
-		readonly requestId?: string
+		readonly requestId?: string,
+		/** Structured error fields (e.g. `currentVersion` on a 409); the
+		 *  relay forwards them and the UI can refetch the conflicted row. */
+		readonly details?: Record<string, unknown>
 	) {
 		super(message);
 		this.name = 'AdminApiError';
@@ -458,6 +461,82 @@ export interface FinanceMeta {
 	app: string;
 	apiVersion: string;
 	defaultCurrency: string;
+}
+
+/** The effective action set: estate scopes ∩ workspace role. `read` means
+ *  any read grant; writes are granular; workspaceManage needs the admin
+ *  role AND finance:workspace.manage. */
+export interface FinancePermissions {
+	read: boolean;
+	workspaceRead: boolean;
+	planRead: boolean;
+	expenseRead: boolean;
+	analysisRead: boolean;
+	contributionRead: boolean;
+	planWrite: boolean;
+	budgetWrite: boolean;
+	expenseWrite: boolean;
+	contributionWrite: boolean;
+	workspaceManage: boolean;
+}
+
+export type FinanceRole = 'admin' | 'member';
+
+/** One membership-scoped money space. `role` and `permissions` describe the
+ *  CALLER; the same workspace looks different to another member. */
+export interface FinanceWorkspace {
+	id: string;
+	name: string;
+	defaultCurrency: string;
+	timezone: string;
+	role: FinanceRole;
+	version: number;
+	createdAt: string;
+	archivedAt: string | null;
+	permissions: FinancePermissions;
+}
+
+export interface FinanceMember {
+	userId: string;
+	username: string;
+	name: string;
+	role: FinanceRole;
+	invitedBy: string | null;
+	joinedAt: string;
+}
+
+/** The invite typeahead's person (id + immutable username + display name;
+ *  email is a match key and never a response field). */
+export interface FinancePerson {
+	id: string;
+	username: string;
+	name: string;
+}
+
+/** A pending workspace invitation. Inviter/workspace names are read-only
+ *  labels hydrated by lumen; ids remain the keys. */
+export interface FinanceInvite {
+	id: string;
+	workspaceId: string;
+	workspaceName: string;
+	inviterId: string;
+	inviterName: string;
+	inviteeId: string;
+	role: FinanceRole;
+	expiresAt: string;
+	createdAt: string;
+}
+
+export interface FinanceWorkspaceCreate {
+	name: string;
+	defaultCurrency?: string;
+	timezone?: string;
+}
+
+export interface FinanceWorkspacePatch {
+	name?: string;
+	defaultCurrency?: string;
+	timezone?: string;
 }
 
 export interface NotificationQuery {
@@ -713,10 +792,43 @@ export interface AdminApi {
 	taskCommentCreate(taskId: string, body: string): Promise<TaskComment>;
 	taskCommentDelete(taskId: string, commentId: string): Promise<void>;
 
-	// ---- finance (lumen internal/finance, M0 wire) ----
-	/** The versioned API root: app, apiVersion, defaultCurrency. The
-	 *  workspace/plan/expense methods land with their milestones. */
+	// ---- finance (lumen internal/finance, M0/M1 wire) ----
+	/** The versioned API root: app, apiVersion, defaultCurrency. */
 	financeMeta(): Promise<FinanceMeta>;
+	/** The caller's live memberships, each with role + effective permissions. */
+	financeWorkspaces(): Promise<FinanceWorkspace[]>;
+	/** Create a workspace; the caller becomes its first admin. Requires
+	 *  finance:workspace.manage. */
+	financeWorkspaceCreate(input: FinanceWorkspaceCreate): Promise<FinanceWorkspace>;
+	financeWorkspaceGet(id: string): Promise<FinanceWorkspace>;
+	/** Whole-snapshot optimistic write: expectedVersion must match the row
+	 *  (If-Match); 409 carries currentVersion. Admin-only under the role. */
+	financeWorkspaceUpdate(
+		id: string,
+		patch: FinanceWorkspacePatch,
+		expectedVersion?: number
+	): Promise<FinanceWorkspace>;
+	financeWorkspaceArchive(id: string): Promise<void>;
+	/** Roster with display names hydrated through the identity door. */
+	financeMembers(id: string): Promise<FinanceMember[]>;
+	/** Invite by immutable username; duplicate pending invites upsert the TTL. */
+	financeInviteCreate(
+		workspaceId: string,
+		username: string,
+		role?: FinanceRole
+	): Promise<FinanceInvite>;
+	/** Workspace-admin people search (username/display-name prefix or exact
+	 *  email); members are excluded. Requires finance:workspace.manage. */
+	financePeople(workspaceId: string, q: string, limit?: number): Promise<FinancePerson[]>;
+	/** The caller's pending inbox. */
+	financeInvites(): Promise<FinanceInvite[]>;
+	/** 410 when the 7-day TTL passed (the row is consumed); 404 otherwise. */
+	financeInviteAccept(id: string): Promise<FinanceInvite>;
+	financeInviteDecline(id: string): Promise<void>;
+	financeInviteRevoke(workspaceId: string, inviteId: string): Promise<void>;
+	financeMemberRole(workspaceId: string, userId: string, role: FinanceRole): Promise<FinanceMember>;
+	/** Removing the last admin is a 409; removing yourself needs another admin. */
+	financeMemberRemove(workspaceId: string, userId: string): Promise<void>;
 
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster

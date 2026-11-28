@@ -112,6 +112,20 @@ export const OP = {
 	TasksCommentDelete: 'tasks.comments.delete',
 	// the finance app (lumen internal/finance; cms plane)
 	FinanceMeta: 'finance.meta',
+	FinanceWorkspaces: 'finance.workspaces',
+	FinanceWorkspaceCreate: 'finance.workspaces.create',
+	FinanceWorkspaceRead: 'finance.workspaces.read',
+	FinanceWorkspaceUpdate: 'finance.workspaces.update',
+	FinanceWorkspaceArchive: 'finance.workspaces.archive',
+	FinanceMembersList: 'finance.members.list',
+	FinancePeople: 'finance.people',
+	FinanceMemberRole: 'finance.members.role',
+	FinanceMemberRemove: 'finance.members.remove',
+	FinanceInvitesCreate: 'finance.invites.create',
+	FinanceInvitesList: 'finance.invites.list',
+	FinanceInvitesAccept: 'finance.invites.accept',
+	FinanceInvitesDecline: 'finance.invites.decline',
+	FinanceInvitesRevoke: 'finance.invites.revoke',
 	// the estate-generic bell (lumen internal/notifications; admin plane).
 	// The SEND door is absent by design: it is app-to-app, never a portal verb.
 	NotificationsList: 'notifications.list',

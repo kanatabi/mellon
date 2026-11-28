@@ -46,6 +46,12 @@ import type {
 	SearchResults,
 	TagCount,
 	FinanceMeta,
+	FinanceInvite,
+	FinanceMember,
+	FinancePerson,
+	FinanceRole,
+	FinanceWorkspace,
+	FinanceWorkspaceCreate,
 	NotificationPage,
 	TaskComment,
 	TaskCreateInput,
@@ -137,13 +143,17 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 		const text = await res.text();
 		if (!res.ok) {
 			let message = `HTTP ${res.status}`;
+			let details: Record<string, unknown> | undefined;
 			try {
-				const j = JSON.parse(text) as { error?: string };
-				if (j.error) message = j.error;
+				const j = JSON.parse(text) as Record<string, unknown>;
+				if (typeof j.error === 'string') message = j.error;
+				const rest = { ...j };
+				delete rest.error;
+				if (Object.keys(rest).length > 0) details = rest;
 			} catch {
 				/* non-JSON error body: status line is the message */
 			}
-			throw new AdminApiError(res.status, message, echoedRequestId(res, requestId));
+			throw new AdminApiError(res.status, message, echoedRequestId(res, requestId), details);
 		}
 		return (text ? JSON.parse(text) : undefined) as T;
 	}
@@ -587,10 +597,79 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 				op: 'tasks.comments.delete'
 			}),
 
-		// --- finance (lumen internal/finance, M0 wire) ---
-		// The API root is versioned in the path; the workspace/plan/expense
-		// verbs join it with their milestones.
+		// --- finance (lumen internal/finance, M0/M1 wire) ---
+		// The API root is versioned in the path; the workspace verbs mirror
+		// the module's membership-scoped contract.
 		financeMeta: () => call<FinanceMeta>('GET', '/admin/finance/v1', { op: 'finance.meta' }),
+		financeWorkspaces: () =>
+			call<{ workspaces: FinanceWorkspace[] }>('GET', '/admin/finance/v1/workspaces', {
+				op: 'finance.workspaces'
+			}).then((r) => r.workspaces),
+		financeWorkspaceCreate: (input: FinanceWorkspaceCreate) =>
+			call<{ workspace: FinanceWorkspace }>('POST', '/admin/finance/v1/workspaces', {
+				op: 'finance.workspaces.create',
+				body: input
+			}).then((r) => r.workspace),
+		financeWorkspaceGet: (id) =>
+			call<{ workspace: FinanceWorkspace }>('GET', `/admin/finance/v1/workspaces/${enc(id)}`, {
+				op: 'finance.workspaces.read'
+			}).then((r) => r.workspace),
+		financeWorkspaceUpdate: (id, patch, expectedVersion) =>
+			call<{ workspace: FinanceWorkspace }>('PATCH', `/admin/finance/v1/workspaces/${enc(id)}`, {
+				op: 'finance.workspaces.update',
+				body: patch,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.workspace),
+		financeWorkspaceArchive: (id) =>
+			call<void>('POST', `/admin/finance/v1/workspaces/${enc(id)}/archive`, {
+				op: 'finance.workspaces.archive'
+			}),
+		financeMembers: (id) =>
+			call<{ members: FinanceMember[] }>('GET', `/admin/finance/v1/workspaces/${enc(id)}/members`, {
+				op: 'finance.members.list'
+			}).then((r) => r.members),
+		financePeople: (workspaceId, query, limit) =>
+			call<{ people: FinancePerson[] }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/people`,
+				{ op: 'finance.people', query: q(limit ? { q: query, limit } : { q: query }) }
+			).then((r) => r.people),
+		financeInviteCreate: (workspaceId, username, role) =>
+			call<{ invite: FinanceInvite }>(
+				'POST',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/invites`,
+				{ op: 'finance.invites.create', body: role ? { username, role } : { username } }
+			).then((r) => r.invite),
+		financeInvites: () =>
+			call<{ invites: FinanceInvite[] }>('GET', '/admin/finance/v1/invites', {
+				op: 'finance.invites.list'
+			}).then((r) => r.invites),
+		financeInviteAccept: (id) =>
+			call<{ invite: FinanceInvite }>('POST', `/admin/finance/v1/invites/${enc(id)}/accept`, {
+				op: 'finance.invites.accept'
+			}).then((r) => r.invite),
+		financeInviteDecline: (id) =>
+			call<void>('POST', `/admin/finance/v1/invites/${enc(id)}/decline`, {
+				op: 'finance.invites.decline'
+			}),
+		financeInviteRevoke: (workspaceId, inviteId) =>
+			call<void>(
+				'DELETE',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/invites/${enc(inviteId)}`,
+				{ op: 'finance.invites.revoke' }
+			),
+		financeMemberRole: (workspaceId, userId, role: FinanceRole) =>
+			call<{ member: FinanceMember }>(
+				'PATCH',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/members/${enc(userId)}`,
+				{ op: 'finance.members.role', body: { role } }
+			).then((r) => r.member),
+		financeMemberRemove: (workspaceId, userId) =>
+			call<void>(
+				'DELETE',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/members/${enc(userId)}`,
+				{ op: 'finance.members.remove' }
+			),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

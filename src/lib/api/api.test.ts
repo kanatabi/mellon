@@ -283,7 +283,18 @@ describe('mock AdminApi contract', () => {
 			'content:manage',
 			'secrets:admin',
 			'users:manage',
-			'settings:manage'
+			'settings:manage',
+			'finance:read',
+			'finance:workspace.read',
+			'finance:plan.read',
+			'finance:expense.read',
+			'finance:analysis.read',
+			'finance:contribution.read',
+			'finance:plan.write',
+			'finance:budget.write',
+			'finance:expense.write',
+			'finance:contribution.write',
+			'finance:workspace.manage'
 		]); // the TOFU grant IS the full catalog
 		expect(reg.mustChange).toBe(false);
 		expect((await api.setupStatus()).unclaimed).toBe(false);
@@ -918,5 +929,85 @@ describe('tasks + notifications twin (M4.C)', () => {
 		await expect(api.notificationMarkRead(first.items[0].id)).rejects.toMatchObject({
 			status: 404
 		});
+	});
+});
+
+describe('finance twin (M1)', () => {
+	const T0 = Date.parse('2026-11-29T12:00:00Z');
+	function twin(start = T0) {
+		let clock = start;
+		const api = createMockApi({ now: () => clock });
+		return { api, advance: (ms: number) => (clock += ms) };
+	}
+
+	it('workspace lifecycle: create, invite, accept, roles, version, archive', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		expect(workspace).toMatchObject({
+			name: 'Family',
+			role: 'admin',
+			version: 1,
+			defaultCurrency: 'IDR'
+		});
+		expect(workspace.permissions.workspaceManage).toBe(true);
+		expect(await api.financeWorkspaces()).toHaveLength(1);
+
+		expect((await api.financePeople(workspace.id, 'sar')).map((p) => p.username)).toEqual([
+			'sarah'
+		]);
+		const invite = await api.financeInviteCreate(workspace.id, 'sarah', 'member');
+		const sarah = api.as('sarah');
+		expect(await sarah.financeWorkspaces()).toHaveLength(0);
+		expect((await sarah.financeInvites()).map((i) => i.id)).toEqual([invite.id]);
+		await sarah.financeInviteAccept(invite.id);
+		const sarahWorkspace = (await sarah.financeWorkspaces())[0];
+		expect(sarahWorkspace.role).toBe('member');
+		expect(sarahWorkspace.permissions.workspaceManage).toBe(false);
+		await expect(sarah.financeInviteAccept(invite.id)).rejects.toMatchObject({ status: 404 });
+
+		// The admin promotes Sarah, then may step down; the last admin cannot.
+		await api.financeMemberRole(workspace.id, 'twin-sarah', 'admin');
+		await api.financeMemberRole(workspace.id, 'twin-admin', 'member');
+		await expect(
+			sarah.financeMemberRole(workspace.id, 'twin-sarah', 'member')
+		).rejects.toMatchObject({ status: 409 });
+
+		// Versioned update: the stale write conflicts, the fresh one wins.
+		const current = await sarah.financeWorkspaceGet(workspace.id);
+		await sarah.financeWorkspaceUpdate(workspace.id, { name: 'Family Home' }, current.version);
+		await expect(
+			sarah.financeWorkspaceUpdate(workspace.id, { name: 'Stale' }, current.version)
+		).rejects.toMatchObject({ status: 409 });
+
+		// A non-member never sees the workspace.
+		const budi = api.as('budi');
+		await expect(budi.financeWorkspaceGet(workspace.id)).rejects.toMatchObject({ status: 404 });
+
+		await sarah.financeWorkspaceArchive(workspace.id);
+		expect(await sarah.financeWorkspaces()).toHaveLength(0);
+	});
+
+	it('a plan-only reader sees the workspace but not the roster', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		await api.createUser('reader', ['finance:plan.read']);
+		const reader = api.as('reader');
+		const invite = await api.financeInviteCreate(workspace.id, 'reader', 'member');
+		await reader.financeInviteAccept(invite.id);
+
+		const detail = await reader.financeWorkspaceGet(workspace.id);
+		expect(detail.permissions.planRead).toBe(true);
+		expect(detail.permissions.workspaceRead).toBe(false);
+		await expect(reader.financeMembers(workspace.id)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('invite TTL: the expired accept is 410 and consumes the row', async () => {
+		const { api, advance } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const invite = await api.financeInviteCreate(workspace.id, 'sarah', 'member');
+		advance(8 * 86_400_000);
+		const sarah = api.as('sarah');
+		await expect(sarah.financeInviteAccept(invite.id)).rejects.toMatchObject({ status: 410 });
+		await expect(sarah.financeInviteAccept(invite.id)).rejects.toMatchObject({ status: 404 });
 	});
 });

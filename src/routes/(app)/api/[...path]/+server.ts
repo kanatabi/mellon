@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { createApi, AdminApiError } from '#lib/api/index.ts';
+import { privateError, privateJson, privateNoContent } from '#lib/server/private-response.ts';
 import { isAuthed, SESSION_COOKIE } from '#lib/session.ts';
 import { MAX_UPLOAD_BYTES, MULTIPART_SLACK } from '#lib/upload.ts';
 import type { RequestHandler } from './$types';
@@ -256,9 +257,73 @@ async function route(ctx: Ctx) {
 		}
 	}
 
-	// --- finance (the app's versioned API root; M0 wire) ---
-	if (p[0] === 'finance' && p[1] === 'v1' && p.length === 2 && request.method === 'GET')
-		return json(await api.financeMeta());
+	// --- finance (the app's versioned API root; M0/M1 wire) ---
+	if (p[0] === 'finance' && p[1] === 'v1') {
+		if (p.length === 2 && request.method === 'GET') return privateJson(await api.financeMeta());
+		if (p[2] === 'workspaces') {
+			if (p.length === 3 && request.method === 'GET')
+				return privateJson({ workspaces: await api.financeWorkspaces() });
+			if (p.length === 3 && request.method === 'POST')
+				return privateJson(
+					{ workspace: await api.financeWorkspaceCreate(await body()) },
+					{ status: 201 }
+				);
+			if (p.length === 4 && request.method === 'GET')
+				return privateJson({ workspace: await api.financeWorkspaceGet(p[3]) });
+			if (p.length === 4 && request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({
+					workspace: await api.financeWorkspaceUpdate(p[3], patch, expected)
+				});
+			}
+			if (p.length === 5 && p[4] === 'archive' && request.method === 'POST') {
+				await api.financeWorkspaceArchive(p[3]);
+				return privateNoContent();
+			}
+			if (p.length === 5 && p[4] === 'members' && request.method === 'GET')
+				return privateJson({ members: await api.financeMembers(p[3]) });
+			if (p.length === 5 && p[4] === 'people' && request.method === 'GET') {
+				const limit = Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined;
+				return privateJson({
+					people: await api.financePeople(p[3], url.searchParams.get('q') ?? '', limit)
+				});
+			}
+			if (p.length === 5 && p[4] === 'invites' && request.method === 'POST') {
+				const invite = await body();
+				return privateJson(
+					{ invite: await api.financeInviteCreate(p[3], invite.username, invite.role) },
+					{ status: 201 }
+				);
+			}
+			if (p.length === 6 && p[4] === 'invites' && request.method === 'DELETE') {
+				await api.financeInviteRevoke(p[3], p[5]);
+				return privateNoContent();
+			}
+			if (p.length === 6 && p[4] === 'members' && request.method === 'PATCH') {
+				const patch = await body();
+				return privateJson({ member: await api.financeMemberRole(p[3], p[5], patch.role) });
+			}
+			if (p.length === 6 && p[4] === 'members' && request.method === 'DELETE') {
+				await api.financeMemberRemove(p[3], p[5]);
+				return privateNoContent();
+			}
+		}
+		if (p[2] === 'invites') {
+			if (p.length === 3 && request.method === 'GET')
+				return privateJson({ invites: await api.financeInvites() });
+			if (p.length === 5 && p[4] === 'accept' && request.method === 'POST')
+				return privateJson({ invite: await api.financeInviteAccept(p[3]) });
+			if (p.length === 5 && p[4] === 'decline' && request.method === 'POST') {
+				await api.financeInviteDecline(p[3]);
+				return privateNoContent();
+			}
+		}
+	}
 
 	// --- tasks + notifications (the app-center; the SEND door is NOT here —
 	//     it is app-to-app and never rides the portal's relay) ---
@@ -443,13 +508,14 @@ async function route(ctx: Ctx) {
 
 async function guarded(ctx: Ctx) {
 	if (!isAuthed(ctx.cookies.get(SESSION_COOKIE))) {
-		return json({ error: 'unauthorized' }, { status: 401 });
+		return privateJson({ error: 'unauthorized' }, { status: 401 });
 	}
 	try {
 		return await route(ctx);
 	} catch (e) {
-		const status = http(e);
-		return json({ error: e instanceof Error ? e.message : 'internal' }, { status });
+		// Preserve structured fields (a 409's currentVersion) — the M2 budget
+		// UI refetches exactly the conflicted row from them.
+		return privateError(http(e), e);
 	}
 }
 

@@ -265,6 +265,44 @@ describe('fetch-adapter — two stub bases, per route class', () => {
 		]);
 	});
 
+	it('finance routes to CMS_URL, forwards If-Match, and preserves 409 details', async () => {
+		const calls: { url: string; init?: RequestInit }[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				calls.push({ url: String(input), init });
+				return new Response(JSON.stringify({ error: 'version conflict', currentVersion: 4 }), {
+					status: 409
+				});
+			})
+		);
+		const a = api();
+		await expect(a.financeWorkspaceUpdate('w1', { name: 'Family' }, 3)).rejects.toMatchObject({
+			status: 409,
+			details: { currentVersion: 4 }
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url.startsWith('http://cms.test/admin/finance/v1/workspaces/w1')).toBe(true);
+		expect(new Headers(calls[0].init?.headers).get('If-Match')).toBe('3');
+	});
+
+	it('finance update without a version omits If-Match (lumen answers 428)', async () => {
+		const calls: { url: string; init?: RequestInit }[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				calls.push({ url: String(input), init });
+				return new Response(JSON.stringify({ error: 'If-Match required' }), { status: 428 });
+			})
+		);
+		const a = api();
+		await expect(a.financeWorkspaceUpdate('w1', { name: 'Family' })).rejects.toMatchObject({
+			status: 428
+		});
+		expect(calls).toHaveLength(1);
+		expect(new Headers(calls[0].init?.headers).get('If-Match')).toBeNull();
+	});
+
 	it('tasks land on CMS_URL, notifications on ADMIN_URL; the timezone header rides the two day reads', async () => {
 		stub();
 		const a = api();

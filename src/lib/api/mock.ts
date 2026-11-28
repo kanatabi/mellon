@@ -18,6 +18,12 @@ import type {
 	SecretMeta,
 	SecretPath,
 	SecretPayload,
+	FinanceInvite,
+	FinanceMember,
+	FinancePerson,
+	FinancePermissions,
+	FinanceRole,
+	FinanceWorkspace,
 	TaskActivity,
 	TaskComment,
 	TaskCreateInput,
@@ -452,6 +458,25 @@ interface TwinNotification {
 	createdAt: string;
 }
 
+interface TwinFinanceMember {
+	userId: string;
+	role: FinanceRole;
+	invitedBy: string | null;
+	joinedAt: string;
+}
+
+interface TwinFinanceWorkspace {
+	id: string;
+	name: string;
+	defaultCurrency: string;
+	timezone: string;
+	version: number;
+	createdAt: string;
+	archivedAt: string | null;
+	members: TwinFinanceMember[];
+	invites: FinanceInvite[];
+}
+
 export interface MockOptions {
 	/** TEST SEAM: the tasks/notifications principal (defaults to 'admin'). */
 	actor?: string;
@@ -514,7 +539,21 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 		['content:manage', 'the content desks: posts, photos, tags, collections, media'],
 		['secrets:admin', 'the whole Bao cockpit: values, pins, app onboarding, the estate matrix'],
 		['users:manage', 'user creation, scope assignment, the scope catalog, password resets'],
-		['settings:manage', 'portal-level settings (reserved; gated when settings grow)']
+		['settings:manage', 'portal-level settings (reserved; gated when settings grow)'],
+		['finance:read', 'finance: all read surfaces (implies the granular finance reads)'],
+		['finance:workspace.read', 'finance: workspace settings and member list'],
+		['finance:plan.read', 'finance: plans, periods, budget lines and aggregate progress'],
+		['finance:expense.read', 'finance: individual expenses and basket items'],
+		['finance:analysis.read', 'finance: analysis, savings, debt and cash views'],
+		['finance:contribution.read', 'finance: savings links and contribution history'],
+		['finance:plan.write', 'finance: create and edit plans, periods and categories'],
+		['finance:budget.write', 'finance: edit budget allocations and debt/card commitments'],
+		['finance:expense.write', 'finance: add, edit and delete expenses and basket items'],
+		[
+			'finance:contribution.write',
+			'finance: create and confirm savings and workspace contributions'
+		],
+		['finance:workspace.manage', 'finance: workspace settings, invites, members and roles']
 	]);
 	const uid = () => `u-${(seq++).toString(36)}-${btoa(usernameSeed()).slice(0, 6)}`;
 	let userSeq = 0;
@@ -659,6 +698,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 		]
 	};
 	const taskProjects: TwinTaskProject[] = [home];
+	const financeWorkspaces: TwinFinanceWorkspace[] = [];
+	let financeSeq = 0;
 	const taskItems: TwinTask[] = [
 		{
 			id: 'twin-task-gate',
@@ -986,6 +1027,94 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				throw new AdminApiError(404, 'not found');
 			return task;
 		};
+
+		// ---- finance twin (M1): membership is authorization, exactly like
+		// lumen's store. Scopes come from the auth user; the seeded 'admin'
+		// identity holds the full catalog (the test default). ----
+		const actorScopes = (): string[] => users.get(actorUsername)?.scopes ?? [...catalog.keys()];
+		const financePermissions = (role: FinanceRole): FinancePermissions => {
+			const held = new Set(actorScopes());
+			const broad = held.has('finance:read');
+			const anyRead =
+				broad ||
+				held.has('finance:workspace.read') ||
+				held.has('finance:plan.read') ||
+				held.has('finance:expense.read') ||
+				held.has('finance:analysis.read') ||
+				held.has('finance:contribution.read');
+			return {
+				read: anyRead,
+				workspaceRead: broad || held.has('finance:workspace.read'),
+				planRead: broad || held.has('finance:plan.read'),
+				expenseRead: broad || held.has('finance:expense.read'),
+				analysisRead: broad || held.has('finance:analysis.read'),
+				contributionRead: broad || held.has('finance:contribution.read'),
+				planWrite: held.has('finance:plan.write'),
+				budgetWrite: held.has('finance:budget.write'),
+				expenseWrite: held.has('finance:expense.write'),
+				contributionWrite: held.has('finance:contribution.write'),
+				workspaceManage: role === 'admin' && held.has('finance:workspace.manage')
+			};
+		};
+		const financeRoleOf = (workspace: TwinFinanceWorkspace): FinanceRole =>
+			workspace.members.find((member) => member.userId === actor.id)!.role;
+		const financeForActor = (workspaceID: string): TwinFinanceWorkspace => {
+			const workspace = financeWorkspaces.find((w) => w.id === workspaceID && !w.archivedAt);
+			if (!workspace || !workspace.members.some((m) => m.userId === actor.id))
+				throw new AdminApiError(404, 'not found');
+			return workspace;
+		};
+		const financeTimezone = (raw: string | undefined, fallback: string): string => {
+			const zone = raw?.trim() || fallback;
+			try {
+				new Intl.DateTimeFormat('en-US', { timeZone: zone });
+			} catch {
+				throw new AdminApiError(400, `unknown timezone "${zone}"`);
+			}
+			return zone;
+		};
+		const requireFinanceAdmin = (workspace: TwinFinanceWorkspace) => {
+			if (
+				financeRoleOf(workspace) !== 'admin' ||
+				!actorScopes().includes('finance:workspace.manage')
+			)
+				throw new AdminApiError(403, 'finance:workspace.manage required');
+		};
+		const requireFinanceRead = (workspace: TwinFinanceWorkspace) => {
+			if (!financePermissions(financeRoleOf(workspace)).read)
+				throw new AdminApiError(403, 'a finance read scope is required');
+		};
+		const requireFinanceWorkspaceRead = (workspace: TwinFinanceWorkspace) => {
+			if (!financePermissions(financeRoleOf(workspace)).workspaceRead)
+				throw new AdminApiError(403, 'finance:workspace.read required');
+		};
+		const financeRow = (workspace: TwinFinanceWorkspace): FinanceWorkspace => {
+			const role = financeRoleOf(workspace);
+			return {
+				id: workspace.id,
+				name: workspace.name,
+				defaultCurrency: workspace.defaultCurrency,
+				timezone: workspace.timezone,
+				role,
+				version: workspace.version,
+				createdAt: workspace.createdAt,
+				archivedAt: workspace.archivedAt,
+				permissions: financePermissions(role)
+			};
+		};
+		const financeMemberRow = (member: TwinFinanceMember): FinanceMember => {
+			const person = identityById(member.userId);
+			return {
+				userId: member.userId,
+				username: person?.username ?? '',
+				name: person?.name ?? '',
+				role: member.role,
+				invitedBy: member.invitedBy,
+				joinedAt: member.joinedAt
+			};
+		};
+		const financeAdmins = (workspace: TwinFinanceWorkspace) =>
+			workspace.members.filter((member) => member.role === 'admin').length;
 
 		return {
 			async login(username, password) {
@@ -2237,6 +2366,213 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			// ---- finance (lumen internal/finance, M0 wire) ----
 			async financeMeta() {
 				return { app: 'finance', apiVersion: 'v1', defaultCurrency: 'IDR' } satisfies FinanceMeta;
+			},
+
+			async financeWorkspaces() {
+				return financeWorkspaces
+					.filter((w) => !w.archivedAt && w.members.some((member) => member.userId === actor.id))
+					.map(financeRow);
+			},
+
+			async financeWorkspaceCreate(input) {
+				if (!actorScopes().includes('finance:workspace.manage'))
+					throw new AdminApiError(403, 'finance:workspace.manage required');
+				const currency = (input.defaultCurrency ?? 'IDR').toUpperCase();
+				if (currency !== 'IDR') throw new AdminApiError(400, 'only IDR is supported in MVP');
+				const workspace: TwinFinanceWorkspace = {
+					id: `twin-ws-${financeSeq++}`,
+					name: trimmedName('workspace name', input.name, 80),
+					defaultCurrency: currency,
+					timezone: financeTimezone(input.timezone, 'Asia/Jakarta'),
+					version: 1,
+					createdAt: tnow(),
+					archivedAt: null,
+					members: [{ userId: actor.id, role: 'admin', invitedBy: null, joinedAt: tnow() }],
+					invites: []
+				};
+				financeWorkspaces.push(workspace);
+				return financeRow(workspace);
+			},
+
+			async financeWorkspaceGet(id) {
+				const workspace = financeForActor(id);
+				requireFinanceRead(workspace);
+				return financeRow(workspace);
+			},
+
+			async financeWorkspaceUpdate(id, patch, expectedVersion) {
+				const workspace = financeForActor(id);
+				requireFinanceAdmin(workspace);
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (workspace.version !== expectedVersion)
+					throw new AdminApiError(
+						409,
+						`version conflict — reload and retry (current ${workspace.version})`
+					);
+				if (patch.name !== undefined)
+					workspace.name = trimmedName('workspace name', patch.name, 80);
+				if (patch.defaultCurrency !== undefined) {
+					const currency = patch.defaultCurrency.toUpperCase();
+					if (currency !== 'IDR') throw new AdminApiError(400, 'only IDR is supported in MVP');
+					workspace.defaultCurrency = currency;
+				}
+				if (patch.timezone !== undefined)
+					workspace.timezone = financeTimezone(patch.timezone, workspace.timezone);
+				workspace.version++;
+				return financeRow(workspace);
+			},
+
+			async financeWorkspaceArchive(id) {
+				const workspace = financeForActor(id);
+				requireFinanceAdmin(workspace);
+				workspace.archivedAt = tnow();
+				workspace.version++;
+			},
+
+			async financeMembers(id) {
+				const workspace = financeForActor(id);
+				requireFinanceWorkspaceRead(workspace);
+				return workspace.members.map(financeMemberRow);
+			},
+
+			async financePeople(workspaceID, query) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				const term = String(query ?? '')
+					.trim()
+					.replace(/^@/, '')
+					.toLowerCase();
+				if (!term) return [] as FinancePerson[];
+				return [...identities.values()]
+					.filter(
+						(person) =>
+							!workspace.members.some((member) => member.userId === person.id) &&
+							(person.username.toLowerCase().startsWith(term) ||
+								person.name.toLowerCase().startsWith(term))
+					)
+					.slice(0, 8)
+					.map((person) => ({ id: person.id, username: person.username, name: person.name }));
+			},
+
+			async financeInviteCreate(workspaceID, username, role = 'member') {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				if (role !== 'admin' && role !== 'member')
+					throw new AdminApiError(400, 'role must be admin or member');
+				let invitee: TwinIdentity;
+				try {
+					invitee = identityFor(
+						String(username ?? '')
+							.trim()
+							.replace(/^@/, '')
+					);
+				} catch {
+					throw new AdminApiError(400, `unknown username "${username}"`);
+				}
+				if (workspace.members.some((member) => member.userId === invitee.id))
+					throw new AdminApiError(409, 'already a member');
+				const existing = workspace.invites.find((invite) => invite.inviteeId === invitee.id);
+				if (existing) {
+					existing.role = role;
+					existing.expiresAt = new Date(clock() + 7 * DAY).toISOString();
+					existing.createdAt = tnow();
+					return existing;
+				}
+				const invite: FinanceInvite = {
+					id: `twin-fin-inv-${financeSeq++}`,
+					workspaceId: workspace.id,
+					workspaceName: workspace.name,
+					inviterId: actor.id,
+					inviterName: actor.name,
+					inviteeId: invitee.id,
+					role,
+					expiresAt: new Date(clock() + 7 * DAY).toISOString(),
+					createdAt: tnow()
+				};
+				workspace.invites.push(invite);
+				return invite;
+			},
+
+			async financeInvites() {
+				const out: FinanceInvite[] = [];
+				for (const workspace of financeWorkspaces) {
+					if (workspace.archivedAt) continue;
+					for (const invite of workspace.invites) {
+						if (invite.inviteeId === actor.id && Date.parse(invite.expiresAt) > clock())
+							out.push(invite);
+					}
+				}
+				return out;
+			},
+
+			async financeInviteAccept(id) {
+				for (const workspace of financeWorkspaces) {
+					if (workspace.archivedAt) continue;
+					const index = workspace.invites.findIndex((invite) => invite.id === id);
+					if (index < 0) continue;
+					const invite = workspace.invites[index];
+					if (invite.inviteeId !== actor.id) throw new AdminApiError(404, 'not found');
+					if (Date.parse(invite.expiresAt) <= clock()) {
+						workspace.invites.splice(index, 1);
+						throw new AdminApiError(410, 'this invite expired — ask to be re-invited');
+					}
+					workspace.invites.splice(index, 1);
+					workspace.members.push({
+						userId: actor.id,
+						role: invite.role,
+						invitedBy: invite.inviterId,
+						joinedAt: tnow()
+					});
+					return invite;
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeInviteDecline(id) {
+				for (const workspace of financeWorkspaces) {
+					const index = workspace.invites.findIndex(
+						(invite) => invite.id === id && invite.inviteeId === actor.id
+					);
+					if (index >= 0) {
+						const expired = Date.parse(workspace.invites[index].expiresAt) <= clock();
+						workspace.invites.splice(index, 1);
+						if (expired) throw new AdminApiError(410, 'this invite expired — ask to be re-invited');
+						return;
+					}
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeInviteRevoke(workspaceID, inviteID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				const index = workspace.invites.findIndex((invite) => invite.id === inviteID);
+				if (index < 0) throw new AdminApiError(404, 'not found');
+				workspace.invites.splice(index, 1);
+			},
+
+			async financeMemberRole(workspaceID, userID, role) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				if (role !== 'admin' && role !== 'member')
+					throw new AdminApiError(400, 'role must be admin or member');
+				const member = workspace.members.find((row) => row.userId === userID);
+				if (!member) throw new AdminApiError(404, 'not found');
+				if (member.role === 'admin' && role === 'member' && financeAdmins(workspace) <= 1)
+					throw new AdminApiError(409, 'the last admin cannot be demoted');
+				member.role = role;
+				return financeMemberRow(member);
+			},
+
+			async financeMemberRemove(workspaceID, userID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				const index = workspace.members.findIndex((member) => member.userId === userID);
+				if (index < 0) throw new AdminApiError(404, 'not found');
+				if (workspace.members[index].role === 'admin' && financeAdmins(workspace) <= 1)
+					throw new AdminApiError(409, 'the last admin cannot leave');
+				workspace.members.splice(index, 1);
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----

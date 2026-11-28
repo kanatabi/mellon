@@ -24,6 +24,13 @@ import type {
 	TagCount,
 	SearchResults,
 	FinanceMeta,
+	FinanceInvite,
+	FinanceMember,
+	FinancePerson,
+	FinanceRole,
+	FinanceWorkspace,
+	FinanceWorkspaceCreate,
+	FinanceWorkspacePatch,
 	NotificationPage,
 	NotificationQuery,
 	TaskComment,
@@ -44,7 +51,10 @@ import { MAX_UPLOAD_BYTES } from '#lib/upload.ts';
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
-		message: string
+		message: string,
+		/** Structured error fields forwarded by the relay (e.g.
+		 *  `currentVersion` on a version-conflict 409). */
+		readonly details?: Record<string, unknown>
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -75,13 +85,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 	const text = await res.text();
 	if (!res.ok) {
 		let message = `request failed (${res.status})`;
+		let details: Record<string, unknown> | undefined;
 		try {
-			const body = JSON.parse(text) as { error?: string };
-			if (body.error) message = body.error;
+			const body = JSON.parse(text) as Record<string, unknown>;
+			if (typeof body.error === 'string') message = body.error;
+			const rest = { ...body };
+			delete rest.error;
+			if (Object.keys(rest).length > 0) details = rest;
 		} catch {
 			/* non-JSON error body: the status line is the message */
 		}
-		throw new ApiError(res.status, message);
+		throw new ApiError(res.status, message, details);
 	}
 	// 204 No Content (the delete verbs) carries no body — res.json() would throw
 	return (text ? JSON.parse(text) : undefined) as T;
@@ -429,8 +443,71 @@ export const client: AdminApi = {
 			method: 'DELETE'
 		}),
 
-	// ---- finance (lumen internal/finance, M0 wire) ----
+	// ---- finance (lumen internal/finance, M0/M1 wire) ----
 	financeMeta: () => call<FinanceMeta>('/finance/v1'),
+	financeWorkspaces: () =>
+		call<{ workspaces: FinanceWorkspace[] }>('/finance/v1/workspaces').then((r) => r.workspaces),
+	financeWorkspaceCreate: (input: FinanceWorkspaceCreate) =>
+		call<{ workspace: FinanceWorkspace }>('/finance/v1/workspaces', {
+			method: 'POST',
+			body: JSON.stringify(input)
+		}).then((r) => r.workspace),
+	financeWorkspaceGet: (id) =>
+		call<{ workspace: FinanceWorkspace }>(`/finance/v1/workspaces/${encodeURIComponent(id)}`).then(
+			(r) => r.workspace
+		),
+	financeWorkspaceUpdate: (id, patch: FinanceWorkspacePatch, expectedVersion?: number) =>
+		call<{ workspace: FinanceWorkspace }>(`/finance/v1/workspaces/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(patch)
+		}).then((r) => r.workspace),
+	financeWorkspaceArchive: (id) =>
+		call<void>(`/finance/v1/workspaces/${encodeURIComponent(id)}/archive`, { method: 'POST' }),
+	financeMembers: (id) =>
+		call<{ members: FinanceMember[] }>(
+			`/finance/v1/workspaces/${encodeURIComponent(id)}/members`
+		).then((r) => r.members),
+	financePeople: (workspaceId, q, limit) => {
+		const params = new URLSearchParams({ q });
+		if (limit) params.set('limit', String(limit));
+		return call<{ people: FinancePerson[] }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/people?${params.toString()}`
+		).then((r) => r.people);
+	},
+	financeInviteCreate: (workspaceId, username, role) =>
+		call<{ invite: FinanceInvite }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/invites`,
+			{
+				method: 'POST',
+				body: JSON.stringify(role ? { username, role } : { username })
+			}
+		).then((r) => r.invite),
+	financeInvites: () =>
+		call<{ invites: FinanceInvite[] }>('/finance/v1/invites').then((r) => r.invites),
+	financeInviteAccept: (id) =>
+		call<{ invite: FinanceInvite }>(`/finance/v1/invites/${encodeURIComponent(id)}/accept`, {
+			method: 'POST'
+		}).then((r) => r.invite),
+	financeInviteDecline: (id) =>
+		call<void>(`/finance/v1/invites/${encodeURIComponent(id)}/decline`, { method: 'POST' }),
+	financeInviteRevoke: (workspaceId, inviteId) =>
+		call<void>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+			{ method: 'DELETE' }
+		),
+	financeMemberRole: (workspaceId, userId, role: FinanceRole) =>
+		call<{ member: FinanceMember }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+			{ method: 'PATCH', body: JSON.stringify({ role }) }
+		).then((r) => r.member),
+	financeMemberRemove: (workspaceId, userId) =>
+		call<void>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+			{ method: 'DELETE' }
+		),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

@@ -732,16 +732,24 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
     navigations and cleared on close. Scope courtesy: affordances hidden
     without the matching scope; the drawer degrades read-only without
     `tasks:update`.
-- **Finance (`/finance`)** — the second app (M0 shell, 2026-11-29). The rail
-  shows it for ANY of the eleven `finance:*` scopes (the Tools group now
-  gates each row independently — Tasks and Finance never bleed), the route is
-  `cms` in the dual-upstream table, and the server load gates on a finance
-  scope + confirms the versioned API root (`/admin/finance/v1`: app,
-  apiVersion, default currency) through the same-origin relay. A missing
-  scope answers 403 during the load; a cms without finance mounted answers
-  that status honestly instead of a 500. The workspace sub-sidebar, plan and
-  period selectors and the budget/expense surfaces land with M1–M7; the
-  portal-native shell and tokens are the contract they build on.
+- **Finance (`/finance`)** — the second app (M0 shell + M1 workspaces,
+  2026-11-29). The rail shows it for ANY of the eleven `finance:*` scopes (the
+  Tools group gates each row independently — Tasks and Finance never bleed),
+  the route is `cms` in the dual-upstream table, and the server load gates on
+  a finance scope + confirms the versioned API root (`/admin/finance/v1`) and
+  loads the caller's workspaces + invite inbox through the same-origin relay.
+  Missing scope = 403 during the load; an unmounted cms answers its honest
+  status instead of a 500. **M1 UI**: a workspace switcher column (create
+  form when the caller holds `finance:workspace.manage`), the selected
+  workspace's roster with role badges, one-click promote/demote, remove and
+  archive behind the house `Confirm`, invite-by-username with the `@`
+  typeahead over the new people
+  search, an invite banner for pending inbox rows (accept/decline), and
+  workspace archive behind a confirm. The role/permission flags come from the
+  workspace payload, never from cookie folklore; a 409 renders lumen's copy
+  verbatim. The plan/period/budget/expense surfaces and the designed
+  finance sub-sidebar land with M2–M7; the portal-native shell and tokens are
+  the contract they build on.
 - **The notifications bell** (topbar): the count is the layout load's
   fail-soft read (0 on an outage — never a 503); the panel is
   PULL-ON-OPEN (mounted per open, one `limit=20` read, no polling) with

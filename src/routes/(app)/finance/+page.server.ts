@@ -14,8 +14,9 @@ import type { PageServerLoad } from './$types';
  *     before the page renders. 401/403/404/503 map to honest statuses, never
  *     a generic 500.
  */
-export const load: PageServerLoad = async ({ cookies, url, parent }) => {
+export const load: PageServerLoad = async ({ cookies, url, parent, setHeaders }) => {
 	requireAuthed(cookies.get(SESSION_COOKIE), url);
+	setHeaders({ 'cache-control': 'no-store' });
 	const { principal } = await parent();
 	const held = (scope: string) => principal?.scopes?.includes(scope) ?? false;
 	if (!hasFinanceScope(held)) {
@@ -24,7 +25,12 @@ export const load: PageServerLoad = async ({ cookies, url, parent }) => {
 
 	const api = createApi(cookies.get(SESSION_COOKIE) ?? '');
 	try {
-		return { meta: await api.financeMeta() };
+		const [meta, workspaces, invites] = await Promise.all([
+			api.financeMeta(),
+			api.financeWorkspaces(),
+			api.financeInvites()
+		]);
+		return { meta, workspaces, invites };
 	} catch (e) {
 		if (e instanceof AdminApiError) {
 			if (e.status === 401) error(401, 'your session expired — sign in again');
