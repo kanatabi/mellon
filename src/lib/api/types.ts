@@ -871,6 +871,29 @@ export interface AdminApi {
 	): Promise<FinanceCategory>;
 	financeCategoryArchive(id: string): Promise<void>;
 
+	// ---- finance M3: accounts + actual money movement ----
+	financeAccounts(workspaceId: string): Promise<FinanceAccount[]>;
+	financeAccountGet(id: string): Promise<FinanceAccount>;
+	financeAccountCreate(workspaceId: string, input: FinanceAccountCreate): Promise<FinanceAccount>;
+	financeAccountUpdate(
+		id: string,
+		patch: FinanceAccountPatch,
+		expectedVersion?: number
+	): Promise<FinanceAccount>;
+	financeLedger(workspaceId: string, query?: FinanceLedgerQuery): Promise<FinanceLedgerPage>;
+	financeIncomeCreate(
+		workspaceId: string,
+		input: FinanceIncomeCreate
+	): Promise<FinanceIncomeResult>;
+	financeTransferCreate(
+		workspaceId: string,
+		input: FinanceTransferCreate
+	): Promise<FinanceTransferResult>;
+	financeDebtPaymentCreate(
+		workspaceId: string,
+		input: FinanceDebtPaymentCreate
+	): Promise<FinanceTransferResult>;
+
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster
 	// token) and deliberately not part of the portal's contract.
@@ -974,4 +997,117 @@ export interface FinanceBudgetLineInput {
 	accountId?: string;
 	amountMinor: number;
 	recurring?: boolean;
+}
+
+// ---- finance M3: accounts, ledger, income, transfers ----
+
+export type FinanceAccountType = 'cash' | 'bank' | 'ewallet' | 'credit_card' | 'loan';
+export type FinanceLedgerKind = 'expense' | 'income' | 'transfer' | 'debt_payment' | 'interest';
+
+export interface FinanceAccount {
+	id: string;
+	workspaceId: string;
+	name: string;
+	type: FinanceAccountType;
+	currency: string;
+	openingBalanceMinor: number;
+	balanceMinor: number;
+	creditLimitMinor: number | null;
+	statementDay: number | null;
+	dueDay: number | null;
+	interestRateBps: number | null;
+	archivedAt: string | null;
+	version: number;
+	createdAt: string;
+}
+
+export interface FinanceAccountCreate {
+	name: string;
+	type: FinanceAccountType;
+	currency?: string;
+	openingBalanceMinor: number;
+	creditLimitMinor?: number;
+	statementDay?: number;
+	dueDay?: number;
+	interestRateBps?: number;
+}
+
+export interface FinanceAccountPatch {
+	name?: string;
+	openingBalanceMinor?: number;
+	creditLimitMinor?: number;
+	statementDay?: number;
+	dueDay?: number;
+	interestRateBps?: number;
+	archived?: boolean;
+}
+
+export interface FinanceLedgerEntry {
+	id: string;
+	workspaceId: string;
+	accountId: string;
+	kind: FinanceLedgerKind;
+	amountMinor: number;
+	currency: string;
+	occurredOn: string;
+	description: string;
+	expenseId: string | null;
+	planId: string | null;
+	contributionId: string | null;
+	transferId: string | null;
+	counterAccountId: string | null;
+	clientId: string | null;
+	createdBy: string | null;
+	createdAt: string;
+}
+
+export interface FinanceLedgerPage {
+	entries: FinanceLedgerEntry[];
+	nextCursor: string;
+}
+
+export interface FinanceLedgerQuery {
+	accountId?: string;
+	kind?: FinanceLedgerKind;
+	from?: string;
+	to?: string;
+	cursor?: string;
+	limit?: number;
+}
+
+export interface FinanceIncomeCreate {
+	accountId: string;
+	amountMinor: number;
+	occurredOn?: string;
+	description?: string;
+	clientId?: string;
+}
+
+export interface FinanceTransferCreate {
+	fromAccountId: string;
+	toAccountId: string;
+	amountMinor: number;
+	occurredOn?: string;
+	description?: string;
+	clientId?: string;
+}
+
+export interface FinanceDebtPaymentCreate {
+	sourceAccountId: string;
+	liabilityAccountId: string;
+	principalMinor: number;
+	interestMinor?: number;
+	occurredOn?: string;
+	description?: string;
+	clientId?: string;
+}
+
+export interface FinanceIncomeResult {
+	entry: FinanceLedgerEntry;
+	replayed: boolean;
+}
+
+export interface FinanceTransferResult {
+	entries: FinanceLedgerEntry[];
+	replayed: boolean;
 }

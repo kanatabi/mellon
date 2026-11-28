@@ -25,8 +25,18 @@ import type {
 	SearchResults,
 	FinanceMeta,
 	FinanceInvite,
+	FinanceAccount,
+	FinanceAccountCreate,
+	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceDebtPaymentCreate,
+	FinanceIncomeCreate,
+	FinanceIncomeResult,
+	FinanceTransferResult,
+	FinanceLedgerPage,
+	FinanceLedgerQuery,
+	FinanceTransferCreate,
 	FinanceBudgetLineInput,
 	FinanceCategory,
 	FinanceCategoryInput,
@@ -602,6 +612,56 @@ export const client: AdminApi = {
 		}).then((r) => r.category),
 	financeCategoryArchive: (id) =>
 		call<void>(`/finance/v1/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+	financeAccounts: (workspaceId) =>
+		call<{ accounts: FinanceAccount[] }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/accounts`
+		).then((r) => r.accounts),
+	financeAccountGet: (id) =>
+		call<{ account: FinanceAccount }>(`/finance/v1/accounts/${encodeURIComponent(id)}`).then(
+			(r) => r.account
+		),
+	financeAccountCreate: (workspaceId, input: FinanceAccountCreate) =>
+		call<{ account: FinanceAccount }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/accounts`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		).then((r) => r.account),
+	financeAccountUpdate: (id, patch: FinanceAccountPatch, expectedVersion?: number) =>
+		call<{ account: FinanceAccount }>(`/finance/v1/accounts/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(patch)
+		}).then((r) => r.account),
+	financeLedger: (workspaceId, query: FinanceLedgerQuery = {}) => {
+		const params = new URLSearchParams();
+		if (query.accountId) params.set('account', query.accountId);
+		if (query.kind) params.set('kind', query.kind);
+		if (query.from) params.set('from', query.from);
+		if (query.to) params.set('to', query.to);
+		if (query.cursor) params.set('cursor', query.cursor);
+		if (query.limit) params.set('limit', String(query.limit));
+		const qs = params.toString();
+		return call<FinanceLedgerPage>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/ledger${qs ? `?${qs}` : ''}`
+		);
+	},
+	financeIncomeCreate: (workspaceId, input: FinanceIncomeCreate) =>
+		call<FinanceIncomeResult>(`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/income`, {
+			method: 'POST',
+			body: JSON.stringify(input)
+		}),
+	financeTransferCreate: (workspaceId, input: FinanceTransferCreate) =>
+		call<FinanceTransferResult>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/transfers`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		),
+	financeDebtPaymentCreate: (workspaceId, input: FinanceDebtPaymentCreate) =>
+		call<FinanceTransferResult>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/debt-payments`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

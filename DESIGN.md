@@ -757,7 +757,13 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   integer minor units in mono; the totals row shows allocated/unallocated.
   The designed finance sub-sidebar and the expense/analysis surfaces land
   with M3–M7; the portal-native shell and tokens are the contract they build
-  on.
+  on. **M3 UI**: an accounts/ledger block under the plan surface — asset and
+  liability columns (liabilities rendered as owed), account create with
+  conditional card/loan fields, an income/transfer/debt-payment recorder
+  with account chips and a date, and the recent signed ledger. Account setup
+  is hidden without workspace.admin + manage; recording is hidden without
+  `finance:expense.write`. Liability balances are shown as positive “owed”
+  values while the wire remains signed.
 - **The notifications bell** (topbar): the count is the layout load's
   fail-soft read (0 on an outage — never a 503); the panel is
   PULL-ON-OPEN (mounted per open, one `limit=20` read, no polling) with

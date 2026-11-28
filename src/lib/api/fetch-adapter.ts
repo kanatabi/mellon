@@ -47,8 +47,17 @@ import type {
 	TagCount,
 	FinanceMeta,
 	FinanceInvite,
+	FinanceAccount,
+	FinanceAccountCreate,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceDebtPaymentCreate,
+	FinanceIncomeCreate,
+	FinanceIncomeResult,
+	FinanceTransferResult,
+	FinanceLedgerPage,
+	FinanceLedgerQuery,
+	FinanceTransferCreate,
 	FinanceBudgetLineInput,
 	FinanceCategory,
 	FinanceCategoryInput,
@@ -772,6 +781,58 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 			call<void>('DELETE', `/admin/finance/v1/categories/${enc(id)}`, {
 				op: 'finance.categories.archive'
 			}),
+
+		financeAccounts: (workspaceId) =>
+			call<{ accounts: FinanceAccount[] }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/accounts`,
+				{ op: 'finance.accounts.list' }
+			).then((r) => r.accounts),
+		financeAccountGet: (id) =>
+			call<{ account: FinanceAccount }>('GET', `/admin/finance/v1/accounts/${enc(id)}`, {
+				op: 'finance.accounts.read'
+			}).then((r) => r.account),
+		financeAccountCreate: (workspaceId, input: FinanceAccountCreate) =>
+			call<{ account: FinanceAccount }>(
+				'POST',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/accounts`,
+				{ op: 'finance.accounts.create', body: input }
+			).then((r) => r.account),
+		financeAccountUpdate: (id, patch, expectedVersion) =>
+			call<{ account: FinanceAccount }>('PATCH', `/admin/finance/v1/accounts/${enc(id)}`, {
+				op: 'finance.accounts.update',
+				body: patch,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.account),
+		financeLedger: (workspaceId, query: FinanceLedgerQuery = {}) =>
+			call<FinanceLedgerPage>('GET', `/admin/finance/v1/workspaces/${enc(workspaceId)}/ledger`, {
+				op: 'finance.ledger.list',
+				query: q({
+					account: query.accountId,
+					kind: query.kind,
+					from: query.from,
+					to: query.to,
+					cursor: query.cursor,
+					limit: query.limit
+				})
+			}),
+		financeIncomeCreate: (workspaceId, input: FinanceIncomeCreate) =>
+			call<FinanceIncomeResult>('POST', `/admin/finance/v1/workspaces/${enc(workspaceId)}/income`, {
+				op: 'finance.income.create',
+				body: input
+			}),
+		financeTransferCreate: (workspaceId, input: FinanceTransferCreate) =>
+			call<FinanceTransferResult>(
+				'POST',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/transfers`,
+				{ op: 'finance.transfers.create', body: input }
+			),
+		financeDebtPaymentCreate: (workspaceId, input: FinanceDebtPaymentCreate) =>
+			call<FinanceTransferResult>(
+				'POST',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/debt-payments`,
+				{ op: 'finance.debt.create', body: input }
+			),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AdminApiError } from '../api/types.ts';
 import {
 	PRIVATE_CACHE_CONTROL,
+	financeCreateStatus,
 	privateError,
 	privateJson,
 	privateNoContent
@@ -40,5 +41,12 @@ describe('relay error envelope', () => {
 			error: 'version conflict',
 			currentVersion: 3
 		});
+	});
+});
+
+describe('finance create status', () => {
+	it('is 201 fresh and 200 on replay', () => {
+		expect(financeCreateStatus(false)).toBe(201);
+		expect(financeCreateStatus(true)).toBe(200);
 	});
 });

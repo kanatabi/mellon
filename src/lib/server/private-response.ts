@@ -33,3 +33,8 @@ export function privateError(status: number, e: unknown): Response {
 	if (e instanceof AdminApiError && e.details) Object.assign(body, e.details);
 	return privateJson(body, { status });
 }
+
+/** Finance creates are 201 fresh and 200 on an idempotent replay. */
+export function financeCreateStatus(replayed: boolean): number {
+	return replayed ? 200 : 201;
+}

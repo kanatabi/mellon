@@ -987,6 +987,56 @@ describe('finance twin (M1)', () => {
 		expect(await sarah.financeWorkspaces()).toHaveLength(0);
 	});
 
+	it('accounts ledger twin: income, transfer, debt and reconciliation', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const card = await api.financeAccountCreate(workspace.id, {
+			name: 'Card',
+			type: 'credit_card',
+			openingBalanceMinor: -500_000
+		});
+		const loan = await api.financeAccountCreate(workspace.id, {
+			name: 'Loan',
+			type: 'loan',
+			openingBalanceMinor: -2_000_000
+		});
+
+		await api.financeIncomeCreate(workspace.id, {
+			accountId: bank.id,
+			amountMinor: 200_000,
+			occurredOn: '2026-11-29',
+			description: 'Salary'
+		});
+		await api.financeTransferCreate(workspace.id, {
+			fromAccountId: bank.id,
+			toAccountId: card.id,
+			amountMinor: 100_000,
+			occurredOn: '2026-11-29'
+		});
+		await api.financeDebtPaymentCreate(workspace.id, {
+			sourceAccountId: bank.id,
+			liabilityAccountId: loan.id,
+			principalMinor: 150_000,
+			interestMinor: 10_000,
+			occurredOn: '2026-11-29'
+		});
+
+		const accounts = await api.financeAccounts(workspace.id);
+		const byName = (name: string) => accounts.find((a) => a.name === name)!;
+		expect(byName('Bank').balanceMinor).toBe(940_000);
+		expect(byName('Card').balanceMinor).toBe(-400_000);
+		expect(byName('Loan').balanceMinor).toBe(-1_850_000);
+		const page = await api.financeLedger(workspace.id, { limit: 10 });
+		expect(page.entries.length).toBeGreaterThanOrEqual(5);
+		expect(page.entries.some((e) => e.kind === 'income')).toBe(true);
+		expect(page.entries.some((e) => e.kind === 'interest')).toBe(true);
+	});
+
 	it('copy modes: none copies nothing, all copies everything, manual merges', async () => {
 		const { api } = twin();
 		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
@@ -1035,6 +1085,56 @@ describe('finance twin (M1)', () => {
 		expect(feb.lines).toHaveLength(2);
 		copied = await api.financeCopyLastPeriod(manual.periods[1].id);
 		expect(copied).toEqual({ created: 0, skipped: 2 });
+	});
+
+	it('clientId reuse across kinds or targets is a 409, not a replay', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const a = await api.financeAccountCreate(workspace.id, {
+			name: 'A',
+			type: 'bank',
+			openingBalanceMinor: 1000
+		});
+		const b = await api.financeAccountCreate(workspace.id, {
+			name: 'B',
+			type: 'bank',
+			openingBalanceMinor: 1000
+		});
+		const c = await api.financeAccountCreate(workspace.id, {
+			name: 'C',
+			type: 'bank',
+			openingBalanceMinor: 1000
+		});
+		const clientId = 'aaaaaaaa-0000-0000-0000-000000000020';
+		await api.financeIncomeCreate(workspace.id, {
+			accountId: a.id,
+			amountMinor: 10,
+			clientId
+		});
+		await expect(
+			api.financeTransferCreate(workspace.id, {
+				fromAccountId: a.id,
+				toAccountId: b.id,
+				amountMinor: 10,
+				clientId
+			})
+		).rejects.toMatchObject({ status: 409 });
+
+		const transferId = 'aaaaaaaa-0000-0000-0000-000000000021';
+		await api.financeTransferCreate(workspace.id, {
+			fromAccountId: a.id,
+			toAccountId: b.id,
+			amountMinor: 10,
+			clientId: transferId
+		});
+		await expect(
+			api.financeTransferCreate(workspace.id, {
+				fromAccountId: a.id,
+				toAccountId: c.id,
+				amountMinor: 10,
+				clientId: transferId
+			})
+		).rejects.toMatchObject({ status: 409 });
 	});
 
 	it('a plan-only reader sees the workspace but not the roster', async () => {

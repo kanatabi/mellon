@@ -140,3 +140,18 @@ describe('browser client finance surface — version + errors', () => {
 		expect(e.details).toEqual({ currentVersion: 4 });
 	});
 });
+
+describe('browser client finance replay envelope', () => {
+	it('keeps replayed and the entry for a 200 idempotent response', async () => {
+		stubResponse(200, {
+			entry: { id: 'l1', kind: 'income', amountMinor: 100 },
+			replayed: true
+		});
+		const result = await client.financeIncomeCreate('w1', {
+			accountId: 'a1',
+			amountMinor: 100
+		});
+		expect(result.replayed).toBe(true);
+		expect(result.entry.id).toBe('l1');
+	});
+});

@@ -19,8 +19,16 @@ import type {
 	SecretPath,
 	SecretPayload,
 	FinanceInvite,
+	FinanceAccount,
+	FinanceAccountCreate,
+	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceDebtPaymentCreate,
+	FinanceIncomeCreate,
+	FinanceLedgerEntry,
+	FinanceLedgerQuery,
+	FinanceTransferCreate,
 	FinanceBudgetLineInput,
 	FinanceCategory,
 	FinanceCategoryInput,
@@ -485,6 +493,8 @@ interface TwinFinanceWorkspace {
 	members: TwinFinanceMember[];
 	invites: FinanceInvite[];
 	plans: TwinFinancePlan[];
+	accounts: FinanceAccount[];
+	ledger: FinanceLedgerEntry[];
 }
 
 interface TwinFinancePlan extends FinancePlan {
@@ -1296,6 +1306,49 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				created++;
 			}
 			return { created, skipped };
+		};
+		const twinTransfer = (
+			workspace: TwinFinanceWorkspace,
+			from: FinanceAccount,
+			to: FinanceAccount,
+			amount: number,
+			occurredOn: string,
+			description: string,
+			clientId?: string
+		): FinanceLedgerEntry[] => {
+			const transferId = `twin-fin-transfer-${financeSeq++}`;
+			const date = occurredOn || zoneDayKey(clock(), workspace.timezone);
+			const source: FinanceLedgerEntry = {
+				id: `twin-fin-led-${financeSeq++}`,
+				workspaceId: workspace.id,
+				accountId: from.id,
+				kind: 'transfer',
+				amountMinor: -amount,
+				currency: from.currency,
+				occurredOn: date,
+				description,
+				expenseId: null,
+				planId: null,
+				contributionId: null,
+				transferId,
+				counterAccountId: to.id,
+				clientId: clientId ?? null,
+				createdBy: actor.id,
+				createdAt: tnow()
+			};
+			const target: FinanceLedgerEntry = {
+				...source,
+				id: `twin-fin-led-${financeSeq++}`,
+				accountId: to.id,
+				amountMinor: amount,
+				currency: to.currency,
+				counterAccountId: from.id,
+				clientId: null
+			};
+			workspace.ledger.push(source, target);
+			from.balanceMinor -= amount;
+			to.balanceMinor += amount;
+			return [source, target];
 		};
 		const requireFinanceWrite = (scope: string) => {
 			if (!actorScopes().includes(scope)) throw new AdminApiError(403, `${scope} required`);
@@ -2574,7 +2627,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					archivedAt: null,
 					members: [{ userId: actor.id, role: 'admin', invitedBy: null, joinedAt: tnow() }],
 					invites: [],
-					plans: []
+					plans: [],
+					accounts: [],
+					ledger: []
 				};
 				financeWorkspaces.push(workspace);
 				return financeRow(workspace);
@@ -3049,6 +3104,261 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					}
 				}
 				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeAccounts(workspaceID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				return workspace.accounts
+					.filter((account) => !account.archivedAt)
+					.map((account) => ({ ...account }));
+			},
+
+			async financeAccountGet(id) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					const account = workspace.accounts.find((row) => row.id === id && !row.archivedAt);
+					if (account) return { ...account };
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeAccountCreate(workspaceID, input: FinanceAccountCreate) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAdmin(workspace);
+				const account: FinanceAccount = {
+					id: `twin-fin-acc-${financeSeq++}`,
+					workspaceId: workspace.id,
+					name: trimmedName('account name', input.name, 60),
+					type: input.type,
+					currency: (input.currency ?? 'IDR').toUpperCase(),
+					openingBalanceMinor: input.openingBalanceMinor,
+					balanceMinor: input.openingBalanceMinor,
+					creditLimitMinor: input.creditLimitMinor ?? null,
+					statementDay: input.statementDay ?? null,
+					dueDay: input.dueDay ?? null,
+					interestRateBps: input.interestRateBps ?? null,
+					archivedAt: null,
+					version: 1,
+					createdAt: tnow()
+				};
+				workspace.accounts.push(account);
+				return { ...account };
+			},
+
+			async financeAccountUpdate(id, patch: FinanceAccountPatch, expectedVersion) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					const account = workspace.accounts.find((row) => row.id === id);
+					if (!account) continue;
+					requireFinanceAdmin(workspace);
+					if (expectedVersion === undefined)
+						throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+					if (account.version !== expectedVersion)
+						throw new AdminApiError(
+							409,
+							`version conflict (current ${account.version})`,
+							undefined,
+							{
+								currentVersion: account.version
+							}
+						);
+					if (
+						patch.openingBalanceMinor !== undefined &&
+						patch.openingBalanceMinor !== account.openingBalanceMinor &&
+						workspace.ledger.some((entry) => entry.accountId === id)
+					)
+						throw new AdminApiError(
+							409,
+							'opening balance is locked once the account has ledger entries'
+						);
+					if (patch.name !== undefined) account.name = trimmedName('account name', patch.name, 60);
+					if (patch.openingBalanceMinor !== undefined) {
+						const delta = patch.openingBalanceMinor - account.openingBalanceMinor;
+						account.openingBalanceMinor = patch.openingBalanceMinor;
+						account.balanceMinor += delta;
+					}
+					if (patch.creditLimitMinor !== undefined)
+						account.creditLimitMinor = patch.creditLimitMinor;
+					if (patch.statementDay !== undefined) account.statementDay = patch.statementDay;
+					if (patch.dueDay !== undefined) account.dueDay = patch.dueDay;
+					if (patch.interestRateBps !== undefined) account.interestRateBps = patch.interestRateBps;
+					if (patch.archived === true) account.archivedAt = tnow();
+					account.version++;
+					return { ...account };
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeLedger(workspaceID, query: FinanceLedgerQuery = {}) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				let entries = workspace.ledger;
+				if (query.accountId)
+					entries = entries.filter((entry) => entry.accountId === query.accountId);
+				if (query.kind) entries = entries.filter((entry) => entry.kind === query.kind);
+				if (query.from) entries = entries.filter((entry) => entry.occurredOn >= query.from!);
+				if (query.to) entries = entries.filter((entry) => entry.occurredOn <= query.to!);
+				entries = [...entries].sort(
+					(a, b) =>
+						b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt)
+				);
+				const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+				return { entries: entries.slice(0, limit).map((entry) => ({ ...entry })), nextCursor: '' };
+			},
+
+			async financeIncomeCreate(workspaceID, input: FinanceIncomeCreate) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceWrite('finance:expense.write');
+				if (input.clientId) {
+					const existing = workspace.ledger.find((row) => row.clientId === input.clientId);
+					if (existing) {
+						if (existing.kind !== 'income' || existing.accountId !== input.accountId)
+							throw new AdminApiError(409, 'clientId already used by another entry');
+						return { entry: { ...existing }, replayed: true };
+					}
+				}
+				const account = workspace.accounts.find((row) => row.id === input.accountId);
+				if (!account || account.archivedAt) throw new AdminApiError(404, 'not found');
+				if (input.amountMinor <= 0) throw new AdminApiError(400, 'income must be positive');
+				const entry: FinanceLedgerEntry = {
+					id: `twin-fin-led-${financeSeq++}`,
+					workspaceId: workspace.id,
+					accountId: account.id,
+					kind: 'income',
+					amountMinor: input.amountMinor,
+					currency: account.currency,
+					occurredOn: input.occurredOn ?? zoneDayKey(clock(), workspace.timezone),
+					description: input.description ?? '',
+					expenseId: null,
+					planId: null,
+					contributionId: null,
+					transferId: null,
+					counterAccountId: null,
+					clientId: input.clientId ?? null,
+					createdBy: actor.id,
+					createdAt: tnow()
+				};
+				workspace.ledger.push(entry);
+				account.balanceMinor += input.amountMinor;
+				return { entry: { ...entry }, replayed: false };
+			},
+
+			async financeTransferCreate(workspaceID, input: FinanceTransferCreate) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceWrite('finance:expense.write');
+				if (input.fromAccountId === input.toAccountId)
+					throw new AdminApiError(400, 'source and target must differ');
+				const from = workspace.accounts.find(
+					(row) => row.id === input.fromAccountId && !row.archivedAt
+				);
+				const to = workspace.accounts.find(
+					(row) => row.id === input.toAccountId && !row.archivedAt
+				);
+				if (!from || !to) throw new AdminApiError(404, 'not found');
+				if (input.amountMinor <= 0) throw new AdminApiError(400, 'transfer must be positive');
+				if (input.clientId) {
+					const existing = workspace.ledger.find((row) => row.clientId === input.clientId);
+					if (existing) {
+						if (
+							existing.kind !== 'transfer' ||
+							existing.accountId !== input.fromAccountId ||
+							existing.counterAccountId !== input.toAccountId ||
+							!existing.transferId
+						)
+							throw new AdminApiError(409, 'clientId already used by another entry');
+						const entries = workspace.ledger.filter(
+							(row) => row.transferId === existing.transferId
+						);
+						return { entries, replayed: true };
+					}
+				}
+				return {
+					entries: twinTransfer(
+						workspace,
+						from,
+						to,
+						input.amountMinor,
+						input.occurredOn ?? '',
+						input.description ?? '',
+						input.clientId
+					),
+					replayed: false
+				};
+			},
+
+			async financeDebtPaymentCreate(workspaceID, input: FinanceDebtPaymentCreate) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceWrite('finance:expense.write');
+				const source = workspace.accounts.find(
+					(row) => row.id === input.sourceAccountId && !row.archivedAt
+				);
+				const liability = workspace.accounts.find(
+					(row) => row.id === input.liabilityAccountId && !row.archivedAt
+				);
+				if (!source || !liability) throw new AdminApiError(404, 'not found');
+				if (liability.type !== 'credit_card' && liability.type !== 'loan')
+					throw new AdminApiError(400, 'target is not a liability');
+				const principal = input.principalMinor;
+				const interest = input.interestMinor ?? 0;
+				if (principal < 0 || interest < 0 || principal + interest <= 0)
+					throw new AdminApiError(400, 'a debt payment needs a positive amount');
+				if (input.clientId) {
+					const existing = workspace.ledger.find((row) => row.clientId === input.clientId);
+					if (existing) {
+						if (existing.accountId !== input.sourceAccountId)
+							throw new AdminApiError(409, 'clientId already used by another entry');
+						if (existing.kind === 'transfer') {
+							if (existing.counterAccountId !== input.liabilityAccountId || !existing.transferId)
+								throw new AdminApiError(409, 'clientId already used by another entry');
+							const entries = workspace.ledger.filter(
+								(row) => row.transferId === existing.transferId
+							);
+							return { entries, replayed: true };
+						}
+						if (existing.kind === 'interest' && principal === 0)
+							return { entries: [existing], replayed: true };
+						throw new AdminApiError(409, 'clientId already used by another entry');
+					}
+				}
+				const out: FinanceLedgerEntry[] = [];
+				if (principal > 0) {
+					out.push(
+						...twinTransfer(
+							workspace,
+							source,
+							liability,
+							principal,
+							input.occurredOn ?? '',
+							input.description ?? '',
+							input.clientId
+						)
+					);
+				}
+				if (interest > 0) {
+					const entry: FinanceLedgerEntry = {
+						id: `twin-fin-led-${financeSeq++}`,
+						workspaceId: workspace.id,
+						accountId: source.id,
+						kind: 'interest',
+						amountMinor: -interest,
+						currency: source.currency,
+						occurredOn: input.occurredOn ?? zoneDayKey(clock(), workspace.timezone),
+						description: input.description ?? '',
+						expenseId: null,
+						planId: null,
+						contributionId: null,
+						transferId: null,
+						counterAccountId: null,
+						clientId: principal === 0 ? (input.clientId ?? null) : null,
+						createdBy: actor.id,
+						createdAt: tnow()
+					};
+					workspace.ledger.push(entry);
+					source.balanceMinor -= interest;
+					out.push(entry);
+				}
+				return { entries: out, replayed: false };
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----

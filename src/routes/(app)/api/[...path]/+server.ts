@@ -1,6 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { createApi, AdminApiError } from '#lib/api/index.ts';
-import { privateError, privateJson, privateNoContent } from '#lib/server/private-response.ts';
+import {
+	financeCreateStatus,
+	privateError,
+	privateJson,
+	privateNoContent
+} from '#lib/server/private-response.ts';
 import { isAuthed, SESSION_COOKIE } from '#lib/session.ts';
 import { MAX_UPLOAD_BYTES, MULTIPART_SLACK } from '#lib/upload.ts';
 import type { RequestHandler } from './$types';
@@ -418,6 +423,74 @@ async function route(ctx: Ctx) {
 				await api.financeBudgetLineDelete(p[3], expected);
 				return privateNoContent();
 			}
+		}
+		if (p.length === 5 && p[2] === 'workspaces' && p[4] === 'accounts') {
+			if (request.method === 'GET')
+				return privateJson({ accounts: await api.financeAccounts(p[3]) });
+			if (request.method === 'POST')
+				return privateJson(
+					{ account: await api.financeAccountCreate(p[3], await body()) },
+					{ status: 201 }
+				);
+		}
+		if (p[2] === 'accounts' && p.length === 4) {
+			if (request.method === 'GET')
+				return privateJson({ account: await api.financeAccountGet(p[3]) });
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({ account: await api.financeAccountUpdate(p[3], patch, expected) });
+			}
+		}
+		if (p.length === 5 && p[2] === 'workspaces' && p[4] === 'ledger' && request.method === 'GET')
+			return privateJson(
+				await api.financeLedger(p[3], {
+					accountId: url.searchParams.get('account') ?? undefined,
+					kind: (url.searchParams.get('kind') as never) || undefined,
+					from: url.searchParams.get('from') ?? undefined,
+					to: url.searchParams.get('to') ?? undefined,
+					cursor: url.searchParams.get('cursor') ?? undefined,
+					limit: Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined
+				})
+			);
+		if (p.length === 5 && p[2] === 'workspaces' && p[4] === 'income') {
+			if (request.method === 'GET')
+				return privateJson(
+					await api.financeLedger(p[3], {
+						kind: 'income',
+						accountId: url.searchParams.get('account') ?? undefined,
+						from: url.searchParams.get('from') ?? undefined,
+						to: url.searchParams.get('to') ?? undefined,
+						cursor: url.searchParams.get('cursor') ?? undefined,
+						limit: Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined
+					})
+				);
+			if (request.method === 'POST') {
+				const result = await api.financeIncomeCreate(p[3], await body());
+				return privateJson(result, { status: financeCreateStatus(result.replayed) });
+			}
+		}
+		if (
+			p.length === 5 &&
+			p[2] === 'workspaces' &&
+			p[4] === 'transfers' &&
+			request.method === 'POST'
+		) {
+			const result = await api.financeTransferCreate(p[3], await body());
+			return privateJson(result, { status: financeCreateStatus(result.replayed) });
+		}
+		if (
+			p.length === 5 &&
+			p[2] === 'workspaces' &&
+			p[4] === 'debt-payments' &&
+			request.method === 'POST'
+		) {
+			const result = await api.financeDebtPaymentCreate(p[3], await body());
+			return privateJson(result, { status: financeCreateStatus(result.replayed) });
 		}
 		if (p[2] === 'categories' && p.length === 4) {
 			if (request.method === 'PATCH') {
