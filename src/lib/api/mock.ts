@@ -25,6 +25,12 @@ import type {
 	FinanceBudget,
 	FinanceBudgetLine,
 	FinanceDebtPaymentCreate,
+	FinanceExpense,
+	FinanceExpenseCreate,
+	FinanceExpenseItem,
+	FinanceExpensePatch,
+	FinanceExpenseQuery,
+	FinanceExpenseResult,
 	FinanceIncomeCreate,
 	FinanceLedgerEntry,
 	FinanceLedgerQuery,
@@ -495,6 +501,7 @@ interface TwinFinanceWorkspace {
 	plans: TwinFinancePlan[];
 	accounts: FinanceAccount[];
 	ledger: FinanceLedgerEntry[];
+	expenses: FinanceExpense[];
 }
 
 interface TwinFinancePlan extends FinancePlan {
@@ -1350,6 +1357,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			to.balanceMinor += amount;
 			return [source, target];
 		};
+		const today2 = (workspace: TwinFinanceWorkspace) =>
+			zoneDayKey(clock(), safeZone(workspace.timezone));
 		const requireFinanceWrite = (scope: string) => {
 			if (!actorScopes().includes(scope)) throw new AdminApiError(403, `${scope} required`);
 		};
@@ -2629,7 +2638,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					invites: [],
 					plans: [],
 					accounts: [],
-					ledger: []
+					ledger: [],
+					expenses: []
 				};
 				financeWorkspaces.push(workspace);
 				return financeRow(workspace);
@@ -3359,6 +3369,267 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					out.push(entry);
 				}
 				return { entries: out, replayed: false };
+			},
+
+			async financeExpenses(workspaceID, query: FinanceExpenseQuery = {}) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				let rows = workspace.expenses;
+				if (query.planId) rows = rows.filter((row) => row.planId === query.planId);
+				if (query.periodId) rows = rows.filter((row) => row.periodId === query.periodId);
+				if (query.categoryId)
+					rows = rows.filter(
+						(row) =>
+							row.primaryCategoryId === query.categoryId ||
+							row.items.some((item) => item.categoryId === query.categoryId)
+					);
+				if (query.accountId) rows = rows.filter((row) => row.accountId === query.accountId);
+				if (query.q)
+					rows = rows.filter((row) =>
+						row.description.toLowerCase().includes(query.q!.toLowerCase())
+					);
+				if (query.from) rows = rows.filter((row) => row.occurredOn >= query.from!);
+				if (query.to) rows = rows.filter((row) => row.occurredOn <= query.to!);
+				rows = [...rows].sort(
+					(a, b) =>
+						b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt)
+				);
+				const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+				return { expenses: rows.slice(0, limit).map((row) => ({ ...row })), nextCursor: '' };
+			},
+
+			async financePeriodExpenses(periodID) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					if (
+						!workspace.plans.some((plan) => plan.periods.some((period) => period.id === periodID))
+					)
+						continue;
+					const rows = workspace.expenses
+						.filter((row) => row.periodId === periodID)
+						.sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+					return { expenses: rows.map((row) => ({ ...row })), nextCursor: '' };
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeExpenseGet(id) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					const row = workspace.expenses.find((expense) => expense.id === id);
+					if (row) return { ...row };
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeExpenseCreate(input: FinanceExpenseCreate): Promise<FinanceExpenseResult> {
+				const { workspace, plan } = financePlanForActor(input.planId);
+				requireFinanceWrite('finance:expense.write');
+				const account = workspace.accounts.find(
+					(row) => row.id === input.accountId && !row.archivedAt
+				);
+				if (!plan || !account) throw new AdminApiError(404, 'not found');
+				if (!input.items.length) throw new AdminApiError(400, 'an expense needs at least one item');
+				if (input.clientId) {
+					const existing = workspace.expenses.find((row) => row.clientId === input.clientId);
+					if (existing) return { expense: { ...existing }, replayed: true };
+				}
+				const items: FinanceExpenseItem[] = input.items.map((item, index) => {
+					const category = plan.categories.find((row) => row.id === item.categoryId);
+					if (!category) throw new AdminApiError(400, 'item category does not belong to this plan');
+					const amount = Math.round(item.quantity * item.unitPriceMinor);
+					return {
+						id: `twin-fin-exp-item-${financeSeq++}`,
+						expenseId: '',
+						categoryId: item.categoryId,
+						name: item.name,
+						barcode: item.barcode ?? null,
+						quantity: item.quantity,
+						unitPriceMinor: item.unitPriceMinor,
+						amountMinor: amount,
+						sortOrder: index,
+						categoryName: category.name
+					};
+				});
+				const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
+				const expense: FinanceExpense = {
+					id: `twin-fin-exp-${financeSeq++}`,
+					workspaceId: workspace.id,
+					planId: plan.id,
+					periodId:
+						plan.periods.find(
+							(p) =>
+								p.startsOn <= (input.occurredOn ?? today2(workspace)) &&
+								p.endsOn >= (input.occurredOn ?? today2(workspace))
+						)?.id ??
+						plan.periods[0]?.id ??
+						'',
+					accountId: account.id,
+					primaryCategoryId: items[0].categoryId,
+					description: input.description,
+					totalMinor: total,
+					itemCount: items.length,
+					currency: account.currency,
+					occurredOn: input.occurredOn ?? today2(workspace),
+					clientId: input.clientId ?? null,
+					createdBy: actor.id,
+					version: 1,
+					createdAt: tnow(),
+					updatedAt: tnow(),
+					planName: plan.name,
+					primaryCategory: items[0].categoryName,
+					accountName: account.name,
+					items: items.map((item) => ({ ...item, expenseId: '' }))
+				};
+				expense.items = expense.items.map((item) => ({ ...item, expenseId: expense.id }));
+				workspace.expenses.push(expense);
+				const entry: FinanceLedgerEntry = {
+					id: `twin-fin-led-${financeSeq++}`,
+					workspaceId: workspace.id,
+					accountId: account.id,
+					kind: 'expense',
+					amountMinor: -total,
+					currency: account.currency,
+					occurredOn: expense.occurredOn,
+					description: expense.description,
+					expenseId: expense.id,
+					planId: plan.id,
+					contributionId: null,
+					transferId: null,
+					counterAccountId: null,
+					clientId: input.clientId ?? null,
+					createdBy: actor.id,
+					createdAt: tnow()
+				};
+				if (total > 0) {
+					workspace.ledger.push(entry);
+					account.balanceMinor -= total;
+				}
+				return { expense: { ...expense }, replayed: false };
+			},
+
+			async financeExpenseUpdate(id, patch: FinanceExpensePatch, expectedVersion) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					const expense = workspace.expenses.find((row) => row.id === id);
+					if (!expense) continue;
+					requireFinanceWrite('finance:expense.write');
+					if (expectedVersion === undefined)
+						throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+					if (expense.version !== expectedVersion)
+						throw new AdminApiError(
+							409,
+							`version conflict (current ${expense.version})`,
+							undefined,
+							{
+								currentVersion: expense.version
+							}
+						);
+					const oldTotal = expense.totalMinor;
+					const oldAccountID = expense.accountId;
+					if (patch.description !== undefined) expense.description = patch.description;
+					if (patch.accountId !== undefined) {
+						const next = workspace.accounts.find(
+							(row) => row.id === patch.accountId && !row.archivedAt
+						);
+						if (!next) throw new AdminApiError(404, 'not found');
+						expense.accountId = next.id;
+						expense.accountName = next.name;
+					}
+					if (patch.occurredOn !== undefined) expense.occurredOn = patch.occurredOn;
+					if (patch.items) {
+						const plan = workspace.plans.find((row) => row.id === expense.planId);
+						if (!plan) throw new AdminApiError(400, 'plan missing');
+						expense.items = patch.items.map((item, index) => {
+							const category = plan.categories.find((row) => row.id === item.categoryId);
+							if (!category)
+								throw new AdminApiError(400, 'item category does not belong to this plan');
+							return {
+								id: `twin-fin-exp-item-${financeSeq++}`,
+								expenseId: expense.id,
+								categoryId: item.categoryId,
+								name: item.name,
+								barcode: item.barcode ?? null,
+								quantity: item.quantity,
+								unitPriceMinor: item.unitPriceMinor,
+								amountMinor: Math.round(item.quantity * item.unitPriceMinor),
+								sortOrder: index,
+								categoryName: category.name
+							};
+						});
+						expense.primaryCategoryId = expense.items[0].categoryId;
+						expense.primaryCategory = expense.items[0].categoryName;
+						expense.itemCount = expense.items.length;
+						expense.totalMinor = expense.items.reduce((sum, item) => sum + item.amountMinor, 0);
+					}
+					expense.version++;
+					expense.updatedAt = tnow();
+					const ledger = workspace.ledger.find((row) => row.expenseId === expense.id);
+					if (expense.totalMinor === 0) {
+						workspace.ledger = workspace.ledger.filter((row) => row.expenseId !== expense.id);
+					} else if (ledger) {
+						ledger.accountId = expense.accountId;
+						ledger.amountMinor = -expense.totalMinor;
+						ledger.occurredOn = expense.occurredOn;
+						ledger.description = expense.description;
+					} else {
+						workspace.ledger.push({
+							id: `twin-fin-led-${financeSeq++}`,
+							workspaceId: workspace.id,
+							accountId: expense.accountId,
+							kind: 'expense',
+							amountMinor: -expense.totalMinor,
+							currency: expense.currency,
+							occurredOn: expense.occurredOn,
+							description: expense.description,
+							expenseId: expense.id,
+							planId: expense.planId,
+							contributionId: null,
+							transferId: null,
+							counterAccountId: null,
+							clientId: null,
+							createdBy: actor.id,
+							createdAt: tnow()
+						});
+					}
+					const oldAccount = workspace.accounts.find((row) => row.id === oldAccountID);
+					const newAccount = workspace.accounts.find((row) => row.id === expense.accountId);
+					if (oldAccount && newAccount && oldAccount.id !== newAccount.id) {
+						oldAccount.balanceMinor += oldTotal;
+						newAccount.balanceMinor -= expense.totalMinor;
+					} else if (newAccount) {
+						newAccount.balanceMinor += oldTotal - expense.totalMinor;
+					}
+					return { ...expense };
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeExpenseDelete(id, expectedVersion) {
+				for (const workspace of financeWorkspaces) {
+					if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+					const index = workspace.expenses.findIndex((row) => row.id === id);
+					if (index < 0) continue;
+					requireFinanceWrite('finance:expense.write');
+					const expense = workspace.expenses[index];
+					if (expectedVersion === undefined)
+						throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+					if (expense.version !== expectedVersion)
+						throw new AdminApiError(
+							409,
+							`version conflict (current ${expense.version})`,
+							undefined,
+							{
+								currentVersion: expense.version
+							}
+						);
+					const account = workspace.accounts.find((row) => row.id === expense.accountId);
+					if (account) account.balanceMinor += expense.totalMinor;
+					workspace.ledger = workspace.ledger.filter((row) => row.expenseId !== expense.id);
+					workspace.expenses.splice(index, 1);
+					return;
+				}
+				throw new AdminApiError(404, 'not found');
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----

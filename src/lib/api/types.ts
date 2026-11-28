@@ -894,6 +894,24 @@ export interface AdminApi {
 		input: FinanceDebtPaymentCreate
 	): Promise<FinanceTransferResult>;
 
+	// ---- finance M4: expenses + baskets ----
+	financeExpenses(
+		workspaceId: string,
+		query?: FinanceExpenseQuery
+	): Promise<{ expenses: FinanceExpense[]; nextCursor: string }>;
+	financePeriodExpenses(
+		periodId: string,
+		query?: FinanceExpenseQuery
+	): Promise<{ expenses: FinanceExpense[]; nextCursor: string }>;
+	financeExpenseGet(id: string): Promise<FinanceExpense>;
+	financeExpenseCreate(input: FinanceExpenseCreate): Promise<FinanceExpenseResult>;
+	financeExpenseUpdate(
+		id: string,
+		patch: FinanceExpensePatch,
+		expectedVersion?: number
+	): Promise<FinanceExpense>;
+	financeExpenseDelete(id: string, expectedVersion?: number): Promise<void>;
+
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster
 	// token) and deliberately not part of the portal's contract.
@@ -1109,5 +1127,84 @@ export interface FinanceIncomeResult {
 
 export interface FinanceTransferResult {
 	entries: FinanceLedgerEntry[];
+	replayed: boolean;
+}
+
+// ---- finance M4: expenses and baskets ----
+
+export interface FinanceExpenseItem {
+	id: string;
+	expenseId: string;
+	categoryId: string;
+	name: string;
+	barcode: string | null;
+	quantity: number;
+	unitPriceMinor: number;
+	amountMinor: number;
+	sortOrder: number;
+	categoryName: string;
+}
+
+export interface FinanceExpense {
+	id: string;
+	workspaceId: string;
+	planId: string;
+	periodId: string;
+	accountId: string;
+	primaryCategoryId: string;
+	description: string;
+	totalMinor: number;
+	itemCount: number;
+	currency: string;
+	occurredOn: string;
+	clientId: string | null;
+	createdBy: string | null;
+	version: number;
+	createdAt: string;
+	updatedAt: string;
+	planName: string;
+	primaryCategory: string;
+	accountName: string;
+	items: FinanceExpenseItem[];
+}
+
+export interface FinanceExpenseItemInput {
+	categoryId: string;
+	name: string;
+	barcode?: string;
+	quantity: number;
+	unitPriceMinor: number;
+}
+
+export interface FinanceExpenseCreate {
+	planId: string;
+	accountId: string;
+	description: string;
+	occurredOn?: string;
+	clientId?: string;
+	items: FinanceExpenseItemInput[];
+}
+
+export interface FinanceExpensePatch {
+	description?: string;
+	accountId?: string;
+	occurredOn?: string;
+	items?: FinanceExpenseItemInput[];
+}
+
+export interface FinanceExpenseQuery {
+	planId?: string;
+	periodId?: string;
+	categoryId?: string;
+	accountId?: string;
+	q?: string;
+	from?: string;
+	to?: string;
+	cursor?: string;
+	limit?: number;
+}
+
+export interface FinanceExpenseResult {
+	expense: FinanceExpense;
 	replayed: boolean;
 }

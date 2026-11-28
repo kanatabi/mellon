@@ -151,6 +151,12 @@ export const OP = {
 	FinanceIncomeCreate: 'finance.income.create',
 	FinanceTransferCreate: 'finance.transfers.create',
 	FinanceDebtCreate: 'finance.debt.create',
+	FinanceExpensesList: 'finance.expenses.list',
+	FinanceExpensesPeriod: 'finance.expenses.period',
+	FinanceExpenseRead: 'finance.expenses.read',
+	FinanceExpenseCreate: 'finance.expenses.create',
+	FinanceExpenseUpdate: 'finance.expenses.update',
+	FinanceExpenseDelete: 'finance.expenses.delete',
 	// the estate-generic bell (lumen internal/notifications; admin plane).
 	// The SEND door is absent by design: it is app-to-app, never a portal verb.
 	NotificationsList: 'notifications.list',

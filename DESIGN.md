@@ -757,7 +757,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   integer minor units in mono; the totals row shows allocated/unallocated.
   The designed finance sub-sidebar and the expense/analysis surfaces land
   with M3–M7; the portal-native shell and tokens are the contract they build
-  on. **M3 UI**: an accounts/ledger block under the plan surface — asset and
+  on. **M4 UI**: an expenses/basket block — plan/account chips, a description
+  and date, item rows with category chips, quantity, unit price and a computed
+  total, Save basket, a recent list with plan/account/item counts, and delete
+  behind the house Confirm. A one-item basket is the individual-expense path;
+  replay is 200 and the list refreshes after each write. **M3 UI**: an accounts/ledger block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
   with account chips and a date, and the recent signed ledger. Account setup

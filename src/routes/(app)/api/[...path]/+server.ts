@@ -492,6 +492,58 @@ async function route(ctx: Ctx) {
 			const result = await api.financeDebtPaymentCreate(p[3], await body());
 			return privateJson(result, { status: financeCreateStatus(result.replayed) });
 		}
+		if (
+			p.length === 5 &&
+			p[2] === 'workspaces' &&
+			p[4] === 'expenses' &&
+			request.method === 'GET'
+		) {
+			return privateJson(
+				await api.financeExpenses(p[3], {
+					planId: url.searchParams.get('plan') ?? undefined,
+					periodId: url.searchParams.get('period') ?? undefined,
+					categoryId: url.searchParams.get('category') ?? undefined,
+					accountId: url.searchParams.get('account') ?? undefined,
+					q: url.searchParams.get('q') ?? undefined,
+					from: url.searchParams.get('from') ?? undefined,
+					to: url.searchParams.get('to') ?? undefined,
+					cursor: url.searchParams.get('cursor') ?? undefined,
+					limit: Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined
+				})
+			);
+		}
+		if (p.length === 5 && p[2] === 'periods' && p[4] === 'expenses' && request.method === 'GET')
+			return privateJson(
+				await api.financePeriodExpenses(p[3], {
+					q: url.searchParams.get('q') ?? undefined,
+					cursor: url.searchParams.get('cursor') ?? undefined,
+					limit: Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined
+				})
+			);
+		if (p[2] === 'expenses' && p.length === 3 && request.method === 'POST') {
+			const result = await api.financeExpenseCreate(await body());
+			return privateJson(result, { status: financeCreateStatus(result.replayed) });
+		}
+		if (p[2] === 'expenses' && p.length === 4) {
+			if (request.method === 'GET')
+				return privateJson({ expense: await api.financeExpenseGet(p[3]) });
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({ expense: await api.financeExpenseUpdate(p[3], patch, expected) });
+			}
+			if (request.method === 'DELETE') {
+				const raw = request.headers.get('If-Match');
+				const expected =
+					raw === null || raw.trim() === '' ? undefined : Number(raw.replaceAll('"', ''));
+				await api.financeExpenseDelete(p[3], expected);
+				return privateNoContent();
+			}
+		}
 		if (p[2] === 'categories' && p.length === 4) {
 			if (request.method === 'PATCH') {
 				const patch = await body();

@@ -31,6 +31,11 @@ import type {
 	FinanceBudget,
 	FinanceBudgetLine,
 	FinanceDebtPaymentCreate,
+	FinanceExpense,
+	FinanceExpenseCreate,
+	FinanceExpensePatch,
+	FinanceExpenseQuery,
+	FinanceExpenseResult,
 	FinanceIncomeCreate,
 	FinanceIncomeResult,
 	FinanceTransferResult,
@@ -662,6 +667,55 @@ export const client: AdminApi = {
 			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/debt-payments`,
 			{ method: 'POST', body: JSON.stringify(input) }
 		),
+
+	financeExpenses: (workspaceId, query: FinanceExpenseQuery = {}) => {
+		const params = new URLSearchParams();
+		if (query.planId) params.set('plan', query.planId);
+		if (query.periodId) params.set('period', query.periodId);
+		if (query.categoryId) params.set('category', query.categoryId);
+		if (query.accountId) params.set('account', query.accountId);
+		if (query.q) params.set('q', query.q);
+		if (query.from) params.set('from', query.from);
+		if (query.to) params.set('to', query.to);
+		if (query.cursor) params.set('cursor', query.cursor);
+		if (query.limit) params.set('limit', String(query.limit));
+		const qs = params.toString();
+		return call<{ expenses: FinanceExpense[]; nextCursor: string }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/expenses${qs ? `?${qs}` : ''}`
+		);
+	},
+	financePeriodExpenses: (periodId, query: FinanceExpenseQuery = {}) => {
+		const params = new URLSearchParams();
+		if (query.q) params.set('q', query.q);
+		if (query.cursor) params.set('cursor', query.cursor);
+		if (query.limit) params.set('limit', String(query.limit));
+		const qs = params.toString();
+		return call<{ expenses: FinanceExpense[]; nextCursor: string }>(
+			`/finance/v1/periods/${encodeURIComponent(periodId)}/expenses${qs ? `?${qs}` : ''}`
+		);
+	},
+	financeExpenseGet: (id) =>
+		call<{ expense: FinanceExpense }>(`/finance/v1/expenses/${encodeURIComponent(id)}`).then(
+			(r) => r.expense
+		),
+	financeExpenseCreate: (input: FinanceExpenseCreate) =>
+		call<FinanceExpenseResult>('/finance/v1/expenses', {
+			method: 'POST',
+			body: JSON.stringify(input)
+		}),
+	financeExpenseUpdate: (id, patch: FinanceExpensePatch, expectedVersion?: number) =>
+		call<{ expense: FinanceExpense }>(`/finance/v1/expenses/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(patch)
+		}).then((r) => r.expense),
+	financeExpenseDelete: (id, expectedVersion?: number) =>
+		call<void>(`/finance/v1/expenses/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+		}),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

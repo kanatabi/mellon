@@ -21,6 +21,7 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import AccountsLedger from '#lib/components/finance/AccountsLedger.svelte';
+	import ExpensesBasket from '#lib/components/finance/ExpensesBasket.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import type { PageData } from './$types';
 
@@ -1431,6 +1432,7 @@
 				</div>
 
 				<AccountsLedger workspace={selected} />
+				<ExpensesBasket workspace={selected} />
 			{:else}
 				<div
 					class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card p-8 text-center"

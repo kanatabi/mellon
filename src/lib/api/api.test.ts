@@ -1137,6 +1137,96 @@ describe('finance twin (M1)', () => {
 		).rejects.toMatchObject({ status: 409 });
 	});
 
+	it('expense basket twin: mixed categories, replay and delete reversal', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: '2026-01-01'
+		});
+		const groceries = await api.financeCategoryCreate(plan.id, {
+			name: 'Groceries',
+			recurring: true
+		});
+		const household = await api.financeCategoryCreate(plan.id, { name: 'Household' });
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1000
+		});
+		const clientId = 'aaaaaaaa-0000-0000-0000-000000000030';
+		const result = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Market',
+			occurredOn: '2026-11-29',
+			clientId,
+			items: [
+				{ categoryId: groceries.id, name: 'Rice', quantity: 2, unitPriceMinor: 100 },
+				{ categoryId: household.id, name: 'Soap', quantity: 1, unitPriceMinor: 50 }
+			]
+		});
+		expect(result.replayed).toBe(false);
+		expect(result.expense).toMatchObject({
+			totalMinor: 250,
+			itemCount: 2,
+			primaryCategoryId: groceries.id
+		});
+		expect(result.expense.items).toHaveLength(2);
+		const replay = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Market',
+			occurredOn: '2026-11-29',
+			clientId,
+			items: [
+				{ categoryId: groceries.id, name: 'Rice', quantity: 2, unitPriceMinor: 100 },
+				{ categoryId: household.id, name: 'Soap', quantity: 1, unitPriceMinor: 50 }
+			]
+		});
+		expect(replay.replayed).toBe(true);
+		expect(replay.expense.itemCount).toBe(2);
+		let account = (await api.financeAccounts(workspace.id)).find((a) => a.id === bank.id)!;
+		expect(account.balanceMinor).toBe(750);
+		// Date filters and a cross-account move keep the ledger and both
+		// balances honest.
+		expect((await api.financeExpenses(workspace.id, { from: '2026-11-30' })).expenses).toHaveLength(
+			0
+		);
+		expect((await api.financeExpenses(workspace.id, { to: '2026-11-28' })).expenses).toHaveLength(
+			0
+		);
+		expect((await api.financeExpenses(workspace.id, { from: '2026-11-29' })).expenses).toHaveLength(
+			1
+		);
+		const wallet = await api.financeAccountCreate(workspace.id, {
+			name: 'Wallet',
+			type: 'cash',
+			openingBalanceMinor: 500
+		});
+		const moved = await api.financeExpenseUpdate(
+			result.expense.id,
+			{
+				accountId: wallet.id,
+				items: [{ categoryId: household.id, name: 'Soap', quantity: 1, unitPriceMinor: 50 }]
+			},
+			result.expense.version
+		);
+		expect(moved).toMatchObject({ itemCount: 1, totalMinor: 50 });
+		account = (await api.financeAccounts(workspace.id)).find((a) => a.id === bank.id)!;
+		let walletRow = (await api.financeAccounts(workspace.id)).find((a) => a.id === wallet.id)!;
+		expect(account.balanceMinor).toBe(1000);
+		expect(walletRow.balanceMinor).toBe(450);
+		await api.financeExpenseDelete(result.expense.id, moved.version);
+		account = (await api.financeAccounts(workspace.id)).find((a) => a.id === bank.id)!;
+		walletRow = (await api.financeAccounts(workspace.id)).find((a) => a.id === wallet.id)!;
+		expect(account.balanceMinor).toBe(1000);
+		expect(walletRow.balanceMinor).toBe(500);
+		expect((await api.financeExpenses(workspace.id)).expenses).toHaveLength(0);
+	});
+
 	it('a plan-only reader sees the workspace but not the roster', async () => {
 		const { api } = twin();
 		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });

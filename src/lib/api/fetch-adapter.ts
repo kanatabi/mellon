@@ -52,6 +52,10 @@ import type {
 	FinanceBudget,
 	FinanceBudgetLine,
 	FinanceDebtPaymentCreate,
+	FinanceExpense,
+	FinanceExpenseCreate,
+	FinanceExpenseQuery,
+	FinanceExpenseResult,
 	FinanceIncomeCreate,
 	FinanceIncomeResult,
 	FinanceTransferResult,
@@ -833,6 +837,59 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 				`/admin/finance/v1/workspaces/${enc(workspaceId)}/debt-payments`,
 				{ op: 'finance.debt.create', body: input }
 			),
+
+		financeExpenses: (workspaceId, query: FinanceExpenseQuery = {}) =>
+			call<{ expenses: FinanceExpense[]; nextCursor: string }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/expenses`,
+				{
+					op: 'finance.expenses.list',
+					query: q({
+						plan: query.planId,
+						period: query.periodId,
+						category: query.categoryId,
+						account: query.accountId,
+						q: query.q,
+						from: query.from,
+						to: query.to,
+						cursor: query.cursor,
+						limit: query.limit
+					})
+				}
+			),
+		financePeriodExpenses: (periodId, query: FinanceExpenseQuery = {}) =>
+			call<{ expenses: FinanceExpense[]; nextCursor: string }>(
+				'GET',
+				`/admin/finance/v1/periods/${enc(periodId)}/expenses`,
+				{
+					op: 'finance.expenses.period',
+					query: q({
+						q: query.q,
+						cursor: query.cursor,
+						limit: query.limit
+					})
+				}
+			),
+		financeExpenseGet: (id) =>
+			call<{ expense: FinanceExpense }>('GET', `/admin/finance/v1/expenses/${enc(id)}`, {
+				op: 'finance.expenses.read'
+			}).then((r) => r.expense),
+		financeExpenseCreate: (input: FinanceExpenseCreate) =>
+			call<FinanceExpenseResult>('POST', '/admin/finance/v1/expenses', {
+				op: 'finance.expenses.create',
+				body: input
+			}),
+		financeExpenseUpdate: (id, patch, expectedVersion) =>
+			call<{ expense: FinanceExpense }>('PATCH', `/admin/finance/v1/expenses/${enc(id)}`, {
+				op: 'finance.expenses.update',
+				body: patch,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.expense),
+		financeExpenseDelete: (id, expectedVersion?: number) =>
+			call<void>('DELETE', `/admin/finance/v1/expenses/${enc(id)}`, {
+				op: 'finance.expenses.delete',
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>
