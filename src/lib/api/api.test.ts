@@ -987,6 +987,56 @@ describe('finance twin (M1)', () => {
 		expect(await sarah.financeWorkspaces()).toHaveLength(0);
 	});
 
+	it('copy modes: none copies nothing, all copies everything, manual merges', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+
+		async function seed(mode: 'none' | 'all') {
+			const plan = await api.financePlanCreate(workspace.id, {
+				name: `Plan ${mode}`,
+				scheduleType: 'recurring',
+				recurrence: 'monthly',
+				startsOn: '2027-01-10',
+				budgetCopyMode: mode
+			});
+			const rent = await api.financeCategoryCreate(plan.id, { name: 'Rent', recurring: true });
+			const gift = await api.financeCategoryCreate(plan.id, { name: 'Gift', recurring: false });
+			const jan = (await api.financePeriods(plan.id))[0];
+			const paid = await api.financePlannedIncomeUpdate(jan.id, 1000, jan.version);
+			await api.financeBudgetLineCreate(jan.id, {
+				kind: 'expense',
+				categoryId: rent.id,
+				amountMinor: 100
+			});
+			await api.financeBudgetLineCreate(jan.id, {
+				kind: 'expense',
+				categoryId: gift.id,
+				amountMinor: 50
+			});
+			await api.financeEnsurePeriods(plan.id, '2027-02-28');
+			return { plan, jan: paid, periods: await api.financePeriods(plan.id) };
+		}
+
+		const none = await seed('none');
+		let feb = await api.financeBudget(none.periods[1].id);
+		expect(feb).toMatchObject({ plannedIncomeMinor: 0, allocatedMinor: 0 });
+		expect(feb.lines).toHaveLength(0);
+
+		const all = await seed('all');
+		feb = await api.financeBudget(all.periods[1].id);
+		expect(feb.plannedIncomeMinor).toBe(1000);
+		expect(feb.lines).toHaveLength(2);
+
+		const manual = await seed('none');
+		let copied = await api.financeCopyLastPeriod(manual.periods[1].id);
+		expect(copied).toEqual({ created: 2, skipped: 0 });
+		feb = await api.financeBudget(manual.periods[1].id);
+		expect(feb.plannedIncomeMinor).toBe(1000);
+		expect(feb.lines).toHaveLength(2);
+		copied = await api.financeCopyLastPeriod(manual.periods[1].id);
+		expect(copied).toEqual({ created: 0, skipped: 2 });
+	});
+
 	it('a plan-only reader sees the workspace but not the roster', async () => {
 		const { api } = twin();
 		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
@@ -999,6 +1049,56 @@ describe('finance twin (M1)', () => {
 		expect(detail.permissions.planRead).toBe(true);
 		expect(detail.permissions.workspaceRead).toBe(false);
 		await expect(reader.financeMembers(workspace.id)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('plan/period/budget twin: recurring copy and versioned lines', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: '2027-01-25',
+			budgetCopyMode: 'recurring_only'
+		});
+		const periods = await api.financePeriods(plan.id);
+		expect(periods).toHaveLength(1);
+
+		const groceries = await api.financeCategoryCreate(plan.id, {
+			name: 'Groceries',
+			recurring: true
+		});
+		await api.financeCategoryCreate(plan.id, { name: 'Transport', recurring: false });
+		const january = await api.financePlannedIncomeUpdate(periods[0].id, 1000, periods[0].version);
+		const line = await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: groceries.id,
+			amountMinor: 400
+		});
+		let budget = await api.financeBudget(january.id);
+		expect(budget).toMatchObject({
+			plannedIncomeMinor: 1000,
+			allocatedMinor: 400,
+			unallocatedMinor: 600
+		});
+
+		// Generating February copies the recurring category and income.
+		expect(await api.financeEnsurePeriods(plan.id, '2027-03-01')).toBe(1);
+		const february = (await api.financePeriods(plan.id))[1];
+		budget = await api.financeBudget(february.id);
+		expect(budget.plannedIncomeMinor).toBe(1000);
+		expect(budget.lines.map((row) => row.category?.name)).toEqual(['Groceries']);
+
+		// Lines are versioned; a stale write conflicts.
+		const updated = await api.financeBudgetLineUpdate(line.id, 450, true, line.version);
+		expect(updated.version).toBe(line.version + 1);
+		await expect(
+			api.financeBudgetLineUpdate(line.id, 500, true, line.version)
+		).rejects.toMatchObject({
+			status: 409
+		});
+		await api.financeBudgetLineDelete(line.id, updated.version);
+		expect((await api.financeBudget(january.id)).lines).toHaveLength(0);
 	});
 
 	it('invite TTL: the expired accept is 410 and consumes the row', async () => {

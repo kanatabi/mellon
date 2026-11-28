@@ -830,6 +830,47 @@ export interface AdminApi {
 	/** Removing the last admin is a 409; removing yourself needs another admin. */
 	financeMemberRemove(workspaceId: string, userId: string): Promise<void>;
 
+	// ---- finance M2: plans/periods/categories/budgets ----
+	financePlans(workspaceId: string): Promise<FinancePlan[]>;
+	financePlanCreate(workspaceId: string, input: FinancePlanCreate): Promise<FinancePlan>;
+	financePlanGet(id: string): Promise<FinancePlan>;
+	financePlanUpdate(
+		id: string,
+		patch: FinancePlanPatch,
+		expectedVersion?: number
+	): Promise<FinancePlan>;
+	financePlanArchive(id: string): Promise<void>;
+	financePeriods(planId: string): Promise<FinancePeriod[]>;
+	/** Generate missing periods through `through` (YYYY-MM-DD; omitted = today). */
+	financeEnsurePeriods(planId: string, through?: string): Promise<number>;
+	financeBudget(periodId: string): Promise<FinanceBudget>;
+	financePlannedIncomeUpdate(
+		periodId: string,
+		amountMinor: number,
+		expectedVersion?: number
+	): Promise<FinancePeriod>;
+	financeBudgetLineCreate(
+		periodId: string,
+		input: FinanceBudgetLineInput
+	): Promise<FinanceBudgetLine>;
+	financeBudgetLineUpdate(
+		id: string,
+		amountMinor: number,
+		recurring?: boolean,
+		expectedVersion?: number
+	): Promise<FinanceBudgetLine>;
+	financeBudgetLineDelete(id: string, expectedVersion: number): Promise<void>;
+	/** Merge the previous period's missing lines; never overwrites. */
+	financeCopyLastPeriod(periodId: string): Promise<{ created: number; skipped: number }>;
+	financeCategories(planId: string): Promise<FinanceCategory[]>;
+	financeCategoryCreate(planId: string, input: FinanceCategoryInput): Promise<FinanceCategory>;
+	financeCategoryUpdate(
+		id: string,
+		input: FinanceCategoryInput,
+		expectedVersion?: number
+	): Promise<FinanceCategory>;
+	financeCategoryArchive(id: string): Promise<void>;
+
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster
 	// token) and deliberately not part of the portal's contract.
@@ -838,4 +879,99 @@ export interface AdminApi {
 	notificationMarkRead(id: string): Promise<void>;
 	/** Returns how many rows actually moved (a second call is honestly 0). */
 	notificationsMarkAllRead(env?: string): Promise<number>;
+}
+
+// ---- finance M2: plans, periods, categories, budgets ----
+
+export type FinanceSchedule = 'recurring' | 'fixed';
+export type FinanceRecurrence = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
+export type FinanceCopyMode = 'none' | 'all' | 'recurring_only';
+
+export interface FinancePlan {
+	id: string;
+	workspaceId: string;
+	name: string;
+	scheduleType: FinanceSchedule;
+	recurrence: FinanceRecurrence | null;
+	startsOn: string;
+	endsOn: string | null;
+	currency: string;
+	budgetCopyMode: FinanceCopyMode;
+	status: 'active' | 'archived';
+	version: number;
+	createdAt: string;
+	currentPeriodId?: string | null;
+}
+
+export interface FinancePeriod {
+	id: string;
+	planId: string;
+	startsOn: string;
+	endsOn: string;
+	plannedIncomeMinor: number;
+	version: number;
+	status: 'past' | 'current' | 'upcoming';
+}
+
+export interface FinanceCategory {
+	id: string;
+	planId: string;
+	name: string;
+	icon: string;
+	color: string;
+	recurring: boolean;
+	sortOrder: number;
+	version: number;
+}
+
+export interface FinanceBudgetLine {
+	id: string;
+	periodId: string;
+	kind: 'expense' | 'debt_payment' | 'card_reserve';
+	categoryId: string | null;
+	accountId: string | null;
+	amountMinor: number;
+	recurring: boolean;
+	version: number;
+	category?: FinanceCategory;
+}
+
+export interface FinanceBudget {
+	period: FinancePeriod;
+	lines: FinanceBudgetLine[];
+	plannedIncomeMinor: number;
+	allocatedMinor: number;
+	unallocatedMinor: number;
+	spentMinor: number;
+}
+
+export interface FinancePlanCreate {
+	name: string;
+	scheduleType: FinanceSchedule;
+	recurrence?: FinanceRecurrence;
+	startsOn: string;
+	endsOn?: string;
+	budgetCopyMode?: FinanceCopyMode;
+}
+
+export interface FinancePlanPatch {
+	name?: string;
+	currency?: string;
+	budgetCopyMode?: FinanceCopyMode;
+}
+
+export interface FinanceCategoryInput {
+	name: string;
+	icon?: string;
+	color?: string;
+	recurring?: boolean;
+	sortOrder?: number;
+}
+
+export interface FinanceBudgetLineInput {
+	kind: FinanceBudgetLine['kind'];
+	categoryId?: string;
+	accountId?: string;
+	amountMinor: number;
+	recurring?: boolean;
 }

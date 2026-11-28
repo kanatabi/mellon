@@ -25,6 +25,15 @@ import type {
 	SearchResults,
 	FinanceMeta,
 	FinanceInvite,
+	FinanceBudget,
+	FinanceBudgetLine,
+	FinanceBudgetLineInput,
+	FinanceCategory,
+	FinanceCategoryInput,
+	FinancePeriod,
+	FinancePlan,
+	FinancePlanCreate,
+	FinancePlanPatch,
 	FinanceMember,
 	FinancePerson,
 	FinanceRole,
@@ -508,6 +517,91 @@ export const client: AdminApi = {
 			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
 			{ method: 'DELETE' }
 		),
+
+	financePlans: (workspaceId) =>
+		call<{ plans: FinancePlan[] }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/plans`
+		).then((r) => r.plans),
+	financePlanCreate: (workspaceId, input: FinancePlanCreate) =>
+		call<{ plan: FinancePlan }>(`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/plans`, {
+			method: 'POST',
+			body: JSON.stringify(input)
+		}).then((r) => r.plan),
+	financePlanGet: (id) =>
+		call<{ plan: FinancePlan }>(`/finance/v1/plans/${encodeURIComponent(id)}`).then((r) => r.plan),
+	financePlanUpdate: (id, patch: FinancePlanPatch, expectedVersion?: number) =>
+		call<{ plan: FinancePlan }>(`/finance/v1/plans/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(patch)
+		}).then((r) => r.plan),
+	financePlanArchive: (id) =>
+		call<void>(`/finance/v1/plans/${encodeURIComponent(id)}/archive`, { method: 'POST' }),
+	financePeriods: (planId) =>
+		call<{ periods: FinancePeriod[] }>(
+			`/finance/v1/plans/${encodeURIComponent(planId)}/periods`
+		).then((r) => r.periods),
+	financeEnsurePeriods: (planId, through) =>
+		call<{ created: number }>(`/finance/v1/plans/${encodeURIComponent(planId)}/periods/ensure`, {
+			method: 'POST',
+			body: JSON.stringify(through ? { through } : {})
+		}).then((r) => r.created),
+	financeBudget: (periodId) =>
+		call<{ budget: FinanceBudget }>(`/finance/v1/periods/${encodeURIComponent(periodId)}`).then(
+			(r) => r.budget
+		),
+	financePlannedIncomeUpdate: (periodId, amountMinor, expectedVersion) =>
+		call<{ period: FinancePeriod }>(`/finance/v1/periods/${encodeURIComponent(periodId)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify({ plannedIncomeMinor: amountMinor })
+		}).then((r) => r.period),
+	financeBudgetLineCreate: (periodId, input: FinanceBudgetLineInput) =>
+		call<{ line: FinanceBudgetLine }>(
+			`/finance/v1/periods/${encodeURIComponent(periodId)}/budget-lines`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		).then((r) => r.line),
+	financeBudgetLineUpdate: (id, amountMinor, recurring, expectedVersion) =>
+		call<{ line: FinanceBudgetLine }>(`/finance/v1/budget-lines/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(recurring === undefined ? { amountMinor } : { amountMinor, recurring })
+		}).then((r) => r.line),
+	financeBudgetLineDelete: (id, expectedVersion) =>
+		call<void>(`/finance/v1/budget-lines/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			headers: { 'If-Match': String(expectedVersion) }
+		}),
+	financeCopyLastPeriod: (periodId) =>
+		call<{ created: number; skipped: number }>(
+			`/finance/v1/periods/${encodeURIComponent(periodId)}/copy`,
+			{ method: 'POST' }
+		),
+	financeCategories: (planId) =>
+		call<{ categories: FinanceCategory[] }>(
+			`/finance/v1/plans/${encodeURIComponent(planId)}/categories`
+		).then((r) => r.categories),
+	financeCategoryCreate: (planId, input: FinanceCategoryInput) =>
+		call<{ category: FinanceCategory }>(
+			`/finance/v1/plans/${encodeURIComponent(planId)}/categories`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		).then((r) => r.category),
+	financeCategoryUpdate: (id, input: FinanceCategoryInput, expectedVersion) =>
+		call<{ category: FinanceCategory }>(`/finance/v1/categories/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(input)
+		}).then((r) => r.category),
+	financeCategoryArchive: (id) =>
+		call<void>(`/finance/v1/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

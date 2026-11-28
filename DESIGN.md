@@ -747,9 +747,17 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   search, an invite banner for pending inbox rows (accept/decline), and
   workspace archive behind a confirm. The role/permission flags come from the
   workspace payload, never from cookie folklore; a 409 renders lumen's copy
-  verbatim. The plan/period/budget/expense surfaces and the designed
-  finance sub-sidebar land with M2–M7; the portal-native shell and tokens are
-  the contract they build on.
+  verbatim. **M2 UI**: a plan selector with an inline create form (schedule/
+  recurrence/copy mode as segmented buttons, date inputs), period chips with
+  Generate periods, a per-period budget table (planned income with its own
+  versioned save; each line row saves independently with its own version;
+  stale rows render the API's 409 copy), a merge-only Copy last period
+  action, add-line chips for the categories not yet budgeted, and the
+  plan-specific category manager (add/archive, recurring flag). Amounts are
+  integer minor units in mono; the totals row shows allocated/unallocated.
+  The designed finance sub-sidebar and the expense/analysis surfaces land
+  with M3–M7; the portal-native shell and tokens are the contract they build
+  on.
 - **The notifications bell** (topbar): the count is the layout load's
   fail-soft read (0 on an outage — never a 503); the panel is
   PULL-ON-OPEN (mounted per open, one `limit=20` read, no polling) with

@@ -47,6 +47,14 @@ import type {
 	TagCount,
 	FinanceMeta,
 	FinanceInvite,
+	FinanceBudget,
+	FinanceBudgetLine,
+	FinanceBudgetLineInput,
+	FinanceCategory,
+	FinanceCategoryInput,
+	FinancePeriod,
+	FinancePlan,
+	FinancePlanCreate,
 	FinanceMember,
 	FinancePerson,
 	FinanceRole,
@@ -670,6 +678,100 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 				`/admin/finance/v1/workspaces/${enc(workspaceId)}/members/${enc(userId)}`,
 				{ op: 'finance.members.remove' }
 			),
+
+		financePlans: (workspaceId) =>
+			call<{ plans: FinancePlan[] }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/plans`,
+				{ op: 'finance.plans.list' }
+			).then((r) => r.plans),
+		financePlanCreate: (workspaceId, input: FinancePlanCreate) =>
+			call<{ plan: FinancePlan }>(
+				'POST',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/plans`,
+				{
+					op: 'finance.plans.create',
+					body: input
+				}
+			).then((r) => r.plan),
+		financePlanGet: (id) =>
+			call<{ plan: FinancePlan }>('GET', `/admin/finance/v1/plans/${enc(id)}`, {
+				op: 'finance.plans.read'
+			}).then((r) => r.plan),
+		financePlanUpdate: (id, patch, expectedVersion) =>
+			call<{ plan: FinancePlan }>('PATCH', `/admin/finance/v1/plans/${enc(id)}`, {
+				op: 'finance.plans.update',
+				body: patch,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.plan),
+		financePlanArchive: (id) =>
+			call<void>('POST', `/admin/finance/v1/plans/${enc(id)}/archive`, {
+				op: 'finance.plans.archive'
+			}),
+		financePeriods: (planId) =>
+			call<{ periods: FinancePeriod[] }>('GET', `/admin/finance/v1/plans/${enc(planId)}/periods`, {
+				op: 'finance.periods.list'
+			}).then((r) => r.periods),
+		financeEnsurePeriods: (planId, through) =>
+			call<{ created: number }>('POST', `/admin/finance/v1/plans/${enc(planId)}/periods/ensure`, {
+				op: 'finance.periods.ensure',
+				body: through ? { through } : {}
+			}).then((r) => r.created),
+		financeBudget: (periodId) =>
+			call<{ budget: FinanceBudget }>('GET', `/admin/finance/v1/periods/${enc(periodId)}`, {
+				op: 'finance.budget.read'
+			}).then((r) => r.budget),
+		financePlannedIncomeUpdate: (periodId, amountMinor, expectedVersion) =>
+			call<{ period: FinancePeriod }>('PATCH', `/admin/finance/v1/periods/${enc(periodId)}`, {
+				op: 'finance.budget.income',
+				body: { plannedIncomeMinor: amountMinor },
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.period),
+		financeBudgetLineCreate: (periodId, input: FinanceBudgetLineInput) =>
+			call<{ line: FinanceBudgetLine }>(
+				'POST',
+				`/admin/finance/v1/periods/${enc(periodId)}/budget-lines`,
+				{ op: 'finance.budget.lines.create', body: input }
+			).then((r) => r.line),
+		financeBudgetLineUpdate: (id, amountMinor, recurring, expectedVersion) =>
+			call<{ line: FinanceBudgetLine }>('PATCH', `/admin/finance/v1/budget-lines/${enc(id)}`, {
+				op: 'finance.budget.lines.update',
+				body: recurring === undefined ? { amountMinor } : { amountMinor, recurring },
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.line),
+		financeBudgetLineDelete: (id, expectedVersion) =>
+			call<void>('DELETE', `/admin/finance/v1/budget-lines/${enc(id)}`, {
+				op: 'finance.budget.lines.delete',
+				headers: { 'If-Match': String(expectedVersion) }
+			}),
+		financeCopyLastPeriod: (periodId) =>
+			call<{ created: number; skipped: number }>(
+				'POST',
+				`/admin/finance/v1/periods/${enc(periodId)}/copy`,
+				{ op: 'finance.budget.copy' }
+			),
+		financeCategories: (planId) =>
+			call<{ categories: FinanceCategory[] }>(
+				'GET',
+				`/admin/finance/v1/plans/${enc(planId)}/categories`,
+				{ op: 'finance.categories.list' }
+			).then((r) => r.categories),
+		financeCategoryCreate: (planId, input: FinanceCategoryInput) =>
+			call<{ category: FinanceCategory }>(
+				'POST',
+				`/admin/finance/v1/plans/${enc(planId)}/categories`,
+				{ op: 'finance.categories.create', body: input }
+			).then((r) => r.category),
+		financeCategoryUpdate: (id, input: FinanceCategoryInput, expectedVersion) =>
+			call<{ category: FinanceCategory }>('PATCH', `/admin/finance/v1/categories/${enc(id)}`, {
+				op: 'finance.categories.update',
+				body: input,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.category),
+		financeCategoryArchive: (id) =>
+			call<void>('DELETE', `/admin/finance/v1/categories/${enc(id)}`, {
+				op: 'finance.categories.archive'
+			}),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

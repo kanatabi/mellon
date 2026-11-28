@@ -323,6 +323,117 @@ async function route(ctx: Ctx) {
 				return privateNoContent();
 			}
 		}
+
+		if (p.length === 5 && p[2] === 'workspaces' && p[4] === 'plans') {
+			if (request.method === 'GET') return privateJson({ plans: await api.financePlans(p[3]) });
+			if (request.method === 'POST')
+				return privateJson(
+					{ plan: await api.financePlanCreate(p[3], await body()) },
+					{ status: 201 }
+				);
+		}
+		if (p[2] === 'plans' && p.length === 4) {
+			if (request.method === 'GET') return privateJson({ plan: await api.financePlanGet(p[3]) });
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({ plan: await api.financePlanUpdate(p[3], patch, expected) });
+			}
+		}
+		if (p[2] === 'plans' && p.length === 5 && p[4] === 'archive' && request.method === 'POST') {
+			await api.financePlanArchive(p[3]);
+			return privateNoContent();
+		}
+		if (p[2] === 'plans' && p.length === 5 && p[4] === 'periods' && request.method === 'GET')
+			return privateJson({ periods: await api.financePeriods(p[3]) });
+		if (
+			p[2] === 'plans' &&
+			p.length === 6 &&
+			p[4] === 'periods' &&
+			p[5] === 'ensure' &&
+			request.method === 'POST'
+		) {
+			const payload = await body();
+			return privateJson({ created: await api.financeEnsurePeriods(p[3], payload.through) });
+		}
+		if (p[2] === 'plans' && p.length === 5 && p[4] === 'categories') {
+			if (request.method === 'GET')
+				return privateJson({ categories: await api.financeCategories(p[3]) });
+			if (request.method === 'POST')
+				return privateJson(
+					{ category: await api.financeCategoryCreate(p[3], await body()) },
+					{ status: 201 }
+				);
+		}
+		if (p[2] === 'periods' && p.length === 4) {
+			if (request.method === 'GET') return privateJson({ budget: await api.financeBudget(p[3]) });
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({
+					period: await api.financePlannedIncomeUpdate(p[3], patch.plannedIncomeMinor, expected)
+				});
+			}
+		}
+		if (
+			p[2] === 'periods' &&
+			p.length === 5 &&
+			p[4] === 'budget-lines' &&
+			request.method === 'POST'
+		)
+			return privateJson(
+				{ line: await api.financeBudgetLineCreate(p[3], await body()) },
+				{ status: 201 }
+			);
+		if (p[2] === 'periods' && p.length === 5 && p[4] === 'copy' && request.method === 'POST')
+			return privateJson(await api.financeCopyLastPeriod(p[3]));
+		if (p[2] === 'budget-lines' && p.length === 4) {
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({
+					line: await api.financeBudgetLineUpdate(
+						p[3],
+						patch.amountMinor,
+						patch.recurring,
+						expected
+					)
+				});
+			}
+			if (request.method === 'DELETE') {
+				const raw = request.headers.get('If-Match') ?? '';
+				const expected = Number(String(raw).replaceAll('"', ''));
+				await api.financeBudgetLineDelete(p[3], expected);
+				return privateNoContent();
+			}
+		}
+		if (p[2] === 'categories' && p.length === 4) {
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({ category: await api.financeCategoryUpdate(p[3], patch, expected) });
+			}
+			if (request.method === 'DELETE') {
+				await api.financeCategoryArchive(p[3]);
+				return privateNoContent();
+			}
+		}
 	}
 
 	// --- tasks + notifications (the app-center; the SEND door is NOT here —

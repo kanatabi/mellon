@@ -19,9 +19,18 @@ import type {
 	SecretPath,
 	SecretPayload,
 	FinanceInvite,
+	FinanceBudget,
+	FinanceBudgetLine,
+	FinanceBudgetLineInput,
+	FinanceCategory,
+	FinanceCategoryInput,
 	FinanceMember,
+	FinancePeriod,
 	FinancePerson,
 	FinancePermissions,
+	FinancePlan,
+	FinancePlanCreate,
+	FinancePlanPatch,
 	FinanceRole,
 	FinanceWorkspace,
 	TaskActivity,
@@ -475,6 +484,16 @@ interface TwinFinanceWorkspace {
 	archivedAt: string | null;
 	members: TwinFinanceMember[];
 	invites: FinanceInvite[];
+	plans: TwinFinancePlan[];
+}
+
+interface TwinFinancePlan extends FinancePlan {
+	periods: TwinFinancePeriod[];
+	categories: FinanceCategory[];
+}
+
+interface TwinFinancePeriod extends FinancePeriod {
+	lines: FinanceBudgetLine[];
 }
 
 export interface MockOptions {
@@ -1115,6 +1134,172 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 		};
 		const financeAdmins = (workspace: TwinFinanceWorkspace) =>
 			workspace.members.filter((member) => member.role === 'admin').length;
+
+		const financeDay = (value: string) => new Date(`${value}T00:00:00Z`);
+		const financeKey = (value: Date) => value.toISOString().slice(0, 10);
+		const financeAddMonths = (start: Date, months: number): Date => {
+			const year = start.getUTCFullYear();
+			const month = start.getUTCMonth() + months;
+			const first = new Date(Date.UTC(year, month, 1));
+			const lastDay = new Date(
+				Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)
+			).getUTCDate();
+			return new Date(
+				Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(start.getUTCDate(), lastDay))
+			);
+		};
+		const financeNextStart = (start: Date, recurrence: FinancePlan['recurrence']): Date => {
+			switch (recurrence) {
+				case 'weekly':
+					return new Date(start.getTime() + 7 * DAY);
+				case 'monthly':
+					return financeAddMonths(start, 1);
+				case 'quarterly':
+					return financeAddMonths(start, 3);
+				case 'semiannual':
+					return financeAddMonths(start, 6);
+				case 'yearly':
+					return financeAddMonths(start, 12);
+				default:
+					throw new AdminApiError(400, 'recurrence is required');
+			}
+		};
+		const financeStartAt = (
+			anchor: Date,
+			recurrence: FinancePlan['recurrence'],
+			n: number
+		): Date => {
+			switch (recurrence) {
+				case 'weekly':
+					return new Date(anchor.getTime() + n * 7 * DAY);
+				case 'monthly':
+					return financeAddMonths(anchor, n);
+				case 'quarterly':
+					return financeAddMonths(anchor, 3 * n);
+				case 'semiannual':
+					return financeAddMonths(anchor, 6 * n);
+				case 'yearly':
+					return financeAddMonths(anchor, 12 * n);
+				default:
+					throw new AdminApiError(400, 'recurrence is required');
+			}
+		};
+		const financePlanForActor = (planID: string) => {
+			for (const workspace of financeWorkspaces) {
+				if (workspace.archivedAt) continue;
+				const plan = workspace.plans.find((row) => row.id === planID && row.status === 'active');
+				if (plan && workspace.members.some((member) => member.userId === actor.id))
+					return { workspace, plan };
+			}
+			throw new AdminApiError(404, 'not found');
+		};
+		const financePeriodForActor = (periodID: string) => {
+			for (const workspace of financeWorkspaces) {
+				if (workspace.archivedAt) continue;
+				if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+				for (const plan of workspace.plans) {
+					if (plan.status !== 'active') continue;
+					const period = plan.periods.find((row) => row.id === periodID);
+					if (period) return { workspace, plan, period };
+				}
+			}
+			throw new AdminApiError(404, 'not found');
+		};
+		const financePlanRow = (plan: TwinFinancePlan): FinancePlan => ({
+			id: plan.id,
+			workspaceId: plan.workspaceId,
+			name: plan.name,
+			scheduleType: plan.scheduleType,
+			recurrence: plan.recurrence,
+			startsOn: plan.startsOn,
+			endsOn: plan.endsOn,
+			currency: plan.currency,
+			budgetCopyMode: plan.budgetCopyMode,
+			status: plan.status,
+			version: plan.version,
+			createdAt: plan.createdAt
+		});
+		const financePeriodRow = (period: TwinFinancePeriod, timezone: string): FinancePeriod => {
+			const today = zoneDayKey(clock(), safeZone(timezone));
+			const status =
+				period.endsOn < today ? 'past' : period.startsOn > today ? 'upcoming' : 'current';
+			return {
+				id: period.id,
+				planId: period.planId,
+				startsOn: period.startsOn,
+				endsOn: period.endsOn,
+				plannedIncomeMinor: period.plannedIncomeMinor,
+				version: period.version,
+				status
+			};
+		};
+		const financeCategoryRow = (category: FinanceCategory): FinanceCategory => ({ ...category });
+		const financeBudgetRow = (period: TwinFinancePeriod, timezone: string): FinanceBudget => {
+			const allocated = period.lines.reduce((sum, line) => sum + line.amountMinor, 0);
+			return {
+				period: financePeriodRow(period, timezone),
+				lines: period.lines.map((line) => ({ ...line })),
+				plannedIncomeMinor: period.plannedIncomeMinor,
+				allocatedMinor: allocated,
+				unallocatedMinor: period.plannedIncomeMinor - allocated,
+				spentMinor: 0
+			};
+		};
+		const financeCreatePeriod = (
+			plan: TwinFinancePlan,
+			start: Date,
+			end: Date
+		): TwinFinancePeriod => ({
+			id: `twin-fin-per-${financeSeq++}`,
+			planId: plan.id,
+			startsOn: financeKey(start),
+			endsOn: financeKey(end),
+			plannedIncomeMinor: 0,
+			version: 1,
+			status: 'upcoming',
+			lines: []
+		});
+		const financeCopyInto = (
+			plan: TwinFinancePlan,
+			from: TwinFinancePeriod,
+			to: TwinFinancePeriod,
+			mergeOnly: boolean
+		): { created: number; skipped: number } => {
+			if (!mergeOnly && plan.budgetCopyMode === 'none') return { created: 0, skipped: 0 };
+			if (!mergeOnly || to.plannedIncomeMinor === 0)
+				to.plannedIncomeMinor = from.plannedIncomeMinor;
+			let created = 0;
+			let skipped = 0;
+			for (const line of from.lines) {
+				if (!mergeOnly && plan.budgetCopyMode === 'recurring_only') {
+					if (line.kind === 'expense') {
+						const category = plan.categories.find((row) => row.id === line.categoryId);
+						if (!category?.recurring) continue;
+					} else if (!line.recurring) continue;
+				}
+				const exists = to.lines.some(
+					(row) =>
+						row.kind === line.kind &&
+						row.categoryId === line.categoryId &&
+						row.accountId === line.accountId
+				);
+				if (exists) {
+					skipped++;
+					continue;
+				}
+				to.lines.push({
+					...line,
+					id: `twin-fin-line-${financeSeq++}`,
+					periodId: to.id,
+					version: 1
+				});
+				created++;
+			}
+			return { created, skipped };
+		};
+		const requireFinanceWrite = (scope: string) => {
+			if (!actorScopes().includes(scope)) throw new AdminApiError(403, `${scope} required`);
+		};
 
 		return {
 			async login(username, password) {
@@ -2388,7 +2573,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					createdAt: tnow(),
 					archivedAt: null,
 					members: [{ userId: actor.id, role: 'admin', invitedBy: null, joinedAt: tnow() }],
-					invites: []
+					invites: [],
+					plans: []
 				};
 				financeWorkspaces.push(workspace);
 				return financeRow(workspace);
@@ -2573,6 +2759,296 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				if (workspace.members[index].role === 'admin' && financeAdmins(workspace) <= 1)
 					throw new AdminApiError(409, 'the last admin cannot leave');
 				workspace.members.splice(index, 1);
+			},
+
+			async financePlans(workspaceID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				return workspace.plans.filter((plan) => plan.status === 'active').map(financePlanRow);
+			},
+
+			async financePlanCreate(workspaceID, input: FinancePlanCreate) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceWrite('finance:plan.write');
+				const start = financeDay(input.startsOn);
+				const end = input.endsOn ? financeDay(input.endsOn) : null;
+				if (input.scheduleType === 'fixed' && !end)
+					throw new AdminApiError(400, 'a fixed plan needs an end date');
+				if (input.scheduleType === 'recurring' && !input.recurrence)
+					throw new AdminApiError(400, 'recurrence is required');
+				const plan: TwinFinancePlan = {
+					id: `twin-fin-plan-${financeSeq++}`,
+					workspaceId: workspace.id,
+					name: trimmedName('plan name', input.name, 80),
+					scheduleType: input.scheduleType,
+					recurrence: input.scheduleType === 'recurring' ? (input.recurrence ?? null) : null,
+					startsOn: input.startsOn,
+					endsOn: input.endsOn ?? null,
+					currency: 'IDR',
+					budgetCopyMode: input.budgetCopyMode ?? 'none',
+					status: 'active',
+					version: 1,
+					createdAt: tnow(),
+					periods: [],
+					categories: []
+				};
+				if (plan.scheduleType === 'fixed') {
+					plan.periods.push(financeCreatePeriod(plan, start, end!));
+				} else {
+					if (!plan.recurrence) throw new AdminApiError(400, 'recurrence is required');
+					const next = financeNextStart(start, plan.recurrence);
+					let periodEnd = new Date(next.getTime() - DAY);
+					if (end && end < periodEnd) periodEnd = end;
+					plan.periods.push(financeCreatePeriod(plan, start, periodEnd));
+				}
+				workspace.plans.push(plan);
+				return financePlanRow(plan);
+			},
+
+			async financePlanGet(id) {
+				const { plan } = financePlanForActor(id);
+				return financePlanRow(plan);
+			},
+
+			async financePlanUpdate(id, patch: FinancePlanPatch, expectedVersion) {
+				const { plan } = financePlanForActor(id);
+				requireFinanceWrite('finance:plan.write');
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (plan.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${plan.version})`, undefined, {
+						currentVersion: plan.version
+					});
+				if (patch.name !== undefined) plan.name = trimmedName('plan name', patch.name, 80);
+				if (patch.budgetCopyMode !== undefined) plan.budgetCopyMode = patch.budgetCopyMode;
+				if (patch.currency !== undefined) plan.currency = patch.currency.toUpperCase();
+				plan.version++;
+				return financePlanRow(plan);
+			},
+
+			async financePlanArchive(id) {
+				const { plan } = financePlanForActor(id);
+				requireFinanceWrite('finance:plan.write');
+				plan.status = 'archived';
+				plan.version++;
+			},
+
+			async financePeriods(planID) {
+				const { workspace, plan } = financePlanForActor(planID);
+				return plan.periods.map((period) => financePeriodRow(period, workspace.timezone));
+			},
+
+			async financeEnsurePeriods(planID, through) {
+				const { workspace, plan } = financePlanForActor(planID);
+				requireFinanceWrite('finance:plan.write');
+				const target = through
+					? financeDay(through)
+					: financeDay(zoneDayKey(clock(), safeZone(workspace.timezone)));
+				let created = 0;
+				if (plan.scheduleType === 'fixed') return 0;
+				if (!plan.recurrence) throw new AdminApiError(400, 'recurrence is required');
+				const anchor = financeDay(plan.startsOn);
+				for (let n = plan.periods.length; ; n++) {
+					const start = financeStartAt(anchor, plan.recurrence, n);
+					if (start > target) break;
+					if (plan.endsOn && financeKey(start) > plan.endsOn) break;
+					const next = financeStartAt(anchor, plan.recurrence, n + 1);
+					let end = new Date(next.getTime() - DAY);
+					if (plan.endsOn && financeKey(end) > plan.endsOn) end = financeDay(plan.endsOn);
+					const previous = plan.periods[plan.periods.length - 1];
+					const period = financeCreatePeriod(plan, start, end);
+					if (previous) financeCopyInto(plan, previous, period, false);
+					plan.periods.push(period);
+					created++;
+				}
+				return created;
+			},
+
+			async financeBudget(periodID) {
+				const { workspace, period } = financePeriodForActor(periodID);
+				requireFinanceRead(workspace);
+				return financeBudgetRow(period, workspace.timezone);
+			},
+
+			async financePlannedIncomeUpdate(periodID, amountMinor, expectedVersion) {
+				const { period } = financePeriodForActor(periodID);
+				requireFinanceWrite('finance:budget.write');
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (period.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${period.version})`, undefined, {
+						currentVersion: period.version
+					});
+				if (amountMinor < 0) throw new AdminApiError(400, 'amount cannot be negative');
+				period.plannedIncomeMinor = amountMinor;
+				period.version++;
+				return financePeriodRow(period, 'UTC');
+			},
+
+			async financeBudgetLineCreate(periodID, input: FinanceBudgetLineInput) {
+				const { plan, period } = financePeriodForActor(periodID);
+				requireFinanceWrite('finance:budget.write');
+				if (input.kind === 'expense') {
+					if (!input.categoryId || !plan.categories.some((c) => c.id === input.categoryId))
+						throw new AdminApiError(400, 'category does not belong to this plan');
+				} else if (!input.accountId) {
+					throw new AdminApiError(400, 'an account is required for a debt/card line');
+				}
+				if (input.amountMinor < 0) throw new AdminApiError(400, 'amount cannot be negative');
+				const duplicate = period.lines.find(
+					(row) =>
+						row.kind === input.kind &&
+						row.categoryId === (input.categoryId ?? null) &&
+						row.accountId === (input.accountId ?? null)
+				);
+				if (duplicate)
+					throw new AdminApiError(409, 'duplicate or conflicting row', undefined, {
+						currentLine: duplicate
+					});
+				const line: FinanceBudgetLine = {
+					id: `twin-fin-line-${financeSeq++}`,
+					periodId: period.id,
+					kind: input.kind,
+					categoryId: input.categoryId ?? null,
+					accountId: input.accountId ?? null,
+					amountMinor: input.amountMinor,
+					recurring: input.recurring ?? true,
+					version: 1,
+					category: plan.categories.find((c) => c.id === input.categoryId)
+				};
+				period.lines.push(line);
+				return { ...line };
+			},
+
+			async financeBudgetLineUpdate(id, amountMinor, recurring, expectedVersion) {
+				const { period } = (() => {
+					for (const workspace of financeWorkspaces) {
+						for (const plan of workspace.plans) {
+							for (const period of plan.periods) {
+								if (period.lines.some((line) => line.id === id)) {
+									if (!workspace.members.some((member) => member.userId === actor.id))
+										throw new AdminApiError(404, 'not found');
+									return { period };
+								}
+							}
+						}
+					}
+					throw new AdminApiError(404, 'not found');
+				})();
+				requireFinanceWrite('finance:budget.write');
+				const line = period.lines.find((row) => row.id === id)!;
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (line.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${line.version})`, undefined, {
+						currentVersion: line.version
+					});
+				if (amountMinor < 0) throw new AdminApiError(400, 'amount cannot be negative');
+				line.amountMinor = amountMinor;
+				if (recurring !== undefined) line.recurring = recurring;
+				line.version++;
+				return { ...line };
+			},
+
+			async financeBudgetLineDelete(id, expectedVersion) {
+				const { period } = (() => {
+					for (const workspace of financeWorkspaces) {
+						for (const plan of workspace.plans) {
+							for (const period of plan.periods) {
+								if (period.lines.some((line) => line.id === id)) {
+									if (!workspace.members.some((member) => member.userId === actor.id))
+										throw new AdminApiError(404, 'not found');
+									return { period };
+								}
+							}
+						}
+					}
+					throw new AdminApiError(404, 'not found');
+				})();
+				requireFinanceWrite('finance:budget.write');
+				const index = period.lines.findIndex((line) => line.id === id);
+				const line = period.lines[index];
+				if (line.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${line.version})`, undefined, {
+						currentVersion: line.version
+					});
+				period.lines.splice(index, 1);
+			},
+
+			async financeCopyLastPeriod(periodID) {
+				const { plan, period } = financePeriodForActor(periodID);
+				requireFinanceWrite('finance:budget.write');
+				const index = plan.periods.findIndex((row) => row.id === period.id);
+				if (index <= 0) return { created: 0, skipped: 0 };
+				return financeCopyInto(plan, plan.periods[index - 1], period, true);
+			},
+
+			async financeCategories(planID) {
+				const { plan } = financePlanForActor(planID);
+				return plan.categories.map(financeCategoryRow);
+			},
+
+			async financeCategoryCreate(planID, input: FinanceCategoryInput) {
+				const { plan } = financePlanForActor(planID);
+				requireFinanceWrite('finance:plan.write');
+				const category: FinanceCategory = {
+					id: `twin-fin-cat-${financeSeq++}`,
+					planId: plan.id,
+					name: trimmedName('category name', input.name, 60),
+					icon: input.icon ?? '',
+					color: input.color ?? '',
+					recurring: input.recurring ?? true,
+					sortOrder: input.sortOrder ?? 0,
+					version: 1
+				};
+				plan.categories.push(category);
+				return financeCategoryRow(category);
+			},
+
+			async financeCategoryUpdate(id, input: FinanceCategoryInput, expectedVersion) {
+				for (const workspace of financeWorkspaces) {
+					for (const plan of workspace.plans) {
+						const category = plan.categories.find((row) => row.id === id);
+						if (!category) continue;
+						if (!workspace.members.some((member) => member.userId === actor.id))
+							throw new AdminApiError(404, 'not found');
+						requireFinanceWrite('finance:plan.write');
+						if (expectedVersion === undefined)
+							throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+						if (category.version !== expectedVersion)
+							throw new AdminApiError(
+								409,
+								`version conflict (current ${category.version})`,
+								undefined,
+								{
+									currentVersion: category.version
+								}
+							);
+						category.name = trimmedName('category name', input.name, 60);
+						category.icon = input.icon ?? '';
+						category.color = input.color ?? '';
+						category.recurring = input.recurring ?? true;
+						category.sortOrder = input.sortOrder ?? 0;
+						category.version++;
+						return financeCategoryRow(category);
+					}
+				}
+				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeCategoryArchive(id) {
+				for (const workspace of financeWorkspaces) {
+					for (const plan of workspace.plans) {
+						const index = plan.categories.findIndex((row) => row.id === id);
+						if (index < 0) continue;
+						if (!workspace.members.some((member) => member.userId === actor.id))
+							throw new AdminApiError(404, 'not found');
+						requireFinanceWrite('finance:plan.write');
+						plan.categories.splice(index, 1);
+						return;
+					}
+				}
+				throw new AdminApiError(404, 'not found');
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----
