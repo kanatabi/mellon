@@ -163,7 +163,6 @@
 				Accounts & ledger
 			</h3>
 		</div>
-		<span class="text-[10px] text-muted-foreground">{accounts.length} accounts</span>
 	</div>
 
 	{#if loading}
@@ -226,13 +225,12 @@
 						<span class="font-mono text-[10px] text-muted-foreground">{assets.length}</span>
 					</div>
 					{#if assets.length === 0}
-						<p
-							class="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground"
-						>
-							No asset accounts yet.
-						</p>
+						<p class="text-xs text-muted-foreground">No asset accounts yet.</p>
 					{:else}
-						<div class="grid gap-3 md:grid-cols-2">
+						<div
+							class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3"
+							data-testid="assets-grid"
+						>
 							{#each assets as account (account.id)}
 								{@const Icon = accountIcons[account.type]}
 								<article
@@ -303,13 +301,12 @@
 						<span class="font-mono text-[10px] text-muted-foreground">{liabilities.length}</span>
 					</div>
 					{#if liabilities.length === 0}
-						<p
-							class="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground"
-						>
-							No card or loan accounts yet.
-						</p>
+						<p class="text-xs text-muted-foreground">No card or loan accounts yet.</p>
 					{:else}
-						<div class="grid gap-3 md:grid-cols-2">
+						<div
+							class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3"
+							data-testid="liabilities-grid"
+						>
 							{#each liabilities as account (account.id)}
 								{@const Icon = accountIcons[account.type]}
 								<article

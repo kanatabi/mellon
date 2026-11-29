@@ -38,10 +38,9 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('if (id === planId) return;');
 		expect(source).toContain('replaceQuery({ view: next })');
 	});
-	it('keeps the mobile header and expense/plan dialogs wired', () => {
-		expect(source).toContain('lg:hidden');
+	it('keeps the header and expense/plan dialogs wired', () => {
 		expect(source).toContain('text-2xl');
-		expect(source).toContain('max-w-[60vw]');
+		expect(source).not.toContain('Workspace selector (mobile)');
 		expect(source).toContain('<PlanDialog');
 		expect(source).toContain('<ExpenseDialog');
 		expect(source).toContain('<ExpensesList');
@@ -54,7 +53,7 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('Sub-items');
 		expect(source).toContain('line.subItems.length > 0');
 		expect(source).toContain('line.subItems.length === 0 ? line.amountMinor : 0');
-		expect(source).toContain('await loadPeriods(targetPlan, ++periodsGen)');
+		expect(source).toContain('await loadPeriods(currentPlan, ++periodsGen)');
 		expect(source).toContain('await loadBudget(periodId, ++budgetGen)');
 		expect(source).toContain('{plansError}');
 		expect(source).toContain('financeBudgetSubItemCreate');
@@ -70,7 +69,12 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain("effectiveView !== 'settings'");
 		expect(source).toContain('!selected.permissions.workspaceManage');
 		expect(source).not.toContain('<select');
-		expect(source).toContain('Workspace selector (mobile)');
+		expect(source).toContain('<WorkspaceSheet');
+		expect(source).toContain('<CreateSheet');
+		expect(source).toContain('<CreateWorkspaceSheet');
+		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
+		expect(source).not.toContain("onNewWorkspace={() => setView('settings')}");
+		expect(source).toContain("onSettings={() => setView('settings')}");
 		expect(source).toContain('selected.permissions.contributionRead');
 		expect(source).toContain('selected.permissions.workspaceRead');
 	});
@@ -79,9 +83,10 @@ describe('finance desktop shell source contract', () => {
 describe('finance shell polish (Stream A)', () => {
 	it('aligns the plan, period and add-expense controls on one h-9 row', () => {
 		expect(source).toContain('flex flex-wrap items-center justify-between');
-		// items-end: the mobile workspace caption adds height above its select,
-		// so bottoms (not centers) are what keep every 36px control level.
-		expect(source).toContain('<div class="flex flex-wrap items-end gap-2">');
+		// The mobile workspace caption is gone (the dock avatar owns it), so the
+		// header control row centers every 36px control.
+		expect(source).not.toContain('Workspace selector (mobile)');
+		expect(source).toContain('<div class="flex flex-wrap items-center gap-2">');
 		expect(source).toContain('flex h-9 min-w-36 items-center');
 		expect(source).toContain('flex h-9 min-w-40 items-center');
 		expect(source).toContain('class="h-9 px-3"');
@@ -99,23 +104,34 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
 	});
 
-	it('collapses sub-items per line, expanded by default', () => {
+	it('collapses sub-items in one animated panel, expanded by default', () => {
 		expect(source).toContain('let collapsedLines = $state<Record<string, boolean>>({});');
 		expect(source).toContain('function toggleLine(id: string)');
 		expect(source).toContain('function expandLine(id: string)');
-		expect(source).toContain('aria-expanded={!collapsedLines[line.id]}');
+		expect(source).toContain('{@const folded = collapsedLines[line.id] ?? false}');
+		expect(source).toContain('aria-expanded={!folded}');
 		expect(source).toContain('Sub-items ({line.subItems.length})');
-		expect(source).toContain('!collapsedLines[line.id] && (line.subItems.length > 0');
+		// The panel is always mounted and animates grid rows 0fr ↔ 1fr.
+		expect(source).toContain('transition-[grid-template-rows,opacity]');
+		expect(source).toContain('grid-rows-[0fr] opacity-0');
+		expect(source).toContain('grid-rows-[1fr] opacity-100');
+		expect(source).toContain('duration-200');
+		expect(source).toContain('inert={folded}');
+		expect(source).toContain('-rotate-90');
 		expect(source).toContain('expandLine(line.id)');
 		expect(source).toContain('expandLine(lineID)');
 	});
 
-	it('uses MoneyInput for budget money fields', () => {
+	it('uses ghost auto-width MoneyInputs for budget money fields', () => {
 		expect(source).toContain("import MoneyInput from '#lib/components/finance/MoneyInput.svelte'");
+		expect(source).toContain('variant="ghost"');
+		expect(source).toContain('autoWidth');
+		expect(source).toContain('minWidth={80}');
 		expect(source).toContain('bind:value={lineAmounts[line.id]}');
 		expect(source).toContain('bind:value={subItemAmounts[sub.id]}');
 		expect(source).toContain('bind:value={subItemAmount}');
 		expect(source).not.toContain('type="number"');
+		expect(source).not.toContain('class="w-32"');
 	});
 
 	it('removed the Generate periods control (the client method stays)', () => {
@@ -129,13 +145,32 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('{selectedPlan.budgetCopyMode}');
 	});
 
-	it('feeds the mobile tab bar per-view icons and accessible labels', () => {
+	it('feeds the dock four per-view icons and hides Settings behind the avatar', () => {
+		expect(source).toContain(
+			"const navItems = $derived(availableViews.filter((item) => item.id !== 'settings'))"
+		);
 		expect(source).toContain('icon: viewIcons[item.id]');
 		expect(source).toContain('overview: LayoutDashboard');
 		expect(source).toContain('budget: Wallet');
 		expect(source).toContain('expenses: Receipt');
 		expect(source).toContain('analysis: ChartPie');
-		expect(source).toContain('settings: Settings');
+		expect(source).toContain('workspaceInitials={workspaceInitials(selected.name)}');
+		expect(source).toContain('onWorkspace={() => (workspaceSheetOpen = true)}');
+		expect(source).toContain("fabLabel={canAddExpense ? 'Create' : undefined}");
+		expect(source).toContain('onFab={canAddExpense ? () => (createSheetOpen = true) : undefined}');
+		expect(source).not.toContain('canOpenCreate');
+	});
+
+	it('mounts the dock for the avatar even with no readable surface', () => {
+		// The avatar/sheet opener is gated on the workspace, not on views.
+		expect(source).toContain('{#if selected}\n\t\t<AppTabBar');
+		expect(source).not.toContain('{#if selected && availableViews.length > 0}');
+	});
+
+	it('marks Remove as danger on hover and labels the plan door honestly', () => {
+		expect(source).toContain('hover:bg-danger/10 hover:text-danger');
+		expect(source).toContain('Plan settings');
+		expect(source).not.toContain('Manage plans');
 	});
 
 	it('saves on the first click by deferring the no-op check to the handler', () => {
@@ -163,5 +198,48 @@ describe('finance shell polish (Stream A)', () => {
 
 	it('exposes the truncated StatCard value as a title', () => {
 		expect(statCard).toContain('title={value}');
+	});
+});
+
+describe('plan dialog current-plan refresh (regression)', () => {
+	it('refreshes only the current plan for in-dialog writes', () => {
+		const start = source.indexOf('onSaved={(saved) => {');
+		const end = source.indexOf('onClose={() => (planDialogOpen = false)}', start);
+		expect(start).toBeGreaterThan(-1);
+		const block = source.slice(start, end);
+		const nullPath = block.slice(block.indexOf('const currentPlan = planId;'));
+		expect(nullPath).toContain('await loadPeriods(currentPlan, ++periodsGen)');
+		expect(nullPath).toContain('await loadBudget(periodId, ++budgetGen)');
+		// A null report (income/category write) must never reload the plan list
+		// or reselect from the URL: that would rebind the open dialog.
+		expect(nullPath).not.toContain('loadPlans');
+		expect(nullPath).not.toContain('selectPlan');
+	});
+
+	it('preserves a valid current plan when the list reloads', () => {
+		const start = source.indexOf('async function loadPlans');
+		expect(start).toBeGreaterThan(-1);
+		const block = source.slice(start, source.indexOf('$effect', start));
+		expect(block).toContain('rows.some((row) => row.id === planId)');
+		expect(block).toContain('const chosen = preferred ?? rows[0]?.id ?? null;');
+	});
+});
+
+describe('plan dialog planned income', () => {
+	it('uses a formatted money field instead of a number stepper', () => {
+		expect(planDialog).toContain(
+			"import MoneyInput from '#lib/components/finance/MoneyInput.svelte'"
+		);
+		expect(planDialog).toContain('ariaLabel={`Amount (${currency})`}');
+		expect(planDialog).not.toContain('type="number"');
+	});
+
+	it('saves on the first click and no-ops an unchanged amount', () => {
+		expect(planDialog).toContain('if (amount === incomeBaseline) return;');
+		expect(planDialog).toContain('disabled={!canIncome || savingIncome}');
+		expect(planDialog).not.toContain('const incomeDirty');
+		expect(planDialog).not.toContain('!incomeDirty');
+		// The CAS/version write is unchanged.
+		expect(planDialog).toContain('financePlannedIncomeUpdate');
 	});
 });

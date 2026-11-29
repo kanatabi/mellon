@@ -38,6 +38,9 @@
 	import Contributions from '#lib/components/finance/Contributions.svelte';
 	import Analysis from '#lib/components/finance/Analysis.svelte';
 	import AppTabBar from '#lib/components/AppTabBar.svelte';
+	import CreateSheet from '#lib/components/finance/CreateSheet.svelte';
+	import CreateWorkspaceSheet from '#lib/components/finance/CreateWorkspaceSheet.svelte';
+	import WorkspaceSheet from '#lib/components/finance/WorkspaceSheet.svelte';
 	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
 	import StatCard from '#lib/components/finance/StatCard.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
@@ -200,6 +203,9 @@
 	let archiveBusy = $state(false);
 	let planDialogOpen = $state(false);
 	let planDialogEdit = $state(false);
+	let workspaceSheetOpen = $state(false);
+	let createWorkspaceOpen = $state(false);
+	let createSheetOpen = $state(false);
 	let expenseDialogOpen = $state(false);
 	let editingExpense = $state<FinanceExpense | null>(null);
 	let expenseRevision = $state(0);
@@ -480,6 +486,21 @@
 		settings: Settings
 	} satisfies Record<FinanceView, typeof LayoutDashboard>;
 
+	// The dock carries four destinations; Settings lives behind the workspace
+	// avatar (Workspace settings) instead of competing for an icon slot.
+	const navItems = $derived(availableViews.filter((item) => item.id !== 'settings'));
+	const canAddExpense = $derived(
+		(selected?.permissions.expenseWrite ?? false) &&
+			availableViews.some((item) => item.id === 'expenses')
+	);
+
+	function workspaceInitials(name: string): string {
+		const parts = name.trim().split(/\s+/).filter(Boolean);
+		if (parts.length === 0) return '·';
+		if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+		return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+	}
+
 	function toggleLine(id: string) {
 		collapsedLines = { ...collapsedLines, [id]: !collapsedLines[id] };
 	}
@@ -516,8 +537,16 @@
 			const rows = await client.financePlans(workspaceID);
 			if (gen !== plansGen) return;
 			plans = rows;
+			// A linked plan in the URL wins; otherwise keep the plan the user
+			// is on. Only a vanished selection falls back to the first row, so a
+			// refresh never rebinds the plan dialog to another plan mid-edit.
 			const linkedPlan = page.url.searchParams.get('plan');
-			const chosen = rows.some((row) => row.id === linkedPlan) ? linkedPlan : (rows[0]?.id ?? null);
+			const preferred = rows.some((row) => row.id === linkedPlan)
+				? linkedPlan
+				: rows.some((row) => row.id === planId)
+					? planId
+					: null;
+			const chosen = preferred ?? rows[0]?.id ?? null;
 			planId = chosen;
 			lastPlanParam = chosen;
 			if (chosen && chosen !== linkedPlan) replaceQuery({ plan: chosen, period: null });
@@ -803,37 +832,7 @@
 			</p>
 		</div>
 		{#if selected}
-			<div class="flex flex-wrap items-end gap-2">
-				<div
-					class="flex flex-col gap-1 text-[10px] tracking-wide text-muted-foreground uppercase lg:hidden"
-				>
-					<span>Workspace</span>
-					<Select.Root
-						type="single"
-						items={data.workspaces.map((workspace) => ({
-							value: workspace.id,
-							label: workspace.name
-						}))}
-						value={selectedId ?? undefined}
-						onValueChange={(id) => {
-							if (id) selectedId = id;
-						}}
-					>
-						<Select.Trigger
-							aria-label="Workspace selector (mobile)"
-							class="h-9 w-40 max-w-[60vw] min-w-0 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs normal-case"
-						>
-							<Select.Value placeholder="Select workspace" />
-						</Select.Trigger>
-						<Select.Content>
-							{#each data.workspaces as workspace (workspace.id)}
-								<Select.Item value={workspace.id} label={workspace.name} />
-							{:else}
-								<div class="px-2 py-1.5 text-xs text-muted-foreground">No workspaces yet.</div>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
+			<div class="flex flex-wrap items-center gap-2">
 				{#if effectiveView === 'budget' || effectiveView === 'analysis'}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
@@ -877,7 +876,7 @@
 										onSelect={() => {
 											planDialogEdit = true;
 											planDialogOpen = true;
-										}}>Manage plans</DropdownMenu.Item
+										}}>Plan settings</DropdownMenu.Item
 									>
 								{/if}
 							{/if}
@@ -1306,6 +1305,7 @@
 									</thead>
 									<tbody class="divide-y divide-border">
 										{#each budget.lines as line (line.id)}
+											{@const folded = collapsedLines[line.id] ?? false}
 											<tr>
 												<td class="px-3 py-2">
 													<div class="flex flex-wrap items-center gap-1.5">
@@ -1313,18 +1313,18 @@
 														{#if line.kind !== 'expense'}
 															<span class="text-[10px] text-muted-foreground">{line.kind}</span>
 														{/if}
-														{#if line.subItems.length > 0}
+														{#if line.kind === 'expense' && (line.subItems.length > 0 || subItemLine === line.id)}
 															<button
 																type="button"
 																class="ml-1 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-																aria-expanded={!collapsedLines[line.id]}
+																aria-expanded={!folded}
 																aria-controls={`subitems-${line.id}`}
 																onclick={() => toggleLine(line.id)}
 															>
 																Sub-items ({line.subItems.length})
 																<ChevronDown
 																	size={12}
-																	class="transition-transform {collapsedLines[line.id]
+																	class="transition-transform duration-200 ease-out motion-reduce:transition-none {folded
 																		? '-rotate-90'
 																		: ''}"
 																/>
@@ -1334,7 +1334,10 @@
 												</td>
 												<td class="px-3 py-2 text-right">
 													<MoneyInput
-														class="w-32"
+														variant="ghost"
+														autoWidth
+														minWidth={80}
+														currency=""
 														ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
 														bind:value={lineAmounts[line.id]}
 														onCommit={(next) => {
@@ -1355,6 +1358,7 @@
 															<Button
 																variant="ghost"
 																size="xs"
+																class="hover:bg-danger/10 hover:text-danger"
 																disabled={savingLineId === line.id}
 																onclick={() => void removeLine(line.id)}>Remove</Button
 															>
@@ -1375,79 +1379,109 @@
 													{/if}
 												</td>
 											</tr>
-											{#if line.kind === 'expense' && !collapsedLines[line.id] && (line.subItems.length > 0 || subItemLine === line.id)}
+											{#if line.kind === 'expense'}
+												<!-- One panel per line: it animates open/closed instead
+												     of mounting/unmounting the sub-item rows. -->
 												<tr id={`subitems-${line.id}`}>
-													<td colspan="3" class="bg-background/60 px-3 py-2">
-														<div class="flex flex-col gap-1.5">
-															{#if line.subItems.length > 0}
-																{#each line.subItems as sub (sub.id)}
-																	<div class="flex flex-wrap items-center justify-end gap-2">
-																		<span class="mr-auto text-[11px] text-muted-foreground"
-																			>{sub.name}</span
-																		>
-																		<MoneyInput
-																			class="w-32"
-																			ariaLabel={`Amount for ${sub.name}`}
-																			bind:value={subItemAmounts[sub.id]}
-																			onCommit={(next) => {
-																				if (next !== null && next < 0) subItemAmounts[sub.id] = 0;
-																			}}
-																			disabled={!budgetCanWrite}
-																		/>
-																		{#if budgetCanWrite}
-																			<Button
-																				variant="ghost"
-																				size="xs"
-																				disabled={savingSubItemId === sub.id}
-																				onclick={() =>
-																					void saveSubItem(sub.id, sub.version, sub.amountMinor)}
-																				>Save</Button
+													<td colspan="3" class="p-0">
+														<div
+															class="grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none {folded
+																? 'grid-rows-[0fr] opacity-0'
+																: 'grid-rows-[1fr] opacity-100'}"
+															aria-hidden={folded}
+															inert={folded}
+														>
+															<div class="min-h-0 overflow-hidden">
+																{#if line.subItems.length > 0 || (budgetCanWrite && subItemLine === line.id)}
+																	<div
+																		class="flex flex-col gap-1.5 border-t border-border/60 bg-background/60 px-3 py-2 transition-transform duration-200 ease-out motion-reduce:transition-none {folded
+																			? '-translate-y-1'
+																			: 'translate-y-0'}"
+																	>
+																		{#each line.subItems as sub (sub.id)}
+																			<div class="flex flex-wrap items-center justify-end gap-2">
+																				<span class="mr-auto text-[11px] text-muted-foreground"
+																					>{sub.name}</span
+																				>
+																				<MoneyInput
+																					variant="ghost"
+																					autoWidth
+																					minWidth={80}
+																					currency=""
+																					ariaLabel={`Amount for ${sub.name}`}
+																					bind:value={subItemAmounts[sub.id]}
+																					onCommit={(next) => {
+																						if (next !== null && next < 0)
+																							subItemAmounts[sub.id] = 0;
+																					}}
+																					disabled={!budgetCanWrite}
+																				/>
+																				{#if budgetCanWrite}
+																					<Button
+																						variant="ghost"
+																						size="xs"
+																						disabled={savingSubItemId === sub.id}
+																						onclick={() =>
+																							void saveSubItem(
+																								sub.id,
+																								sub.version,
+																								sub.amountMinor
+																							)}>Save</Button
+																					>
+																					<Button
+																						variant="ghost"
+																						size="xs"
+																						class="hover:bg-danger/10 hover:text-danger"
+																						disabled={savingSubItemId === sub.id}
+																						onclick={() => void removeSubItem(sub.id, sub.version)}
+																						>Remove</Button
+																					>
+																				{/if}
+																			</div>
+																		{/each}
+																		{#if budgetCanWrite && subItemLine === line.id}
+																			<form
+																				class="flex flex-wrap items-end gap-2 border-t border-border pt-2"
+																				onsubmit={(e) => {
+																					e.preventDefault();
+																					void createSubItem(line.id);
+																				}}
 																			>
-																			<Button
-																				variant="ghost"
-																				size="xs"
-																				onclick={() => void removeSubItem(sub.id, sub.version)}
-																				>Remove</Button
-																			>
+																				<label
+																					class="flex flex-col gap-1 text-[10px] text-muted-foreground"
+																					>Sub-item<Input
+																						bind:value={subItemName}
+																						maxlength={80}
+																						class="w-36"
+																					/></label
+																				>
+																				<div class="flex flex-col gap-1">
+																					<span class="text-[10px] text-muted-foreground"
+																						>Amount</span
+																					>
+																					<MoneyInput
+																						variant="ghost"
+																						autoWidth
+																						minWidth={80}
+																						currency=""
+																						ariaLabel="Sub-item amount"
+																						bind:value={subItemAmount}
+																						onCommit={(next) => {
+																							if (next !== null && next < 0) subItemAmount = 0;
+																						}}
+																					/>
+																				</div>
+																				<Button
+																					type="submit"
+																					variant="primary"
+																					size="xs"
+																					disabled={!subItemName.trim()}>Add sub-item</Button
+																				>
+																			</form>
 																		{/if}
 																	</div>
-																{/each}
-															{/if}
-															{#if budgetCanWrite && subItemLine === line.id}
-																<form
-																	class="flex flex-wrap items-end gap-2 border-t border-border pt-2"
-																	onsubmit={(e) => {
-																		e.preventDefault();
-																		void createSubItem(line.id);
-																	}}
-																>
-																	<label
-																		class="flex flex-col gap-1 text-[10px] text-muted-foreground"
-																		>Sub-item<Input
-																			bind:value={subItemName}
-																			maxlength={80}
-																			class="w-36"
-																		/></label
-																	>
-																	<div class="flex flex-col gap-1">
-																		<span class="text-[10px] text-muted-foreground">Amount</span>
-																		<MoneyInput
-																			class="w-32"
-																			ariaLabel="Sub-item amount"
-																			bind:value={subItemAmount}
-																			onCommit={(next) => {
-																				if (next !== null && next < 0) subItemAmount = 0;
-																			}}
-																		/>
-																	</div>
-																	<Button
-																		type="submit"
-																		variant="primary"
-																		size="xs"
-																		disabled={!subItemName.trim()}>Add sub-item</Button
-																	>
-																</form>
-															{/if}
+																{/if}
+															</div>
 														</div>
 													</td>
 												</tr>
@@ -1578,14 +1612,23 @@
 			onSaved={(saved) => {
 				bumpFinanceRevision();
 				if (!selected) return;
+				if (saved) {
+					// A plan create/rename reports the row: reload the list and
+					// select it, keeping the URL and both selectors in step.
+					void (async () => {
+						await loadPlans(selected.id, ++plansGen);
+						selectPlan(saved.id);
+					})();
+					return;
+				}
+				// In-dialog writes (planned income, categories) refresh the
+				// CURRENT plan only. Reloading the plan list would reselect from
+				// the URL and rebind this dialog to another plan mid-edit.
+				const currentPlan = planId;
+				if (!currentPlan) return;
 				void (async () => {
-					await loadPlans(selected.id, ++plansGen);
-					const targetPlan = saved?.id ?? planId;
-					if (saved) selectPlan(saved.id);
-					if (targetPlan) {
-						await loadPeriods(targetPlan, ++periodsGen);
-						if (periodId) await loadBudget(periodId, ++budgetGen);
-					}
+					await loadPeriods(currentPlan, ++periodsGen);
+					if (periodId) await loadBudget(periodId, ++budgetGen);
 				})();
 			}}
 			onClose={() => (planDialogOpen = false)}
@@ -1605,23 +1648,46 @@
 		/>
 	{/if}
 
-	{#if selected && availableViews.length > 0}
+	{#if selected}
+		<WorkspaceSheet
+			bind:open={workspaceSheetOpen}
+			workspaces={data.workspaces}
+			currentId={selectedId}
+			onSelect={(id) => (selectedId = id)}
+			onSettings={() => setView('settings')}
+			onNewWorkspace={() => (createWorkspaceOpen = true)}
+			{canCreate}
+		/>
+		<CreateWorkspaceSheet
+			bind:open={createWorkspaceOpen}
+			onCreated={(workspace) => {
+				selectedId = workspace.id;
+				flash({ kind: 'ok', title: `Created ${workspace.name}` });
+			}}
+		/>
+		<CreateSheet
+			bind:open={createSheetOpen}
+			workspace={selected.name}
+			canExpense={canAddExpense}
+			onExpense={addExpense}
+			onLedger={() => setView('settings')}
+		/>
+	{/if}
+
+	{#if selected}
 		<AppTabBar
-			items={availableViews.map((item) => ({
+			items={navItems.map((item) => ({
 				id: item.id,
 				label: item.label,
 				icon: viewIcons[item.id]
 			}))}
 			active={effectiveView ?? ''}
 			onSelect={(id) => setView(id as FinanceView)}
-			fabLabel={selected.permissions.expenseWrite &&
-			availableViews.some((item) => item.id === 'expenses')
-				? 'Add expense'
-				: undefined}
-			onFab={selected.permissions.expenseWrite &&
-			availableViews.some((item) => item.id === 'expenses')
-				? addExpense
-				: undefined}
+			workspaceLabel={selected.name}
+			workspaceInitials={workspaceInitials(selected.name)}
+			onWorkspace={() => (workspaceSheetOpen = true)}
+			fabLabel={canAddExpense ? 'Create' : undefined}
+			onFab={canAddExpense ? () => (createSheetOpen = true) : undefined}
 		/>
 	{/if}
 </section>

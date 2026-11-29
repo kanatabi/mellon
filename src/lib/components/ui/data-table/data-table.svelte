@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
-	import { ChevronDown, ChevronRight, ChevronsUpDown, ChevronUp } from 'lucide-svelte';
+	import { ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown } from 'lucide-svelte';
+	import { slide } from 'svelte/transition';
 	import type { Snippet } from 'svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import type { DataTableColumn, DataTableGroup } from './types.ts';
@@ -21,6 +22,7 @@
 		footer?: Snippet;
 		caption?: string;
 		rowClass?: (row: T) => string;
+		minWidth?: string;
 	}
 
 	let {
@@ -39,7 +41,8 @@
 		loading = false,
 		footer,
 		caption,
-		rowClass
+		rowClass,
+		minWidth
 	}: Props = $props();
 
 	const alignClass = (align: DataTableColumn<T>['align']) =>
@@ -131,11 +134,12 @@
 								onclick={() => toggleGroup(group.key)}
 							>
 								<span class="flex min-w-0 items-center gap-1.5">
-									{#if collapsedGroups.includes(group.key)}
-										<ChevronRight size={13} />
-									{:else}
-										<ChevronDown size={13} />
-									{/if}
+									<ChevronRight
+										size={13}
+										class="transition-transform duration-200 {collapsedGroups.includes(group.key)
+											? ''
+											: 'rotate-90'}"
+									/>
 									<span class="truncate text-xs font-medium">{group.label}</span>
 								</span>
 								<span class="shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -144,9 +148,11 @@
 							</button>
 						{/if}
 						{#if !activeGroup || !collapsedGroups.includes(group.key)}
-							{#each group.rows as row (getRowId(row))}
-								{@render mobileRow(row)}
-							{/each}
+							<div class="flex flex-col gap-2" in:slide={{ duration: 180 }}>
+								{#each group.rows as row (getRowId(row))}
+									{@render mobileRow(row)}
+								{/each}
+							</div>
 						{/if}
 					</section>
 				{/each}
@@ -156,8 +162,14 @@
 		<div
 			class="{mobileRow ? 'hidden md:block' : ''} overflow-hidden rounded-lg border border-border"
 		>
-			<Table.Root>
+			<Table.Root class="table-fixed" style={minWidth ? `min-width: ${minWidth}` : undefined}>
 				{#if caption}<Table.Caption>{caption}</Table.Caption>{/if}
+				<colgroup>
+					{#each columns as column (column.id)}
+						<col style:width={column.width} />
+					{/each}
+					{#if rowActions}<col style:width="5rem" />{/if}
+				</colgroup>
 				<Table.Header>
 					<Table.Row>
 						{#each columns as column (column.id)}
@@ -170,20 +182,21 @@
 											: 'descending'
 										: 'none'
 									: undefined}
-								class="{alignClass(column.align)} {column.headClass ?? ''}"
+								title={column.header}
+								class="{alignClass(column.align)} {column.headClass ?? ''} overflow-hidden"
 							>
 								{#if column.sortValue}
 									{@const Icon = sortIcon(column)}
 									<button
 										type="button"
-										class="inline-flex items-center gap-1 hover:text-foreground"
+										class="inline-flex max-w-full items-center gap-1 hover:text-foreground"
 										onclick={() => toggleSort(column)}
 									>
-										{column.header}
+										<span class="truncate">{column.header}</span>
 										<Icon size={12} class="text-muted-foreground" />
 									</button>
 								{:else}
-									{column.header}
+									<span class="block truncate">{column.header}</span>
 								{/if}
 							</Table.Head>
 						{/each}
@@ -195,20 +208,23 @@
 				{#each groupedRows as group (group.key)}
 					<Table.Body>
 						{#if activeGroup}
-							<Table.Row class="bg-muted/40 hover:bg-muted/40">
-								<Table.Cell colspan={columns.length + (rowActions ? 1 : 0)} class="py-2">
+							<Table.Row class="border-0 bg-transparent hover:bg-transparent">
+								<Table.Cell colspan={columns.length + (rowActions ? 1 : 0)} class="px-1 py-1.5">
 									<button
 										type="button"
-										class="flex w-full items-center justify-between gap-2 text-left"
+										class="flex w-full items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70"
 										aria-expanded={!collapsedGroups.includes(group.key)}
 										onclick={() => toggleGroup(group.key)}
 									>
 										<span class="flex min-w-0 items-center gap-1.5 text-xs font-medium">
-											{#if collapsedGroups.includes(group.key)}
-												<ChevronRight size={13} />
-											{:else}
-												<ChevronDown size={13} />
-											{/if}
+											<ChevronRight
+												size={13}
+												class="transition-transform duration-200 {collapsedGroups.includes(
+													group.key
+												)
+													? ''
+													: 'rotate-90'}"
+											/>
 											<span class="truncate">{group.label}</span>
 										</span>
 										<span class="shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -221,23 +237,30 @@
 						{/if}
 						{#if !activeGroup || !collapsedGroups.includes(group.key)}
 							{#each group.rows as row (getRowId(row))}
-								<Table.Row class={rowClass?.(row) ?? ''}>
+								<Table.Row class="table-row-enter {rowClass?.(row) ?? ''}">
 									{#each columns as column (column.id)}
-										<Table.Cell class="{alignClass(column.align)} {column.class ?? ''}">
+										<Table.Cell
+											class="{alignClass(column.align)} {column.class ?? ''} overflow-hidden"
+										>
 											{#if column.cellSnippet}
 												{@render column.cellSnippet(row)}
 											{:else}
-												<span class="block">{column.cell(row)}</span>
+												<span class="block truncate" title={String(column.cell(row) ?? '')}
+													>{column.cell(row)}</span
+												>
 											{/if}
 											{#if column.subtext?.(row)}
-												<span class="block text-[10px] text-muted-foreground"
-													>{column.subtext(row)}</span
+												<span
+													class="block truncate text-[10px] text-muted-foreground"
+													title={String(column.subtext(row) ?? '')}>{column.subtext(row)}</span
 												>
 											{/if}
 										</Table.Cell>
 									{/each}
 									{#if rowActions}
-										<Table.Cell class="text-right">{@render rowActions(row)}</Table.Cell>
+										<Table.Cell class="overflow-visible text-right whitespace-nowrap">
+											{@render rowActions(row)}
+										</Table.Cell>
 									{/if}
 								</Table.Row>
 							{/each}
@@ -250,3 +273,24 @@
 
 	{#if footer}{@render footer()}{/if}
 </div>
+
+<style>
+	:global(.table-row-enter) {
+		animation: table-row-in 160ms ease-out;
+	}
+	@keyframes table-row-in {
+		from {
+			opacity: 0;
+			transform: translateY(-2px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(.table-row-enter) {
+			animation: none;
+		}
+	}
+</style>

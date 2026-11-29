@@ -9,6 +9,8 @@ export interface DataTableColumn<T> {
 	cellSnippet?: Snippet<[T]>;
 	subtext?: (row: T) => string | null | undefined;
 	align?: 'left' | 'right' | 'center';
+	/** CSS width for the fixed column grid (e.g. '10rem', '18%', '8ch'). */
+	width?: string;
 	class?: string;
 	headClass?: string;
 	sortValue?: (row: T) => string | number | null | undefined;

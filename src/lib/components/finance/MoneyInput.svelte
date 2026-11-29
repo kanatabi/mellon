@@ -19,6 +19,9 @@
 		placeholder?: string;
 		disabled?: boolean;
 		class?: string;
+		variant?: 'default' | 'ghost';
+		autoWidth?: boolean;
+		minWidth?: number;
 		ariaLabel?: string;
 		id?: string;
 		name?: string;
@@ -32,6 +35,9 @@
 		placeholder = '0',
 		disabled = false,
 		class: className = '',
+		variant = 'default',
+		autoWidth = false,
+		minWidth = 72,
 		ariaLabel,
 		id,
 		name,
@@ -72,6 +78,8 @@
 	let focused = $state(false);
 	let escaped = $state(false);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	let measureEl = $state<HTMLSpanElement | null>(null);
+	let measured = $state(0);
 
 	$effect(() => {
 		const el = inputEl;
@@ -84,6 +92,29 @@
 	$effect(() => {
 		if (!focused) text = format(value);
 	});
+
+	$effect(() => {
+		if (!autoWidth) return;
+		const current = text;
+		const el = measureEl;
+		if (!el) return;
+		// The measure span has no currency prefix and no input padding. Reserve
+		// the real chrome so a value is never clipped (e.g. 100.000.000).
+		const reserve = currency ? 56 : 16;
+		measured = Math.max(minWidth, Math.ceil(el.getBoundingClientRect().width) + reserve);
+		void current;
+	});
+
+	const inputClass = $derived(
+		cn(
+			'h-9 text-right font-mono text-sm transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50',
+			variant === 'ghost'
+				? 'rounded-none border-0 border-b border-transparent bg-transparent px-1 focus-visible:border-brand'
+				: 'rounded-lg border border-border bg-card px-2.5 focus-visible:ring-2 focus-visible:ring-brand/40',
+			currency ? 'pl-10' : '',
+			autoWidth ? '' : 'w-full'
+		)
+	);
 
 	function handleFocus(event: FocusEvent) {
 		focused = true;
@@ -144,6 +175,12 @@
 			aria-hidden="true">{currency}</span
 		>
 	{/if}
+	<span
+		bind:this={measureEl}
+		aria-hidden="true"
+		class="pointer-events-none invisible absolute px-1 font-mono text-sm whitespace-pre"
+		>{text || placeholder}</span
+	>
 	<input
 		{id}
 		{name}
@@ -155,9 +192,8 @@
 		{disabled}
 		{placeholder}
 		aria-label={ariaLabel}
-		class="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-right font-mono text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 {currency
-			? 'pl-10'
-			: ''}"
+		class={inputClass}
+		style:width={autoWidth ? `${measured}px` : undefined}
 		onfocus={handleFocus}
 		oninput={handleInput}
 		onchange={commit}

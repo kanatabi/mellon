@@ -5,6 +5,7 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
+	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
 	import { COPY_MODE_LABELS } from '#lib/finance/labels.ts';
@@ -30,8 +31,9 @@
 	 *
 	 * Categories are immediate writes (they do not share the plan's version);
 	 * the planned income carries the period's If-Match version. Both report
-	 * through onSaved(null) so the parent can refresh without changing its
-	 * selection. A plan write reports the saved row and closes the dialog.
+	 * through onSaved(null) so the parent refreshes only the current plan and
+	 * leaves this dialog bound to it. A plan write reports the saved row and
+	 * closes the dialog.
 	 *
 	 * Sub-item management deliberately lives in the budget surface: this
 	 * dialog owns the plan-level catalog only.
@@ -169,8 +171,6 @@
 				targetDirty ||
 				targetDate.trim() !== (plan.targetDate ?? ''))
 	);
-
-	const incomeDirty = $derived(normalizedIncome(incomeDraft) !== incomeBaseline);
 
 	/**
 	 * Seed the plan fields once per (workspace, plan) pair. Reopening reseeds;
@@ -388,6 +388,9 @@
 		const selected = incomePeriod;
 		if (!selected || !canIncome || savingIncome) return;
 		const amount = normalizedIncome(incomeDraft);
+		// The Save click itself commits the field (blur), so the button stays
+		// enabled; an unchanged value is a no-op here rather than a write.
+		if (amount === incomeBaseline) return;
 		savingIncome = true;
 		incomeError = null;
 		incomeSaved = false;
@@ -785,14 +788,13 @@
 						>
 							<label class="flex flex-col gap-1.5">
 								<span class={labelClass}>Amount ({currency})</span>
-								<Input
-									type="number"
-									min="0"
-									step="1"
+								<MoneyInput
+									class="w-40"
+									ariaLabel={`Amount (${currency})`}
 									bind:value={incomeDraft}
-									class="h-9 w-40 text-right font-mono"
 									disabled={!canIncome}
-									oninput={() => {
+									onCommit={(next) => {
+										if (next !== null && next < 0) incomeDraft = 0;
 										incomeSaved = false;
 										incomeError = null;
 									}}
@@ -802,7 +804,7 @@
 								type="submit"
 								variant="primary"
 								class="h-9 rounded-lg px-4"
-								disabled={!canIncome || !incomeDirty || savingIncome}
+								disabled={!canIncome || savingIncome}
 							>
 								{savingIncome ? 'Saving…' : 'Save income'}
 							</Button>
@@ -813,8 +815,7 @@
 							{/if}
 						</form>
 						<p class={hintClass}>
-							Minor units · {format(normalizedIncome(incomeDraft))}
-							{currency}. This write carries the period version.
+							{currency} · minor units. This write carries the period version.
 						</p>
 						{#if incomeError}
 							<p class={errorClass} role="alert">{incomeError}</p>

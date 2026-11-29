@@ -183,23 +183,30 @@
 			cell: (expense) => formatDate(expense.occurredOn),
 			sortValue: (expense) => expense.occurredOn,
 			class: 'whitespace-nowrap font-mono text-[11px]',
-			headClass: 'w-24'
+			width: '13%'
 		},
 		{
 			id: 'description',
 			header: 'Description',
 			cell: (expense) => expense.description,
-			subtext: (expense) => [expense.planName, expense.accountName].filter(Boolean).join(' · ')
+			subtext: (expense) => [expense.planName, expense.accountName].filter(Boolean).join(' · '),
+			width: '26%'
 		},
-		{ id: 'category', header: 'Category', cell: (expense) => expense.primaryCategory },
-		{ id: 'account', header: 'Account', cell: (expense) => expense.accountName },
+		{
+			id: 'category',
+			header: 'Category',
+			cell: (expense) => expense.primaryCategory,
+			width: '14%'
+		},
+		{ id: 'account', header: 'Account', cell: (expense) => expense.accountName, width: '12%' },
 		{
 			id: 'items',
 			header: 'Items',
 			cell: (expense) => expense.itemCount ?? expense.items.length,
 			align: 'right',
 			class: 'font-mono text-[11px]',
-			headClass: 'text-right'
+			headClass: 'text-right',
+			width: '6%'
 		},
 		{
 			id: 'amount',
@@ -207,7 +214,8 @@
 			cell: (expense) => format(expense.totalMinor),
 			align: 'right',
 			class: 'font-mono text-xs',
-			headClass: 'text-right'
+			headClass: 'text-right',
+			width: '15%'
 		}
 	];
 
@@ -422,6 +430,7 @@
 			{mobileRow}
 			{footer}
 			caption="Expenses"
+			minWidth="760px"
 		/>
 	{/if}
 </div>

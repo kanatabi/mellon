@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FinanceAccount, FinanceLedgerEntry, FinanceWorkspace } from '#lib/api/types.ts';
 import AccountsLedger from './AccountsLedger.svelte';
+import LedgerEntryDialog from './LedgerEntryDialog.svelte';
 import { ApiError } from '#lib/api/client.ts';
 
 const api = vi.hoisted(() => ({
@@ -194,6 +195,54 @@ describe('the account cards', () => {
 		await fireEvent.click(screen.getByRole('tab', { name: 'Ledger' }));
 		expect(document.querySelector('#ledger-panel form')).toBeNull();
 		expect(document.querySelector('#ledger-panel input')).toBeNull();
+	});
+});
+
+describe('the accounts surface layout', () => {
+	it('keeps the header title but drops the account counter', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		expect(screen.getByText('Accounts & ledger')).toBeTruthy();
+		expect(document.body.textContent ?? '').not.toMatch(/\d+\s+accounts/);
+	});
+
+	it('lays the asset and liability cards on auto-fit grids', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		const assetsGrid = screen.getByTestId('assets-grid');
+		const liabilitiesGrid = screen.getByTestId('liabilities-grid');
+		for (const grid of [assetsGrid, liabilitiesGrid]) {
+			expect(grid.className).toContain('grid-cols-[repeat(auto-fit,minmax(280px,1fr))]');
+			// A fixed two-column rule is what left a half-width card behind.
+			expect(grid.className).not.toContain('md:grid-cols-2');
+		}
+		// One asset card fills the row instead of sitting in a fixed half.
+		expect(within(assetsGrid).getAllByRole('article')).toHaveLength(2);
+		expect(within(liabilitiesGrid).getAllByRole('article')).toHaveLength(2);
+	});
+
+	it('renders a compact empty line when a section has no accounts', async () => {
+		api.financeAccounts.mockResolvedValue([]);
+
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		const assetsEmpty = await screen.findByText('No asset accounts yet.');
+		const liabilitiesEmpty = screen.getByText('No card or loan accounts yet.');
+		for (const empty of [assetsEmpty, liabilitiesEmpty]) {
+			expect(empty.tagName).toBe('P');
+			expect(empty.className).not.toContain('border');
+			expect(empty.className).not.toContain('py-2.5');
+		}
+		expect(screen.queryByTestId('assets-grid')).toBeNull();
+		expect(screen.queryByTestId('liabilities-grid')).toBeNull();
 	});
 });
 
@@ -538,5 +587,44 @@ describe('the ledger entry dialog', () => {
 
 		expect(await within(dialog).findByText('Choose a valid date.')).toBeTruthy();
 		expect(api.financeIncomeCreate).not.toHaveBeenCalled();
+	});
+});
+
+describe('the ledger entry dialog seed', () => {
+	function renderDialog(initialKind?: 'income' | 'transfer' | 'debt') {
+		render(LedgerEntryDialog, {
+			props: {
+				open: true,
+				workspace: workspace({ expenseWrite: true }),
+				accounts: allAccounts,
+				...(initialKind ? { initialKind } : {}),
+				onSaved: () => {},
+				onClose: () => {}
+			}
+		});
+	}
+
+	it('defaults to the income kind', async () => {
+		renderDialog();
+		const dialog = await screen.findByRole('dialog');
+		const income = within(dialog).getByRole('button', { name: 'Income' });
+		await waitFor(() => expect(income.getAttribute('aria-pressed')).toBe('true'));
+	});
+
+	it('seeds a transfer when asked', async () => {
+		renderDialog('transfer');
+		const dialog = await screen.findByRole('dialog');
+		const transfer = within(dialog).getByRole('button', { name: 'Transfer' });
+		await waitFor(() => expect(transfer.getAttribute('aria-pressed')).toBe('true'));
+		expect(within(dialog).getByLabelText('To account')).toBeTruthy();
+	});
+
+	it('maps the debt seed onto the debt payment kind', async () => {
+		renderDialog('debt');
+		const dialog = await screen.findByRole('dialog');
+		const debt = within(dialog).getByRole('button', { name: 'Debt payment' });
+		await waitFor(() => expect(debt.getAttribute('aria-pressed')).toBe('true'));
+		expect(within(dialog).getByLabelText('Liability account')).toBeTruthy();
+		expect(within(dialog).getByLabelText('Interest amount')).toBeTruthy();
 	});
 });

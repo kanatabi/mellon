@@ -258,6 +258,46 @@ describe('the plan dialog write permissions', () => {
 		await waitFor(() => expect(screen.getByText('Planned income')).toBeTruthy());
 		expect((screen.getByLabelText(/Amount \(IDR\)/) as HTMLInputElement).disabled).toBe(true);
 	});
+
+	it('uses a text money field and saves income on the first click', async () => {
+		api.financePlannedIncomeUpdate.mockResolvedValue({
+			...period,
+			plannedIncomeMinor: 2_000_000,
+			version: 4
+		});
+		const onSaved = vi.fn();
+		render(PlanDialog, {
+			props: {
+				open: true,
+				workspace: workspace({ planWrite: true, budgetWrite: true }),
+				plan,
+				period,
+				onSaved,
+				onClose: vi.fn()
+			}
+		});
+
+		await waitFor(() => expect(screen.getByText('Planned income')).toBeTruthy());
+		const income = screen.getByLabelText(/Amount \(IDR\)/) as HTMLInputElement;
+		expect(income.type).toBe('text');
+		expect(income.getAttribute('inputmode')).toBe('numeric');
+		expect(income.value).toBe('1.000.000');
+
+		const save = screen.getByRole('button', { name: 'Save income' }) as HTMLButtonElement;
+		// Not disabled by "unchanged": the click itself may commit the field.
+		expect(save.disabled).toBe(false);
+		await fireEvent.submit(save.closest('form')!);
+		expect(api.financePlannedIncomeUpdate).not.toHaveBeenCalled();
+
+		await fireEvent.focus(income);
+		await fireEvent.input(income, { target: { value: '2000000' } });
+		await fireEvent.change(income);
+		await fireEvent.submit(save.closest('form')!);
+
+		await waitFor(() => expect(api.financePlannedIncomeUpdate).toHaveBeenCalledTimes(1));
+		expect(api.financePlannedIncomeUpdate).toHaveBeenCalledWith(period.id, 2_000_000, 3);
+		expect(onSaved).toHaveBeenCalledWith(null);
+	});
 });
 
 describe('the expense dialog edit patch', () => {

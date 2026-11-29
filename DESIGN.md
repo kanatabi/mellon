@@ -798,12 +798,18 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   roster/invites/archive and Accounts/Ledger tabs. Plan create/settings live
   in `PlanDialog`; expense create/edit lives in `ExpenseDialog` (desktop
   dialog, mobile bottom Sheet) opened by New expense or the header/FAB
-  action. The workspace selector is the themed Select at both breakpoints;
-  one selector only; plan/period are separate; portal shape and mono money
-  grammar hold. **M8 UI**: a generic `AppTabBar` (fixed bottom, safe-area
-  padding, 10px labels, brand active, 48px FAB for a readable+writable Add
-  expense), hidden at `lg`; the finance header gains a mobile workspace
-  selector and a 24px title while desktop keeps the sub-sidebar/30px title.
+  action. The workspace selector is the themed Select in the desktop
+  sub-sidebar; on mobile the dock avatar (left cap) opens `WorkspaceSheet`
+  (switch, Workspace settings, New workspace) and `CreateWorkspaceSheet`
+  performs creation inline — no route through Settings. Plan/period are
+  separate; portal shape and mono money grammar hold. **M8 UI**: a generic
+  `AppTabBar` (fixed bottom, safe-area padding), hidden at `lg`; mobile renders
+  it as a floating dock — workspace avatar cap, four icon destinations
+  (Overview/Budget/Expenses/Analysis), a sliding active pill and a separate
+  raised Create FAB gated on a readable+writable Add expense. Settings is
+  reached through the avatar's workspace sheet, not an icon slot. The finance
+  header keeps its 24px title on mobile while desktop keeps the
+  sub-sidebar/30px title.
   Cards stack and the section reserves tab-bar space. **M11 visuals:** Overview
   and Analysis use custom SVG rings and 4px bars (no chart library) — the
   plan budget ring with pace, cash-vs-debt, the plan funding target with
@@ -820,8 +826,13 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   dialogs plus rich cards; Budget uses stat cards, collapsible sub-items and
   one-click money saves; finance money fields use `MoneyInput` (text, no
   stepper); labels never expose wire enums; Generate periods is gone from
-  Budget; the mobile bar is icon-only with a centered FAB and active dot;
-  ring values are centered with captions outside. Free-text expense items
+  Budget; the mobile dock is icon-only with a sliding active pill, avatar cap
+  and a separate raised FAB; ring values are centered with captions outside.
+  M13 adds fixed table column widths (`colgroup` + `table-fixed`), clipped cells
+  with titles, a 760px table floor, ghost auto-width money fields in Budget, and
+  an auto-fit Accounts card grid. The workspace avatar opens
+  WorkspaceSheet/CreateWorkspaceSheet; sub-items animate with a grid-rows panel;
+  Plan settings refreshes the CURRENT plan instead of reselecting. Free-text expense items
   are allowed even when the category has period allocations; supplied
   sub-items stay strict. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and

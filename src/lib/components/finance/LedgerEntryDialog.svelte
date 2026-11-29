@@ -22,13 +22,24 @@
 		open?: boolean; // $bindable
 		workspace: FinanceWorkspace;
 		accounts: FinanceAccount[];
+		/** Seeds the selected kind each time the dialog opens. Defaults to income. */
+		initialKind?: 'income' | 'transfer' | 'debt';
 		onSaved: () => void;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), workspace, accounts, onSaved, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		workspace,
+		accounts,
+		initialKind = 'income',
+		onSaved,
+		onClose
+	}: Props = $props();
 
 	type EntryKind = 'income' | 'transfer' | 'debt_payment';
+
+	const seedKind = $derived<EntryKind>(initialKind === 'debt' ? 'debt_payment' : initialKind);
 
 	const canWrite = $derived(workspace.permissions.expenseWrite);
 	const liabilities = $derived(
@@ -79,10 +90,10 @@
 			seedKey = '';
 			return;
 		}
-		const key = `${workspace.id}:${accounts.map((account) => account.id).join(',')}`;
+		const key = `${workspace.id}:${seedKind}:${accounts.map((account) => account.id).join(',')}`;
 		if (key === seedKey) return;
 		seedKey = key;
-		kind = 'income';
+		kind = seedKind;
 		fromID = accounts.find((account) => account.type === 'bank')?.id ?? accounts[0]?.id ?? null;
 		toID =
 			accounts.find((account) => account.type === 'credit_card')?.id ?? accounts[1]?.id ?? null;
