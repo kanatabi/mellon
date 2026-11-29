@@ -8,6 +8,10 @@
 	 * commits only when the parsed value actually changed; Escape reverts
 	 * without committing. `nullable` lets an empty field mean "unset" instead
 	 * of zero (the plan-target distinction on the wire).
+	 *
+	 * `class` lands on the wrapper (an inline-flex box), so callers can size
+	 * the control with e.g. `w-32`; it stays inline-level and honors a
+	 * right-aligned cell.
 	 */
 	interface Props {
 		value?: number | null;

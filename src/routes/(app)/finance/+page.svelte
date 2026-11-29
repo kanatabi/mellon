@@ -38,8 +38,11 @@
 	import Contributions from '#lib/components/finance/Contributions.svelte';
 	import Analysis from '#lib/components/finance/Analysis.svelte';
 	import AppTabBar from '#lib/components/AppTabBar.svelte';
+	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
+	import StatCard from '#lib/components/finance/StatCard.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
+	import { copyModeLabel } from '#lib/finance/labels.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import {
 		FINANCE_VIEWS,
@@ -464,6 +467,27 @@
 	let savingSubItemId = $state<string | null>(null);
 	let creatingSubItem = $state(false);
 	let planBusy = $state(false);
+	// Absent key = expanded: sub-item detail is visible until the user folds it.
+	let collapsedLines = $state<Record<string, boolean>>({});
+
+	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
+
+	const viewIcons = {
+		overview: LayoutDashboard,
+		budget: Wallet,
+		expenses: Receipt,
+		analysis: ChartPie,
+		settings: Settings
+	} satisfies Record<FinanceView, typeof LayoutDashboard>;
+
+	function toggleLine(id: string) {
+		collapsedLines = { ...collapsedLines, [id]: !collapsedLines[id] };
+	}
+
+	function expandLine(id: string) {
+		if (!collapsedLines[id]) return;
+		collapsedLines = { ...collapsedLines, [id]: false };
+	}
 
 	const selectedPlan = $derived(plans.find((plan) => plan.id === planId) ?? null);
 	const selectedPeriod = $derived(periods.find((period) => period.id === periodId) ?? null);
@@ -581,25 +605,15 @@
 		}
 	}
 
-	async function ensurePeriods() {
-		if (!planId || planBusy) return;
-		planBusy = true;
-		try {
-			await client.financeEnsurePeriods(planId);
-			bumpFinanceRevision();
-			await loadPeriods(planId, periodsGen);
-		} catch (e) {
-			flash({ kind: 'danger', title: 'Could not generate periods', description: errorText(e) });
-		} finally {
-			planBusy = false;
-		}
-	}
-
 	async function saveLine(lineID: string) {
 		if (!budget || savingLineId) return;
 		const line = budget.lines.find((row) => row.id === lineID);
 		if (!line) return;
 		const amount = Math.max(0, lineAmounts[lineID] ?? 0);
+		// The Save click itself commits the field (blur), so this handler must
+		// tolerate a no-op click instead of relying on an equality-disabled
+		// button that would swallow that first click.
+		if (amount === line.amountMinor) return;
 		const periodID = budget.period.id;
 		savingLineId = lineID;
 		try {
@@ -625,12 +639,16 @@
 	}
 
 	async function createSubItem(lineID: string) {
-		if (!periodId || creatingSubItem || !subItemName.trim() || subItemAmount < 0) return;
+		if (!periodId || creatingSubItem || !subItemName.trim()) return;
+		const amount = Math.max(0, subItemAmount);
 		creatingSubItem = true;
+		// A new child must be visible the moment it lands, even if the row was
+		// folded before the form opened.
+		expandLine(lineID);
 		try {
 			await client.financeBudgetSubItemCreate(periodId, lineID, {
 				name: subItemName.trim(),
-				amountMinor: subItemAmount
+				amountMinor: amount
 			});
 			bumpFinanceRevision();
 			subItemName = '';
@@ -769,7 +787,7 @@
 </svelte:head>
 
 <section class="flex flex-col gap-5 pb-20 lg:pb-0">
-	<div class="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
+	<div class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
 		<div class="flex flex-col gap-1">
 			<span class="text-[11px] text-muted-foreground"
 				>{selected?.name ?? 'Workspaces'} <span class="px-1">/</span> Finance</span
@@ -820,7 +838,7 @@
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
 							aria-label={`Plan selector: ${selectedPlan?.name ?? 'No plans yet'}`}
-							class="flex min-w-36 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							class="flex h-9 min-w-36 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 text-xs focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 						>
 							<span class="truncate">{selectedPlan?.name ?? 'No plans yet'}</span>
 							<ChevronDown size={13} class="shrink-0 text-muted-foreground" />
@@ -871,7 +889,7 @@
 								aria-label={`Period selector: ${
 									periods.find((period) => period.id === periodId)?.startsOn ?? '—'
 								} to ${periods.find((period) => period.id === periodId)?.endsOn ?? '—'}`}
-								class="flex min-w-40 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+								class="flex h-9 min-w-40 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 font-mono text-[11px] focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 							>
 								<span class="truncate"
 									>{periods.find((period) => period.id === periodId)?.startsOn ?? '—'} →
@@ -900,7 +918,7 @@
 					<p class="max-w-56 text-[11px] text-danger">{plansError}</p>
 				{/if}
 				{#if selected.permissions.expenseWrite && availableViews.some((item) => item.id === 'expenses')}
-					<Button variant="primary" size="xs" onclick={addExpense}
+					<Button variant="primary" size="xs" class="h-9 px-3" onclick={addExpense}
 						><Plus size={14} /> Add expense</Button
 					>
 				{/if}
@@ -1045,7 +1063,7 @@
 							</p>
 						</div>
 						{#if selected.permissions.workspaceManage}
-							<Button variant="outline" size="xs" onclick={() => (archiveOpen = true)}
+							<Button variant="danger" size="xs" onclick={() => (archiveOpen = true)}
 								>Archive</Button
 							>
 						{/if}
@@ -1221,7 +1239,7 @@
 							</h2>
 							{#if selectedPlan}
 								<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px]"
-									>{selectedPlan.budgetCopyMode}</span
+									>{copyModeLabel(selectedPlan.budgetCopyMode)}</span
 								>
 							{/if}
 						</div>
@@ -1231,33 +1249,31 @@
 						<p class="text-xs text-danger">{periodsError}</p>
 					{/if}
 
-					{#if selectedPlan && planCanWrite}
-						<div class="flex justify-end border-t border-border pt-3">
-							<Button
-								variant="outline"
-								size="xs"
-								disabled={planBusy}
-								onclick={() => void ensurePeriods()}>Generate periods</Button
-							>
-						</div>
-					{/if}
-
 					{#if selectedPlan && selectedPeriod && budget}
-						<div
-							class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
-						>
-							<div class="flex gap-4 font-mono text-[11px]">
-								<span>planned {budget.plannedIncomeMinor}</span>
-								<span>allocated {budget.allocatedMinor}</span>
-								<span class="text-muted-foreground">unallocated {unallocatedPreview}</span>
+						<div class="flex flex-col gap-2 border-t border-border pt-3">
+							<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+								<StatCard
+									label="Planned income"
+									value={`IDR ${format(budget.plannedIncomeMinor)}`}
+									tone="brand"
+								/>
+								<StatCard label="Allocated" value={`IDR ${format(budget.allocatedMinor)}`} />
+								<StatCard
+									label="Unallocated"
+									value={`IDR ${format(unallocatedPreview)}`}
+									tone={unallocatedPreview < 0 ? 'danger' : 'default'}
+								/>
+								<StatCard label="Spent" value={`IDR ${format(budget.spentMinor)}`} />
 							</div>
 							{#if budgetCanWrite}
-								<Button
-									variant="outline"
-									size="xs"
-									disabled={planBusy}
-									onclick={() => void copyLastPeriod()}>Copy last period</Button
-								>
+								<div class="flex justify-end">
+									<Button
+										variant="outline"
+										size="xs"
+										disabled={planBusy}
+										onclick={() => void copyLastPeriod()}>Copy last period</Button
+									>
+								</div>
 							{/if}
 						</div>
 					{/if}
@@ -1292,18 +1308,38 @@
 										{#each budget.lines as line (line.id)}
 											<tr>
 												<td class="px-3 py-2">
-													{line.category?.name ?? line.kind}
-													{#if line.kind !== 'expense'}
-														<span class="ml-1 text-[10px] text-muted-foreground">{line.kind}</span>
-													{/if}
+													<div class="flex flex-wrap items-center gap-1.5">
+														<span>{line.category?.name ?? line.kind}</span>
+														{#if line.kind !== 'expense'}
+															<span class="text-[10px] text-muted-foreground">{line.kind}</span>
+														{/if}
+														{#if line.subItems.length > 0}
+															<button
+																type="button"
+																class="ml-1 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+																aria-expanded={!collapsedLines[line.id]}
+																aria-controls={`subitems-${line.id}`}
+																onclick={() => toggleLine(line.id)}
+															>
+																Sub-items ({line.subItems.length})
+																<ChevronDown
+																	size={12}
+																	class="transition-transform {collapsedLines[line.id]
+																		? '-rotate-90'
+																		: ''}"
+																/>
+															</button>
+														{/if}
+													</div>
 												</td>
 												<td class="px-3 py-2 text-right">
-													<Input
-														type="number"
-														min="0"
-														step="1"
-														class="w-28 text-right font-mono"
+													<MoneyInput
+														class="w-32"
+														ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
 														bind:value={lineAmounts[line.id]}
+														onCommit={(next) => {
+															if (next !== null && next < 0) lineAmounts[line.id] = 0;
+														}}
 														disabled={!budgetCanWrite || line.subItems.length > 0}
 													/>
 												</td>
@@ -1313,8 +1349,7 @@
 															<Button
 																variant="ghost"
 																size="xs"
-																disabled={savingLineId === line.id ||
-																	lineAmounts[line.id] === line.amountMinor}
+																disabled={savingLineId === line.id}
 																onclick={() => void saveLine(line.id)}>Save</Button
 															>
 															<Button
@@ -1332,15 +1367,16 @@
 																		subItemName = '';
 																		subItemAmount =
 																			line.subItems.length === 0 ? line.amountMinor : 0;
-																	}}>Sub-items</Button
+																		expandLine(line.id);
+																	}}>Add sub-item</Button
 																>
 															{/if}
 														</div>
 													{/if}
 												</td>
 											</tr>
-											{#if line.kind === 'expense' && (line.subItems.length > 0 || subItemLine === line.id)}
-												<tr>
+											{#if line.kind === 'expense' && !collapsedLines[line.id] && (line.subItems.length > 0 || subItemLine === line.id)}
+												<tr id={`subitems-${line.id}`}>
 													<td colspan="3" class="bg-background/60 px-3 py-2">
 														<div class="flex flex-col gap-1.5">
 															{#if line.subItems.length > 0}
@@ -1349,19 +1385,20 @@
 																		<span class="mr-auto text-[11px] text-muted-foreground"
 																			>{sub.name}</span
 																		>
-																		<Input
-																			type="number"
-																			min="0"
-																			step="1"
-																			class="w-24 text-right font-mono"
+																		<MoneyInput
+																			class="w-32"
+																			ariaLabel={`Amount for ${sub.name}`}
 																			bind:value={subItemAmounts[sub.id]}
+																			onCommit={(next) => {
+																				if (next !== null && next < 0) subItemAmounts[sub.id] = 0;
+																			}}
 																			disabled={!budgetCanWrite}
 																		/>
 																		{#if budgetCanWrite}
 																			<Button
 																				variant="ghost"
 																				size="xs"
-																				disabled={subItemAmounts[sub.id] === sub.amountMinor}
+																				disabled={savingSubItemId === sub.id}
 																				onclick={() =>
 																					void saveSubItem(sub.id, sub.version, sub.amountMinor)}
 																				>Save</Button
@@ -1392,16 +1429,17 @@
 																			class="w-36"
 																		/></label
 																	>
-																	<label
-																		class="flex flex-col gap-1 text-[10px] text-muted-foreground"
-																		>Amount<Input
-																			type="number"
-																			min="0"
-																			step="1"
+																	<div class="flex flex-col gap-1">
+																		<span class="text-[10px] text-muted-foreground">Amount</span>
+																		<MoneyInput
+																			class="w-32"
+																			ariaLabel="Sub-item amount"
 																			bind:value={subItemAmount}
-																			class="w-24 font-mono"
-																		/></label
-																	>
+																			onCommit={(next) => {
+																				if (next !== null && next < 0) subItemAmount = 0;
+																			}}
+																		/>
+																	</div>
 																	<Button
 																		type="submit"
 																		variant="primary"
@@ -1573,7 +1611,11 @@
 
 	{#if selected && availableViews.length > 0}
 		<AppTabBar
-			items={availableViews.map((item) => ({ id: item.id, label: item.label }))}
+			items={availableViews.map((item) => ({
+				id: item.id,
+				label: item.label,
+				icon: viewIcons[item.id]
+			}))}
 			active={effectiveView ?? ''}
 			onSelect={(id) => setView(id as FinanceView)}
 			fabLabel={selected.permissions.expenseWrite &&

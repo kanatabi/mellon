@@ -7,6 +7,7 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
+	import { COPY_MODE_LABELS } from '#lib/finance/labels.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import type {
 		FinanceCategory,
@@ -76,9 +77,9 @@
 		{ value: 'yearly', label: 'Yearly' }
 	] satisfies { value: FinanceRecurrence; label: string }[];
 	const copyItems = [
-		{ value: 'none', label: 'None' },
-		{ value: 'all', label: 'All lines' },
-		{ value: 'recurring_only', label: 'Recurring only' }
+		{ value: 'none', label: COPY_MODE_LABELS.none },
+		{ value: 'all', label: COPY_MODE_LABELS.all },
+		{ value: 'recurring_only', label: COPY_MODE_LABELS.recurring_only }
 	] satisfies { value: FinanceCopyMode; label: string }[];
 
 	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);

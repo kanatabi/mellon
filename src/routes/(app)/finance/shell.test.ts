@@ -14,6 +14,10 @@ const accountsLedger = readFileSync(
 	new URL('../../../lib/components/finance/AccountsLedger.svelte', import.meta.url),
 	'utf8'
 );
+const statCard = readFileSync(
+	new URL('../../../lib/components/finance/StatCard.svelte', import.meta.url),
+	'utf8'
+);
 
 describe('finance desktop shell source contract', () => {
 	it('uses the SvelteKit router for view history and query changes', () => {
@@ -69,5 +73,95 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('Workspace selector (mobile)');
 		expect(source).toContain('selected.permissions.contributionRead');
 		expect(source).toContain('selected.permissions.workspaceRead');
+	});
+});
+
+describe('finance shell polish (Stream A)', () => {
+	it('aligns the plan, period and add-expense controls on one h-9 row', () => {
+		expect(source).toContain('flex flex-wrap items-center justify-between');
+		// items-end: the mobile workspace caption adds height above its select,
+		// so bottoms (not centers) are what keep every 36px control level.
+		expect(source).toContain('<div class="flex flex-wrap items-end gap-2">');
+		expect(source).toContain('flex h-9 min-w-36 items-center');
+		expect(source).toContain('flex h-9 min-w-40 items-center');
+		expect(source).toContain('class="h-9 px-3"');
+	});
+
+	it('summarises the period with StatCards in IDR', () => {
+		expect(source).toContain("import StatCard from '#lib/components/finance/StatCard.svelte'");
+		expect(source).toContain('label="Planned income"');
+		expect(source).toContain('label="Allocated"');
+		expect(source).toContain('label="Unallocated"');
+		expect(source).toContain('label="Spent"');
+		expect(source).toContain('`IDR ${format(budget.plannedIncomeMinor)}`');
+		expect(source).toContain('`IDR ${format(budget.spentMinor)}`');
+		expect(source).toContain("tone={unallocatedPreview < 0 ? 'danger' : 'default'}");
+		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
+	});
+
+	it('collapses sub-items per line, expanded by default', () => {
+		expect(source).toContain('let collapsedLines = $state<Record<string, boolean>>({});');
+		expect(source).toContain('function toggleLine(id: string)');
+		expect(source).toContain('function expandLine(id: string)');
+		expect(source).toContain('aria-expanded={!collapsedLines[line.id]}');
+		expect(source).toContain('Sub-items ({line.subItems.length})');
+		expect(source).toContain('!collapsedLines[line.id] && (line.subItems.length > 0');
+		expect(source).toContain('expandLine(line.id)');
+		expect(source).toContain('expandLine(lineID)');
+	});
+
+	it('uses MoneyInput for budget money fields', () => {
+		expect(source).toContain("import MoneyInput from '#lib/components/finance/MoneyInput.svelte'");
+		expect(source).toContain('bind:value={lineAmounts[line.id]}');
+		expect(source).toContain('bind:value={subItemAmounts[sub.id]}');
+		expect(source).toContain('bind:value={subItemAmount}');
+		expect(source).not.toContain('type="number"');
+	});
+
+	it('removed the Generate periods control (the client method stays)', () => {
+		expect(source).not.toContain('Generate periods');
+		expect(source).not.toContain('ensurePeriods');
+	});
+
+	it('gives archive a danger accent and the copy mode a human label', () => {
+		expect(source).toContain('variant="danger"');
+		expect(source).toContain('copyModeLabel(selectedPlan.budgetCopyMode)');
+		expect(source).not.toContain('{selectedPlan.budgetCopyMode}');
+	});
+
+	it('feeds the mobile tab bar per-view icons and accessible labels', () => {
+		expect(source).toContain('icon: viewIcons[item.id]');
+		expect(source).toContain('overview: LayoutDashboard');
+		expect(source).toContain('budget: Wallet');
+		expect(source).toContain('expenses: Receipt');
+		expect(source).toContain('analysis: ChartPie');
+		expect(source).toContain('settings: Settings');
+	});
+
+	it('saves on the first click by deferring the no-op check to the handler', () => {
+		// The click blurs the MoneyInput, which commits; an equality-disabled
+		// button would be disabled before the click lands.
+		expect(source).toContain('if (amount === line.amountMinor) return;');
+		expect(source).not.toContain('lineAmounts[line.id] === line.amountMinor');
+		expect(source).not.toContain('subItemAmounts[sub.id] === sub.amountMinor');
+		expect(source).toContain('disabled={savingLineId === line.id}');
+		expect(source).toContain('disabled={savingSubItemId === sub.id}');
+	});
+
+	it('clamps negative budget amounts instead of leaving a dead Add button', () => {
+		expect(source).toContain('if (next !== null && next < 0)');
+		expect(source).toContain('const amount = Math.max(0, subItemAmount);');
+		expect(source).not.toContain('subItemAmount < 0');
+	});
+
+	it('shows the human copy-mode labels in the plan dialog too', () => {
+		expect(planDialog).toContain('COPY_MODE_LABELS.none');
+		expect(planDialog).toContain('COPY_MODE_LABELS.all');
+		expect(planDialog).toContain('COPY_MODE_LABELS.recurring_only');
+		expect(planDialog).not.toContain("label: 'All lines'");
+	});
+
+	it('exposes the truncated StatCard value as a title', () => {
+		expect(statCard).toContain('title={value}');
 	});
 });
