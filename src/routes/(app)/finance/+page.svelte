@@ -1,8 +1,20 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Plus, UserMinus, UserPlus, Users, Wallet } from 'lucide-svelte';
+	import {
+		ChartPie,
+		ChevronDown,
+		LayoutDashboard,
+		Plus,
+		Receipt,
+		Settings,
+		UserMinus,
+		UserPlus,
+		Users,
+		Wallet
+	} from 'lucide-svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
 	import type {
 		FinanceBudget,
@@ -25,6 +37,12 @@
 	import Contributions from '#lib/components/finance/Contributions.svelte';
 	import Analysis from '#lib/components/finance/Analysis.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
+	import {
+		FINANCE_VIEWS,
+		parseFinanceView,
+		visibleFinanceViews,
+		type FinanceView
+	} from '#lib/finance/views.ts';
 	import type { PageData } from './$types';
 
 	// M1: workspace data plumbing. The global rail + finance sub-sidebar of
@@ -41,9 +59,106 @@
 	const held = (scope: string) => principal?.scopes?.includes(scope) ?? false;
 	const canCreate = $derived(held('finance:workspace.manage'));
 
+	const views = FINANCE_VIEWS;
+	let view = $state<FinanceView>(parseFinanceView(page.url.searchParams.get('view')));
+	let lastViewParam = page.url.searchParams.get('view');
+	let lastPlanParam = page.url.searchParams.get('plan');
+	let lastPeriodParam = page.url.searchParams.get('period');
+
+	function replaceQuery(updates: Record<string, string | null>) {
+		const url = new URL(page.url.href);
+		for (const [key, value] of Object.entries(updates)) {
+			if (value === null) url.searchParams.delete(key);
+			else url.searchParams.set(key, value);
+		}
+		replaceState(url, page.state);
+	}
+
+	function setView(next: FinanceView) {
+		if (next === view && page.url.searchParams.get('view') === next) return;
+		view = next;
+		lastViewParam = next;
+		const url = new URL(page.url.href);
+		url.searchParams.set('view', next);
+		pushState(url, page.state);
+	}
+
+	// The route stays mounted across same-route query navigations; watch the
+	// URL rather than reading it once at mount (the tasks ?task= pattern).
+	$effect(() => {
+		const raw = page.url.searchParams.get('view');
+		if (raw === lastViewParam) return;
+		lastViewParam = raw;
+		const parsed = parseFinanceView(raw);
+		view = parsed;
+		if (raw !== null && raw !== parsed) replaceQuery({ view: parsed });
+	});
+
+	function selectPlan(id: string) {
+		if (id === planId) return;
+		lastPlanParam = id;
+		lastPeriodParam = null;
+		planId = id;
+		replaceQuery({ plan: id, period: null });
+	}
+
+	function selectPeriod(id: string) {
+		lastPeriodParam = id;
+		periodId = id;
+		replaceQuery({ period: id });
+	}
+
 	// svelte-ignore state_referenced_locally
 	let selectedId = $state<string | null>(data.workspaces[0]?.id ?? null);
 	let selected = $derived(data.workspaces.find((w) => w.id === selectedId) ?? null);
+	const availableViews = $derived(
+		visibleFinanceViews(
+			selected?.permissions ?? {
+				read: false,
+				planRead: false,
+				expenseRead: false,
+				analysisRead: false,
+				workspaceRead: false,
+				workspaceManage: false
+			}
+		)
+	);
+	const effectiveView = $derived(
+		availableViews.some((item) => item.id === view) ? view : (availableViews[0]?.id ?? null)
+	);
+	const viewTitle = $derived(views.find((item) => item.id === effectiveView)?.label ?? 'Finance');
+	$effect(() => {
+		if (availableViews.length === 0) return;
+		if (availableViews.some((item) => item.id === view)) return;
+		const next = availableViews[0].id;
+		view = next;
+		lastViewParam = next;
+		replaceQuery({ view: next });
+	});
+	$effect(() => {
+		const linked = page.url.searchParams.get('plan');
+		if (linked === lastPlanParam) return;
+		lastPlanParam = linked;
+		if (linked && plans.some((row) => row.id === linked)) {
+			planId = linked;
+			return;
+		}
+		const fallback = plans[0]?.id ?? null;
+		planId = fallback;
+		if (fallback) replaceQuery({ plan: fallback, period: null });
+	});
+	$effect(() => {
+		const linked = page.url.searchParams.get('period');
+		if (linked === lastPeriodParam) return;
+		lastPeriodParam = linked;
+		if (linked && periods.some((row) => row.id === linked)) {
+			periodId = linked;
+			return;
+		}
+		const fallback = periods.find((row) => row.status === 'current')?.id ?? periods[0]?.id ?? null;
+		periodId = fallback;
+		if (fallback) replaceQuery({ period: fallback });
+	});
 
 	let members = $state<FinanceMember[]>([]);
 	let membersLoading = $state(false);
@@ -82,8 +197,15 @@
 
 	$effect(() => {
 		const id = selectedId;
+		const currentView = effectiveView;
 		closePeople();
 		peopleError = null;
+		if (currentView !== 'settings') {
+			members = [];
+			membersLoading = false;
+			membersError = null;
+			return;
+		}
 		if (!id) {
 			members = [];
 			membersLoading = false;
@@ -369,13 +491,13 @@
 				selectedPlan.version
 			);
 			await loadPlans(selected.id, plansGen);
-			planId = planID;
+			selectPlan(planID);
 			planSettingsOpen = false;
 			flash({ kind: 'ok', title: 'Plan settings saved' });
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
 				if (selected) await loadPlans(selected.id, plansGen);
-				planId = planID;
+				selectPlan(planID);
 				flash({ kind: 'danger', title: 'Plan changed — reloaded' });
 			} else {
 				flash({ kind: 'danger', title: 'Could not save plan settings', description: errorText(e) });
@@ -389,6 +511,7 @@
 
 	$effect(() => {
 		const workspaceID = selectedId;
+		const currentView = effectiveView;
 		const gen = ++plansGen;
 		plans = [];
 		planId = null;
@@ -399,6 +522,7 @@
 		periodsError = null;
 		if (selected) planStart = todayInZone(selected.timezone);
 		if (!workspaceID) return;
+		if (currentView !== 'budget' && currentView !== 'analysis') return;
 		void loadPlans(workspaceID, gen);
 	});
 
@@ -417,7 +541,11 @@
 			const rows = await client.financePlans(workspaceID);
 			if (gen !== plansGen) return;
 			plans = rows;
-			planId = rows.length > 0 ? rows[0].id : null;
+			const linkedPlan = page.url.searchParams.get('plan');
+			const chosen = rows.some((row) => row.id === linkedPlan) ? linkedPlan : (rows[0]?.id ?? null);
+			planId = chosen;
+			lastPlanParam = chosen;
+			if (chosen && chosen !== linkedPlan) replaceQuery({ plan: chosen, period: null });
 		} catch (e) {
 			if (gen !== plansGen) return;
 			plansError = errorText(e);
@@ -449,8 +577,14 @@
 			periods = rows;
 			categories = cats;
 			if (!rows.some((period) => period.id === periodId)) {
-				const current = rows.find((p) => p.status === 'current') ?? rows[0];
-				periodId = current?.id ?? null;
+				const linkedPeriod = page.url.searchParams.get('period');
+				const chosen =
+					rows.find((period) => period.id === linkedPeriod) ??
+					rows.find((p) => p.status === 'current') ??
+					rows[0];
+				periodId = chosen?.id ?? null;
+				lastPeriodParam = periodId;
+				if (periodId && periodId !== linkedPeriod) replaceQuery({ period: periodId });
 			}
 		} catch (e) {
 			if (gen !== periodsGen) return;
@@ -514,7 +648,7 @@
 			planName = '';
 			newPlanOpen = false;
 			await loadPlans(workspaceID, plansGen);
-			if (selectedId === workspaceID) planId = plan.id;
+			if (selectedId === workspaceID) selectPlan(plan.id);
 			flash({ kind: 'ok', title: `Created ${plan.name}` });
 		} catch (e) {
 			planError = errorText(e);
@@ -736,14 +870,106 @@
 </svelte:head>
 
 <section class="flex flex-col gap-5">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-3xl font-semibold tracking-tight">Finance</h1>
-		<p class="text-xs leading-relaxed text-muted-foreground">
-			Plan spending, track baskets, and keep savings and debt in one place.
-			<span class="ml-1 font-mono text-[11px] text-muted-foreground/80"
-				>API {data.meta.apiVersion} · {data.meta.defaultCurrency}</span
+	<div class="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
+		<div class="flex flex-col gap-1">
+			<span class="text-[11px] text-muted-foreground"
+				>{selected?.name ?? 'Workspaces'} <span class="px-1">/</span> Finance</span
 			>
-		</p>
+			<h1 class="text-[30px] leading-tight font-semibold tracking-tight">{viewTitle}</h1>
+			<p class="text-xs leading-relaxed text-muted-foreground">
+				Plan spending, track baskets, and keep savings and debt in one place.
+				<span class="ml-1 font-mono text-[11px] text-muted-foreground/80"
+					>API {data.meta.apiVersion} · {data.meta.defaultCurrency}</span
+				>
+			</p>
+		</div>
+		{#if selected}
+			<div class="flex flex-wrap items-end gap-2">
+				{#if effectiveView === 'budget' || effectiveView === 'analysis'}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger
+							aria-label={`Plan selector: ${selectedPlan?.name ?? 'No plans yet'}`}
+							class="flex min-w-36 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+						>
+							<span class="truncate">{selectedPlan?.name ?? 'No plans yet'}</span>
+							<ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content side="bottom" align="end" class="w-56 rounded-lg p-1">
+							<DropdownMenu.Label
+								class="px-2 py-1 text-[10px] tracking-widest text-muted-foreground uppercase"
+								>Plans</DropdownMenu.Label
+							>
+							{#each plans as plan (plan.id)}
+								<DropdownMenu.CheckboxItem
+									checked={plan.id === planId}
+									closeOnSelect={false}
+									class="rounded-md px-2 py-1.5 text-xs"
+									onCheckedChange={(checked) => {
+										if (checked) selectPlan(plan.id);
+									}}
+								>
+									{plan.name}
+								</DropdownMenu.CheckboxItem>
+							{/each}
+							{#if planCanWrite && availableViews.some((item) => item.id === 'budget')}
+								<DropdownMenu.Separator class="my-1" />
+								<DropdownMenu.Item
+									class="rounded-md px-2 py-1.5 text-xs"
+									onSelect={() => {
+										setView('budget');
+										newPlanOpen = true;
+									}}><Plus size={13} /> New plan</DropdownMenu.Item
+								>
+								{#if selectedPlan}
+									<DropdownMenu.Item
+										class="rounded-md px-2 py-1.5 text-xs"
+										onSelect={() => {
+											setView('budget');
+											planSettingsOpen = true;
+										}}>Manage plans</DropdownMenu.Item
+									>
+								{/if}
+							{/if}
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+					{#if periods.length > 0}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger
+								aria-label={`Period selector: ${
+									periods.find((period) => period.id === periodId)?.startsOn ?? '—'
+								} to ${periods.find((period) => period.id === periodId)?.endsOn ?? '—'}`}
+								class="flex min-w-40 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							>
+								<span class="truncate"
+									>{periods.find((period) => period.id === periodId)?.startsOn ?? '—'} →
+									{periods.find((period) => period.id === periodId)?.endsOn ?? '—'}</span
+								>
+								<ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content side="bottom" align="end" class="w-56 rounded-lg p-1">
+								{#each periods as period (period.id)}
+									<DropdownMenu.CheckboxItem
+										checked={period.id === periodId}
+										closeOnSelect={false}
+										class="rounded-md px-2 py-1.5 font-mono text-[11px]"
+										onCheckedChange={(checked) => {
+											if (checked) selectPeriod(period.id);
+										}}
+									>
+										{period.startsOn} → {period.endsOn}
+									</DropdownMenu.CheckboxItem>
+								{/each}
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					{/if}
+				{/if}
+				{#if selected.permissions.expenseWrite && availableViews.some((item) => item.id === 'expenses')}
+					<Button variant="primary" size="xs" onclick={() => setView('expenses')}
+						><Plus size={14} /> Add expense</Button
+					>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if data.invites.length > 0}
@@ -773,7 +999,7 @@
 	{/if}
 
 	<div class="grid gap-4 lg:grid-cols-[280px_1fr]">
-		<aside class="flex flex-col gap-3">
+		<aside class="hidden flex-col gap-3 lg:flex">
 			<div class="flex items-center justify-between">
 				<h2 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 					Workspaces
@@ -785,7 +1011,8 @@
 				{#each data.workspaces as workspace (workspace.id)}
 					<button
 						type="button"
-						class="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors {workspace.id ===
+						aria-pressed={workspace.id === selectedId}
+						class="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {workspace.id ===
 						selectedId
 							? 'border-border bg-accent'
 							: 'border-transparent hover:bg-accent/60'}"
@@ -812,6 +1039,29 @@
 					</p>
 				{/each}
 			</div>
+
+			{#if selected}
+				<nav aria-label="Finance sections" class="flex flex-col gap-0.5">
+					{#each availableViews as item (item.id)}
+						<button
+							type="button"
+							class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {effectiveView ===
+							item.id
+								? 'bg-accent font-medium'
+								: 'text-muted-foreground hover:bg-accent/60'}"
+							aria-current={effectiveView === item.id ? 'page' : undefined}
+							onclick={() => setView(item.id)}
+						>
+							{#if item.id === 'overview'}<LayoutDashboard size={14} />{/if}
+							{#if item.id === 'budget'}<Wallet size={14} />{/if}
+							{#if item.id === 'expenses'}<Receipt size={14} />{/if}
+							{#if item.id === 'analysis'}<ChartPie size={14} />{/if}
+							{#if item.id === 'settings'}<Settings size={14} />{/if}
+							{item.label}
+						</button>
+					{/each}
+				</nav>
+			{/if}
 
 			{#if canCreate}
 				<form
@@ -847,8 +1097,19 @@
 		</aside>
 
 		<div class="flex min-w-0 flex-col gap-4">
-			{#if selected}
-				<div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+			{#if selected && availableViews.length === 0}
+				<div class="rounded-lg border border-dashed border-border bg-card p-6 text-sm">
+					<h2 class="font-medium">No readable finance surface</h2>
+					<p class="mt-1 text-xs text-muted-foreground">
+						Your scopes do not grant a read surface for this workspace. Ask an admin for
+						<code class="font-mono">finance:read</code> or a granular read scope.
+					</p>
+				</div>
+			{:else if selected}
+				<div
+					class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+					class:hidden={effectiveView !== 'settings'}
+				>
 					<div class="flex flex-wrap items-start justify-between gap-3">
 						<div class="flex flex-col gap-0.5">
 							<h2 class="text-lg font-semibold tracking-tight">{selected.name}</h2>
@@ -863,168 +1124,174 @@
 						{/if}
 					</div>
 
-					<div class="flex flex-col gap-2">
-						<div class="flex items-center gap-1.5">
-							<Users size={14} class="text-muted-foreground" />
-							<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-								Members
-							</h3>
+					{#if selected.permissions.workspaceRead}
+						<div class="flex flex-col gap-2">
+							<div class="flex items-center gap-1.5">
+								<Users size={14} class="text-muted-foreground" />
+								<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+									Members
+								</h3>
+							</div>
+							{#if membersLoading}
+								<p class="text-xs text-muted-foreground">Loading the roster…</p>
+							{:else if membersError}
+								<p class="text-xs text-danger">{membersError}</p>
+							{:else}
+								<ul class="divide-y divide-border rounded-lg border border-border">
+									{#each members as member (member.userId)}
+										<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+											<div class="flex min-w-0 items-center gap-2">
+												<span
+													class="grid size-7 place-items-center rounded-full bg-accent text-xs font-medium"
+												>
+													{(member.name || member.username || '?').slice(0, 1).toUpperCase()}
+												</span>
+												<span class="flex min-w-0 flex-col">
+													<span class="truncate text-sm"
+														>{member.name || member.username || member.userId}</span
+													>
+													<span class="text-[11px] text-muted-foreground"
+														>@{member.username || 'unknown'}</span
+													>
+												</span>
+												{#if member.role === 'admin'}
+													<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-medium"
+														>admin</span
+													>
+												{/if}
+											</div>
+											<div class="flex items-center gap-1.5">
+												{#if selected.permissions.workspaceManage && member.role === 'member'}
+													<Button
+														variant="ghost"
+														size="xs"
+														disabled={roleBusyId === member.userId}
+														onclick={() => void setRole(member, 'admin')}>Make admin</Button
+													>
+												{:else if selected.permissions.workspaceManage && member.role === 'admin' && adminCount > 1}
+													<Button
+														variant="ghost"
+														size="xs"
+														disabled={roleBusyId === member.userId}
+														onclick={() => void setRole(member, 'member')}>Make member</Button
+													>
+												{/if}
+												{#if selected.permissions.workspaceManage}
+													<Button
+														variant="ghost"
+														size="xs"
+														aria-label="Remove member"
+														onclick={() => (removeTarget = member)}
+													>
+														<UserMinus size={14} />
+													</Button>
+												{/if}
+											</div>
+										</li>
+									{/each}
+								</ul>
+							{/if}
 						</div>
-						{#if membersLoading}
-							<p class="text-xs text-muted-foreground">Loading the roster…</p>
-						{:else if membersError}
-							<p class="text-xs text-danger">{membersError}</p>
-						{:else}
-							<ul class="divide-y divide-border rounded-lg border border-border">
-								{#each members as member (member.userId)}
-									<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-										<div class="flex min-w-0 items-center gap-2">
-											<span
-												class="grid size-7 place-items-center rounded-full bg-accent text-xs font-medium"
-											>
-												{(member.name || member.username || '?').slice(0, 1).toUpperCase()}
-											</span>
-											<span class="flex min-w-0 flex-col">
-												<span class="truncate text-sm"
-													>{member.name || member.username || member.userId}</span
-												>
-												<span class="text-[11px] text-muted-foreground"
-													>@{member.username || 'unknown'}</span
-												>
-											</span>
-											{#if member.role === 'admin'}
-												<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-medium"
-													>admin</span
-												>
-											{/if}
-										</div>
-										<div class="flex items-center gap-1.5">
-											{#if selected.permissions.workspaceManage && member.role === 'member'}
-												<Button
-													variant="ghost"
-													size="xs"
-													disabled={roleBusyId === member.userId}
-													onclick={() => void setRole(member, 'admin')}>Make admin</Button
-												>
-											{:else if selected.permissions.workspaceManage && member.role === 'admin' && adminCount > 1}
-												<Button
-													variant="ghost"
-													size="xs"
-													disabled={roleBusyId === member.userId}
-													onclick={() => void setRole(member, 'member')}>Make member</Button
-												>
-											{/if}
-											{#if selected.permissions.workspaceManage}
-												<Button
-													variant="ghost"
-													size="xs"
-													aria-label="Remove member"
-													onclick={() => (removeTarget = member)}
-												>
-													<UserMinus size={14} />
-												</Button>
-											{/if}
-										</div>
-									</li>
-								{/each}
-							</ul>
+
+						{#if selected.role === 'admin' && !selected.permissions.workspaceManage}
+							<p
+								class="rounded-md border border-border bg-background p-2 text-xs text-muted-foreground"
+							>
+								You are a workspace admin, but member management also needs
+								<code class="font-mono">finance:workspace.manage</code>.
+							</p>
 						{/if}
-					</div>
 
-					{#if selected.role === 'admin' && !selected.permissions.workspaceManage}
-						<p
-							class="rounded-md border border-border bg-background p-2 text-xs text-muted-foreground"
-						>
-							You are a workspace admin, but member management also needs
-							<code class="font-mono">finance:workspace.manage</code>.
-						</p>
-					{/if}
-
-					{#if selected.permissions.workspaceManage}
-						<form
-							class="flex flex-col gap-2 sm:flex-row sm:items-end"
-							onsubmit={(e) => {
-								e.preventDefault();
-								void invite();
-							}}
-						>
-							<div
-								class="relative flex flex-1 flex-col gap-1"
-								onfocusout={(e) => {
-									const next = e.relatedTarget as Node | null;
-									if (!(e.currentTarget as HTMLElement).contains(next)) closePeople();
+						{#if selected.permissions.workspaceManage}
+							<form
+								class="flex flex-col gap-2 sm:flex-row sm:items-end"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void invite();
 								}}
 							>
-								<label
-									class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-									for="invite-user">Invite by username</label
-								>
-								<Input
-									id="invite-user"
-									bind:value={inviteUsername}
-									placeholder="@username"
-									autocomplete="off"
-									role="combobox"
-									aria-expanded={peopleOpen}
-									aria-controls="finance-people"
-									oninput={onInviteInput}
-									onkeydown={onInviteKeydown}
-									onfocus={() => {
-										if (people.length > 0) peopleOpen = true;
+								<div
+									class="relative flex flex-1 flex-col gap-1"
+									onfocusout={(e) => {
+										const next = e.relatedTarget as Node | null;
+										if (!(e.currentTarget as HTMLElement).contains(next)) closePeople();
 									}}
-								/>
-								{#if peopleError}
-									<p class="text-xs text-danger">{peopleError}</p>
-								{/if}
-								{#if peopleOpen || peopleLoading}
-									<div
-										id="finance-people"
-										role="listbox"
-										class="absolute top-full z-20 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+								>
+									<label
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										for="invite-user">Invite by username</label
 									>
-										{#if peopleLoading}
-											<p class="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
-										{:else}
-											{#each people as person, index (person.id)}
-												<button
-													type="button"
-													role="option"
-													aria-selected={activePerson === index}
-													class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent {activePerson ===
-													index
-														? 'bg-accent'
-														: ''}"
-													onclick={() => pickPerson(person)}
-												>
-													<span class="text-sm">{person.name || person.username}</span>
-													<span class="text-[11px] text-muted-foreground">@{person.username}</span>
-												</button>
-											{/each}
-										{/if}
-									</div>
-								{/if}
-							</div>
-							<Button
-								type="submit"
-								variant="primary"
-								size="xs"
-								disabled={inviteBusy || !inviteUsername.trim()}
-							>
-								<UserPlus size={14} /> Invite
-							</Button>
-						</form>
-						{#if inviteError}
-							<p class="text-xs text-danger">{inviteError}</p>
+									<Input
+										id="invite-user"
+										bind:value={inviteUsername}
+										placeholder="@username"
+										autocomplete="off"
+										role="combobox"
+										aria-expanded={peopleOpen}
+										aria-controls="finance-people"
+										oninput={onInviteInput}
+										onkeydown={onInviteKeydown}
+										onfocus={() => {
+											if (people.length > 0) peopleOpen = true;
+										}}
+									/>
+									{#if peopleError}
+										<p class="text-xs text-danger">{peopleError}</p>
+									{/if}
+									{#if peopleOpen || peopleLoading}
+										<div
+											id="finance-people"
+											role="listbox"
+											class="absolute top-full z-20 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+										>
+											{#if peopleLoading}
+												<p class="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
+											{:else}
+												{#each people as person, index (person.id)}
+													<button
+														type="button"
+														role="option"
+														aria-selected={activePerson === index}
+														class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent {activePerson ===
+														index
+															? 'bg-accent'
+															: ''}"
+														onclick={() => pickPerson(person)}
+													>
+														<span class="text-sm">{person.name || person.username}</span>
+														<span class="text-[11px] text-muted-foreground">@{person.username}</span
+														>
+													</button>
+												{/each}
+											{/if}
+										</div>
+									{/if}
+								</div>
+								<Button
+									type="submit"
+									variant="primary"
+									size="xs"
+									disabled={inviteBusy || !inviteUsername.trim()}
+								>
+									<UserPlus size={14} /> Invite
+								</Button>
+							</form>
+							{#if inviteError}
+								<p class="text-xs text-danger">{inviteError}</p>
+							{/if}
 						{/if}
 					{/if}
 				</div>
 
-				<div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+				<div
+					class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+					class:hidden={effectiveView !== 'budget'}
+				>
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="flex items-center gap-1.5">
-							<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							<h2 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 								Plans
-							</h3>
+							</h2>
 							{#if selectedPlan}
 								<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px]"
 									>{selectedPlan.budgetCopyMode}</span
@@ -1149,7 +1416,7 @@
 									planId
 										? 'border-brand bg-accent'
 										: 'border-border hover:bg-accent/60'}"
-									onclick={() => (planId = plan.id)}
+									onclick={() => selectPlan(plan.id)}
 								>
 									<span class="font-medium">{plan.name}</span>
 									<span class="text-[10px] text-muted-foreground">{plan.scheduleType}</span>
@@ -1211,7 +1478,7 @@
 										class="rounded-md border px-2 py-1 text-[11px] {period.id === periodId
 											? 'border-brand bg-accent'
 											: 'border-border'}"
-										onclick={() => (periodId = period.id)}
+										onclick={() => selectPeriod(period.id)}
 									>
 										{period.startsOn} → {period.endsOn}
 										<span class="ml-1 text-[9px] text-muted-foreground">{period.status}</span>
@@ -1349,9 +1616,9 @@
 					{#if selectedPlan}
 						<div class="flex flex-col gap-2 border-t border-border pt-3">
 							<div class="flex items-center justify-between">
-								<h4 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+								<h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
 									Categories
-								</h4>
+								</h3>
 								<span class="text-[10px] text-muted-foreground">{categories.length}</span>
 							</div>
 							<div class="flex flex-wrap gap-1.5">
@@ -1433,15 +1700,42 @@
 					{/if}
 				</div>
 
-				<Contributions
-					workspace={selected}
-					workspaces={data.workspaces}
-					plan={selectedPlan}
-					period={selectedPeriod}
-				/>
-				<Analysis workspace={selected} plan={selectedPlan} period={selectedPeriod} />
-				<AccountsLedger workspace={selected} />
-				<ExpensesBasket workspace={selected} />
+				{#if effectiveView === 'overview'}
+					<h2 class="sr-only">Workspace overview</h2>
+					{#if selected.permissions.analysisRead}
+						<Analysis workspace={selected} plan={null} period={null} />
+					{/if}
+					{#if selected.permissions.contributionRead}
+						<Contributions
+							workspace={selected}
+							workspaces={data.workspaces}
+							plan={null}
+							period={null}
+						/>
+					{/if}
+				{/if}
+				{#if effectiveView === 'budget'}
+					{#if selected.permissions.contributionRead}
+						<Contributions
+							workspace={selected}
+							workspaces={data.workspaces}
+							plan={selectedPlan}
+							period={selectedPeriod}
+						/>
+					{/if}
+				{/if}
+				{#if effectiveView === 'expenses'}
+					<h2 class="sr-only">Expenses and accounts</h2>
+					<ExpensesBasket workspace={selected} />
+					<AccountsLedger workspace={selected} />
+				{/if}
+				{#if effectiveView === 'analysis'}
+					<h2 class="sr-only">Plan analysis</h2>
+					<Analysis workspace={selected} plan={selectedPlan} period={selectedPeriod} />
+				{/if}
+				{#if effectiveView === 'settings' && selected.permissions.workspaceRead}
+					<AccountsLedger workspace={selected} />
+				{/if}
 			{:else}
 				<div
 					class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card p-8 text-center"

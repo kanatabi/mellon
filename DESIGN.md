@@ -787,7 +787,16 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   never leaks a debt line into this month's loan due. The block renders nothing and makes no
   request unless `permissions.analysisRead`; plan and workspace analyses fail
   independently, so one error never discards the other's successful result.
-  Loading/error states are generation-guarded. **M3 UI**: an accounts/ledger
+  Loading/error states are generation-guarded. **M7 UI**: the finance door is
+  a desktop shell — workspace selector and finance sub-sidebar (Overview/
+  Budget/Expenses/Analysis/Settings, `?view=`), a breadcrumb + 30px view title
+  header with plan/period selects and New plan/Add expense actions, and
+  permission-gated views. Overview composes workspace analysis and workspace
+  contributions; Budget holds plans/periods/budget/categories and commitments;
+  Expenses holds the basket and accounts/ledger; Analysis holds plan analysis;
+  Settings holds the workspace card, roster/invites/archive and accounts. One
+  workspace selector only; plan/period are separate; portal shape and mono
+  money grammar hold. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
