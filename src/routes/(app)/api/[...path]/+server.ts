@@ -592,6 +592,12 @@ async function route(ctx: Ctx) {
 			if (p[4] === 'skip' && request.method === 'POST')
 				return privateJson({ contribution: await api.financeContributionSkip(p[3]) });
 		}
+		if (p[2] === 'plans' && p.length === 5 && p[4] === 'analysis' && request.method === 'GET')
+			return privateJson({
+				analysis: await api.financePlanAnalysis(p[3], url.searchParams.get('period') ?? undefined)
+			});
+		if (p[2] === 'workspaces' && p.length === 5 && p[4] === 'analysis' && request.method === 'GET')
+			return privateJson({ analysis: await api.financeWorkspaceAnalysis(p[3]) });
 		if (p[2] === 'categories' && p.length === 4) {
 			if (request.method === 'PATCH') {
 				const patch = await body();

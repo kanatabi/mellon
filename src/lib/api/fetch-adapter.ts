@@ -22,7 +22,7 @@
 import { AdminApiError } from './types.ts';
 import { REQUEST_ID_HEADER, newRequestId, echoedRequestId, logAccess } from './requestid.ts';
 import { baseFor, upstreamFor } from './routing.ts';
-import { DEP, outbound, type OpName } from '#lib/server/metrics.js';
+import { DEP, OP, outbound, type OpName } from '#lib/server/metrics.js';
 import type {
 	AdminUserRow,
 	CatalogEntry,
@@ -64,6 +64,8 @@ import type {
 	FinanceLinkCreate,
 	FinanceLinkPatch,
 	FinanceOverview,
+	FinancePlanAnalysis,
+	FinanceWorkspaceAnalysis,
 	FinanceIncomeResult,
 	FinanceTransferResult,
 	FinanceLedgerPage,
@@ -954,6 +956,18 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 				`/admin/finance/v1/workspaces/${enc(workspaceId)}/overview`,
 				{ op: 'finance.overview' }
 			).then((r) => r.overview),
+		financePlanAnalysis: (planId, periodId) =>
+			call<{ analysis: FinancePlanAnalysis }>(
+				'GET',
+				`/admin/finance/v1/plans/${enc(planId)}/analysis`,
+				{ op: OP.FinanceAnalysisPlan, query: q({ period: periodId }) }
+			).then((r) => r.analysis),
+		financeWorkspaceAnalysis: (workspaceId) =>
+			call<{ analysis: FinanceWorkspaceAnalysis }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/analysis`,
+				{ op: OP.FinanceAnalysisWorkspace }
+			).then((r) => r.analysis),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

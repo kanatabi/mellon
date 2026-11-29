@@ -30,6 +30,8 @@ import type {
 	FinanceLinkCadence,
 	FinanceLinkCreate,
 	FinanceLinkPatch,
+	FinanceLoanAnalysis,
+	FinanceLoanInstallment,
 	FinanceDebtPaymentCreate,
 	FinanceExpense,
 	FinanceExpenseCreate,
@@ -520,6 +522,14 @@ interface TwinFinancePeriod extends FinancePeriod {
 }
 
 type TwinFinanceLink = FinanceLink & { createdBy: string };
+
+/** TECH_SPEC §5.8: the spent truth is the ITEM ledger, never the basket's
+ *  denormalized total. Exported so the twin suite can hand it a basket whose
+ *  totalMinor disagrees with its items and prove the analysis cannot pass on
+ *  the total. */
+export const financeExpenseItemSum = (
+	items: readonly Pick<FinanceExpenseItem, 'amountMinor'>[]
+): number => items.reduce((sum, item) => sum + item.amountMinor, 0);
 
 export interface MockOptions {
 	/** TEST SEAM: the tasks/notifications principal (defaults to 'admin'). */
@@ -1130,6 +1140,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			if (!financePermissions(financeRoleOf(workspace)).read)
 				throw new AdminApiError(403, 'a finance read scope is required');
 		};
+		const requireFinanceAnalysisRead = (workspace: TwinFinanceWorkspace) => {
+			if (!financePermissions(financeRoleOf(workspace)).analysisRead)
+				throw new AdminApiError(403, 'finance:read or finance:analysis.read required');
+		};
 		const requireFinanceWorkspaceRead = (workspace: TwinFinanceWorkspace) => {
 			if (!financePermissions(financeRoleOf(workspace)).workspaceRead)
 				throw new AdminApiError(403, 'finance:workspace.read required');
@@ -1280,6 +1294,57 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			};
 		};
 		const financeCategoryRow = (category: FinanceCategory): FinanceCategory => ({ ...category });
+		/** TECH_SPEC §5.8: spent sums ITEM amounts, never the basket's
+		 *  denormalized total — the item rows are the ledger truth. */
+		const financeSpentOf = (expenses: FinanceExpense[]): number =>
+			expenses.reduce((sum, expense) => sum + financeExpenseItemSum(expense.items), 0);
+		/** The twin's ONE loan-payment formula (plan and workspace analysis):
+		 *  a loan that is overpaid (positive balance → outstanding <= 0) or
+		 *  planned at zero/missing resolves to 0; otherwise the planned amount
+		 *  caps at the outstanding balance (lumen: max(outstanding, 0)). */
+		const financeLoanPayment = (outstandingMinor: number, plannedMinor: number): number =>
+			outstandingMinor <= 0 || plannedMinor <= 0 ? 0 : Math.min(plannedMinor, outstandingMinor);
+		/** The derived amortization table, mirroring lumen's loanSchedule:
+		 *  a payment that does not cover the month's interest is ONE finite
+		 *  negative-amortization row (closing grows); payment 0 has no
+		 *  schedule; the normal path caps at 600 rows and flags truncation. */
+		const financeLoanSchedule = (
+			outstandingMinor: number,
+			paymentMinor: number,
+			rateBps: number
+		): { schedule: FinanceLoanInstallment[]; truncated: boolean } => {
+			const schedule: FinanceLoanInstallment[] = [];
+			if (outstandingMinor <= 0 || paymentMinor <= 0) return { schedule, truncated: false };
+			const monthly = rateBps / 10000 / 12;
+			const firstInterest = Math.round(outstandingMinor * monthly);
+			if (paymentMinor <= firstInterest) {
+				schedule.push({
+					number: 1,
+					openingMinor: outstandingMinor,
+					paymentMinor,
+					principalMinor: paymentMinor - firstInterest,
+					interestMinor: firstInterest,
+					closingMinor: outstandingMinor + firstInterest - paymentMinor
+				});
+				return { schedule, truncated: false };
+			}
+			let opening = outstandingMinor;
+			for (let n = 1; n <= 600 && opening > 0; n++) {
+				const interest = Math.round(opening * monthly);
+				const principal = Math.min(paymentMinor - interest, opening);
+				const closing = opening - principal;
+				schedule.push({
+					number: n,
+					openingMinor: opening,
+					paymentMinor: principal + interest,
+					principalMinor: principal,
+					interestMinor: interest,
+					closingMinor: closing
+				});
+				opening = closing;
+			}
+			return { schedule, truncated: opening > 0 };
+		};
 		const financeBudgetRow = (period: TwinFinancePeriod, timezone: string): FinanceBudget => {
 			const allocated = period.lines.reduce((sum, line) => sum + line.amountMinor, 0);
 			return {
@@ -4312,6 +4377,370 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 							row.targetWorkspaceId === workspaceID &&
 							row.status === 'active'
 					).length,
+					plans
+				};
+			},
+
+			async financePlanAnalysis(planID, periodID) {
+				const { workspace, plan } = financePlanForActor(planID);
+				requireFinanceAnalysisRead(workspace);
+				const today = today2(workspace);
+				let period: TwinFinancePeriod | undefined;
+				if (periodID) {
+					period = plan.periods.find((row) => row.id === periodID);
+					if (!period) throw new AdminApiError(404, 'not found');
+				} else {
+					period =
+						plan.periods.find((row) => row.startsOn <= today && row.endsOn >= today) ??
+						plan.periods[plan.periods.length - 1];
+				}
+				if (!period) throw new AdminApiError(404, 'not found');
+				const budget = financeBudgetRow(period, workspace.timezone);
+				const sourced = financeContributions.filter(
+					(row) => row.sourcePeriodId === period!.id && row.status !== 'skipped'
+				);
+				const targeted = financeContributions.filter((row) => row.targetPeriodId === period!.id);
+				budget.plannedSavingsMinor = sourced.reduce((sum, row) => sum + row.amountMinor, 0);
+				budget.allocatedMinor += budget.plannedSavingsMinor;
+				budget.unallocatedMinor = budget.plannedIncomeMinor - budget.allocatedMinor;
+				budget.fundedMinor = targeted
+					.filter((row) => row.status === 'confirmed')
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				budget.savingsExpectedMinor = targeted
+					.filter((row) => row.status !== 'skipped')
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				const expenseBudget = period.lines
+					.filter((line) => line.kind === 'expense')
+					.reduce((sum, line) => sum + line.amountMinor, 0);
+				const debtCommitments = period.lines
+					.filter((line) => line.kind !== 'expense')
+					.reduce((sum, line) => sum + line.amountMinor, 0);
+				const expenses = workspace.expenses.filter((row) => row.periodId === period.id);
+				const spent = financeSpentOf(expenses);
+				const categoryBudget = new Map<string, number>();
+				const categoryNames = new Map<string, string>();
+				for (const line of period.lines) {
+					if (line.kind !== 'expense' || !line.categoryId) continue;
+					categoryBudget.set(
+						line.categoryId,
+						(categoryBudget.get(line.categoryId) ?? 0) + line.amountMinor
+					);
+					const category = plan.categories.find((row) => row.id === line.categoryId);
+					if (category) categoryNames.set(category.id, category.name);
+				}
+				const categorySpent = new Map<string, number>();
+				for (const expense of expenses) {
+					for (const item of expense.items) {
+						categorySpent.set(
+							item.categoryId,
+							(categorySpent.get(item.categoryId) ?? 0) + item.amountMinor
+						);
+						categoryNames.set(item.categoryId, item.categoryName);
+					}
+				}
+				const categoryIDs = new Set([...categoryBudget.keys(), ...categorySpent.keys()]);
+				const categories = [...categoryIDs]
+					.map((id) => {
+						const budgetMinor = categoryBudget.get(id) ?? 0;
+						const spentMinor = categorySpent.get(id) ?? 0;
+						return {
+							categoryId: id,
+							name: categoryNames.get(id) ?? id,
+							budgetMinor,
+							spentMinor,
+							remainingMinor: budgetMinor - spentMinor,
+							unbudgeted: budgetMinor === 0 && spentMinor > 0
+						};
+					})
+					.sort(
+						(a, b) =>
+							Number(a.unbudgeted) - Number(b.unbudgeted) ||
+							b.spentMinor - a.spentMinor ||
+							a.name.localeCompare(b.name)
+					);
+				const debtPayments = new Map<string, number>();
+				for (const line of period.lines) {
+					if (line.kind === 'debt_payment' && line.accountId)
+						debtPayments.set(
+							line.accountId,
+							(debtPayments.get(line.accountId) ?? 0) + line.amountMinor
+						);
+				}
+				let cashAvailable = 0;
+				let cardDue = 0;
+				let loanDue = 0;
+				const loans: FinanceLoanAnalysis[] = [];
+				for (const account of workspace.accounts.filter((row) => !row.archivedAt)) {
+					if (['cash', 'bank', 'ewallet'].includes(account.type))
+						cashAvailable += account.balanceMinor;
+					if (account.type === 'credit_card') cardDue += -account.balanceMinor;
+					if (account.type === 'loan') {
+						const outstanding = -account.balanceMinor;
+						// Presence matters: a PRESENT zero debt line is an
+						// explicit "pay nothing this period"; an ABSENT
+						// line falls back to the full outstanding balance.
+						// Either way the shared formula caps at the
+						// outstanding balance — a present line may overpay,
+						// and an overpaid loan (positive balance) pays
+						// nothing and schedules nothing, line or no line.
+						const payment = financeLoanPayment(
+							outstanding,
+							debtPayments.get(account.id) ?? outstanding
+						);
+						// Cash and the loan rows agree by construction: the
+						// same resolved payment is both due and scheduled.
+						loanDue += payment;
+						const { schedule, truncated } = financeLoanSchedule(
+							outstanding,
+							payment,
+							account.interestRateBps ?? 0
+						);
+						loans.push({
+							accountId: account.id,
+							name: account.name,
+							outstandingMinor: outstanding,
+							rateBps: account.interestRateBps ?? 0,
+							paymentMinor: payment,
+							monthsRemaining:
+								schedule.length > 0 && schedule[schedule.length - 1].closingMinor === 0
+									? schedule.length
+									: null,
+							truncated,
+							schedule
+						});
+					}
+				}
+				const earned = workspace.ledger
+					.filter(
+						(row) =>
+							row.kind === 'income' &&
+							row.occurredOn >= period!.startsOn &&
+							row.occurredOn <= period!.endsOn
+					)
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				const memberContributions = financeContributions
+					.filter(
+						(row) =>
+							row.status === 'confirmed' &&
+							row.purpose === 'workspace_contribution' &&
+							row.targetWorkspaceId === workspace.id &&
+							row.dueOn >= period!.startsOn &&
+							row.dueOn <= period!.endsOn
+					)
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				const days = Math.max(
+					1,
+					Math.round(
+						(financeDay(period.endsOn).getTime() - financeDay(period.startsOn).getTime()) / DAY
+					) + 1
+				);
+				const elapsed = Math.min(
+					days,
+					Math.max(
+						0,
+						Math.round(
+							(financeDay(today).getTime() - financeDay(period.startsOn).getTime()) / DAY
+						) + 1
+					)
+				);
+				const index = plan.periods.findIndex((row) => row.id === period!.id);
+				const previousPeriod = index > 0 ? plan.periods[index - 1] : null;
+				const previous = previousPeriod
+					? {
+							periodId: previousPeriod.id,
+							startsOn: previousPeriod.startsOn,
+							endsOn: previousPeriod.endsOn,
+							expenseBudgetMinor: previousPeriod.lines
+								.filter((line) => line.kind === 'expense')
+								.reduce((sum, line) => sum + line.amountMinor, 0),
+							spentMinor: financeSpentOf(
+								workspace.expenses.filter((row) => row.periodId === previousPeriod.id)
+							),
+							budgetRemainingMinor: 0
+						}
+					: null;
+				if (previous)
+					previous.budgetRemainingMinor = previous.expenseBudgetMinor - previous.spentMinor;
+				const expectedSpent = expenseBudget > 0 ? Math.round((expenseBudget * elapsed) / days) : 0;
+				return {
+					planId: plan.id,
+					planName: plan.name,
+					workspaceId: workspace.id,
+					currency: plan.currency,
+					period: financePeriodRow(period, workspace.timezone),
+					accrual: {
+						plannedIncomeMinor: period.plannedIncomeMinor,
+						expenseBudgetMinor: expenseBudget,
+						spentMinor: spent,
+						budgetRemainingMinor: expenseBudget - spent,
+						allocatedMinor: budget.allocatedMinor,
+						unallocatedMinor: budget.unallocatedMinor,
+						plannedSavingsMinor: budget.plannedSavingsMinor,
+						fundedMinor: budget.fundedMinor,
+						savingsExpectedMinor: budget.savingsExpectedMinor,
+						debtCommitmentsMinor: debtCommitments
+					},
+					cash: {
+						cashAvailableMinor: cashAvailable,
+						cardDueMinor: cardDue,
+						loanDueMinor: loanDue,
+						debtDueMinor: cardDue + loanDue,
+						cashAfterDebtMinor: cashAvailable - cardDue - loanDue
+					},
+					income: { earnedMinor: earned, memberContributionsMinor: memberContributions },
+					savings: {
+						fundedMinor: budget.fundedMinor,
+						expectedMinor: budget.savingsExpectedMinor,
+						progressPercent:
+							budget.savingsExpectedMinor > 0
+								? Math.min(
+										100,
+										Math.round((budget.fundedMinor / budget.savingsExpectedMinor) * 100)
+									)
+								: 0
+					},
+					categories,
+					pace: {
+						dayOfPeriod: elapsed,
+						daysInPeriod: days,
+						expectedSpentMinor: expectedSpent,
+						varianceMinor: spent - expectedSpent
+					},
+					previous,
+					loans
+				};
+			},
+
+			async financeWorkspaceAnalysis(workspaceID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceAnalysisRead(workspace);
+				const today = today2(workspace);
+				const month = today.slice(0, 7);
+				let cashAvailable = 0;
+				let cardDue = 0;
+				let loanDue = 0;
+				const debtPayments = new Map<string, number>();
+				// Current-month debt reads CURRENT periods ONLY: a future or ended
+				// plan's latest period must not leak a debt line into this month.
+				// The rollup row below still shows that latest period.
+				for (const plan of workspace.plans) {
+					if (plan.status !== 'active') continue;
+					const period = plan.periods.find((row) => row.startsOn <= today && row.endsOn >= today);
+					for (const line of period?.lines ?? []) {
+						if (line.kind === 'debt_payment' && line.accountId)
+							debtPayments.set(
+								line.accountId,
+								(debtPayments.get(line.accountId) ?? 0) + line.amountMinor
+							);
+					}
+				}
+				for (const account of workspace.accounts.filter((row) => !row.archivedAt)) {
+					if (['cash', 'bank', 'ewallet'].includes(account.type))
+						cashAvailable += account.balanceMinor;
+					if (account.type === 'credit_card') cardDue += -account.balanceMinor;
+					if (account.type === 'loan') {
+						const outstanding = -account.balanceMinor;
+						// Same shared formula as the plan analysis: present or
+						// absent, an overpaid loan (positive balance) is due 0.
+						loanDue += financeLoanPayment(outstanding, debtPayments.get(account.id) ?? outstanding);
+					}
+				}
+				const earned = workspace.ledger
+					.filter((row) => row.kind === 'income' && row.occurredOn.startsWith(month))
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				const memberContributions = financeContributions
+					.filter(
+						(row) =>
+							row.status === 'confirmed' &&
+							row.purpose === 'workspace_contribution' &&
+							row.targetWorkspaceId === workspace.id &&
+							row.dueOn.startsWith(month)
+					)
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				let funded = 0;
+				let expected = 0;
+				const plans = workspace.plans
+					.filter((plan) => plan.status === 'active')
+					.map((plan) => {
+						// The rollup ROW keeps current-or-latest (lumen's rollup
+						// selection); only the debt map above is current-only.
+						const period =
+							plan.periods.find((row) => row.startsOn <= today && row.endsOn >= today) ??
+							plan.periods[plan.periods.length - 1];
+						if (!period) return null;
+						const expenseBudget = period.lines
+							.filter((line) => line.kind === 'expense')
+							.reduce((sum, line) => sum + line.amountMinor, 0);
+						const spent = financeSpentOf(
+							workspace.expenses.filter((row) => row.periodId === period.id)
+						);
+						const planFunded = financeContributions
+							.filter((row) => row.targetPeriodId === period.id && row.status === 'confirmed')
+							.reduce((sum, row) => sum + row.amountMinor, 0);
+						const planExpected = financeContributions
+							.filter((row) => row.targetPeriodId === period.id && row.status !== 'skipped')
+							.reduce((sum, row) => sum + row.amountMinor, 0);
+						funded += planFunded;
+						expected += planExpected;
+						const debtCommitments = period.lines
+							.filter((line) => line.kind !== 'expense')
+							.reduce((sum, line) => sum + line.amountMinor, 0);
+						const plannedSavings = financeContributions
+							.filter((row) => row.sourcePeriodId === period.id && row.status !== 'skipped')
+							.reduce((sum, row) => sum + row.amountMinor, 0);
+						const allocated =
+							period.lines.reduce((sum, line) => sum + line.amountMinor, 0) + plannedSavings;
+						return {
+							planId: plan.id,
+							name: plan.name,
+							periodId: period.id,
+							periodStartsOn: period.startsOn,
+							periodEndsOn: period.endsOn,
+							plannedIncomeMinor: period.plannedIncomeMinor,
+							expenseBudgetMinor: expenseBudget,
+							debtCommitmentsMinor: debtCommitments,
+							spentMinor: spent,
+							budgetRemainingMinor: expenseBudget - spent,
+							allocatedMinor: allocated,
+							unallocatedMinor: period.plannedIncomeMinor - allocated,
+							plannedSavingsMinor: plannedSavings,
+							fundedMinor: planFunded,
+							savingsExpectedMinor: planExpected
+						};
+					})
+					.filter((row): row is NonNullable<typeof row> => row !== null);
+				const workspaceContributions = financeContributions.filter(
+					(row) =>
+						row.purpose === 'workspace_contribution' &&
+						row.targetWorkspaceId === workspace.id &&
+						row.dueOn.startsWith(month)
+				);
+				const workspaceExpected = workspaceContributions
+					.filter((row) => row.status !== 'skipped')
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				const workspaceActual = workspaceContributions
+					.filter((row) => row.status === 'confirmed')
+					.reduce((sum, row) => sum + row.amountMinor, 0);
+				return {
+					workspaceId: workspace.id,
+					workspaceName: workspace.name,
+					currency: workspace.defaultCurrency,
+					month,
+					cash: {
+						cashAvailableMinor: cashAvailable,
+						cardDueMinor: cardDue,
+						loanDueMinor: loanDue,
+						debtDueMinor: cardDue + loanDue,
+						cashAfterDebtMinor: cashAvailable - cardDue - loanDue
+					},
+					income: { earnedMinor: earned, memberContributionsMinor: memberContributions },
+					savings: {
+						fundedMinor: funded,
+						expectedMinor: expected,
+						progressPercent: expected > 0 ? Math.min(100, Math.round((funded / expected) * 100)) : 0
+					},
+					workspaceExpectedMinor: workspaceExpected,
+					workspaceActualMinor: workspaceActual,
 					plans
 				};
 			},

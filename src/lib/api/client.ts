@@ -44,6 +44,8 @@ import type {
 	FinanceLinkCreate,
 	FinanceLinkPatch,
 	FinanceOverview,
+	FinancePlanAnalysis,
+	FinanceWorkspaceAnalysis,
 	FinanceIncomeResult,
 	FinanceTransferResult,
 	FinanceLedgerPage,
@@ -775,6 +777,16 @@ export const client: AdminApi = {
 		call<{ overview: FinanceOverview }>(
 			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/overview`
 		).then((r) => r.overview),
+	financePlanAnalysis: (planId, periodId) => {
+		const qs = periodId ? `?period=${encodeURIComponent(periodId)}` : '';
+		return call<{ analysis: FinancePlanAnalysis }>(
+			`/finance/v1/plans/${encodeURIComponent(planId)}/analysis${qs}`
+		).then((r) => r.analysis);
+	},
+	financeWorkspaceAnalysis: (workspaceId) =>
+		call<{ analysis: FinanceWorkspaceAnalysis }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/analysis`
+		).then((r) => r.analysis),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

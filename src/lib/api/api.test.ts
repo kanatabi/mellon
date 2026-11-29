@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AdminApiError, POSTS_PAGE_SIZE, type PostDraft } from './types.ts';
-import { createMockApi, mediaStore } from './mock.ts';
+import { createMockApi, financeExpenseItemSum, mediaStore } from './mock.ts';
 import { orderEnvs } from '../secrets-diff.ts';
 
 /**
@@ -2313,6 +2313,610 @@ describe('finance twin (M1)', () => {
 		expect(familyAccounts.find((row) => row.id === operating.id)!.balanceMinor).toBe(30_000);
 		const overview = await api.financeOverview(family.id);
 		expect(overview).toMatchObject({ expectedMinor: 30_000, actualMinor: 30_000, activeLinks: 1 });
+	});
+
+	it('analysis twin: accrual, cash/debt and workspace rollup', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const target = await api.financePlanCreate(workspace.id, {
+			name: 'Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(0),
+			endsOn: dayKey(365)
+		});
+		const groceries = await api.financeCategoryCreate(plan.id, {
+			name: 'Groceries',
+			recurring: true
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		await api.financeAccountCreate(workspace.id, {
+			name: 'Card',
+			type: 'credit_card',
+			openingBalanceMinor: -100_000
+		});
+		const loan = await api.financeAccountCreate(workspace.id, {
+			name: 'Loan',
+			type: 'loan',
+			openingBalanceMinor: -600_000,
+			interestRateBps: 1200
+		});
+		const periods = await api.financePeriods(plan.id);
+		const current = periods.find((row) => row.status === 'current')!;
+		await api.financePlannedIncomeUpdate(current.id, 1_000_000, current.version);
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: groceries.id,
+			amountMinor: 400_000
+		});
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: loan.id,
+			amountMinor: 50_000
+		});
+		const today = todayInJakarta();
+		await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Market',
+			occurredOn: today,
+			items: [{ categoryId: groceries.id, name: 'Food', quantity: 1, unitPriceMinor: 250_000 }]
+		});
+		await api.financeIncomeCreate(workspace.id, {
+			accountId: bank.id,
+			amountMinor: 200_000,
+			occurredOn: today,
+			clientId: 'aaaaaaaa-0000-0000-0000-000000000070'
+		});
+		await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			amountMinor: 100_000,
+			cadence: 'one_off',
+			mode: 'envelope',
+			startsOn: today
+		});
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		expect(analysis.accrual).toMatchObject({
+			expenseBudgetMinor: 400_000,
+			spentMinor: 250_000,
+			budgetRemainingMinor: 150_000,
+			plannedSavingsMinor: 100_000,
+			allocatedMinor: 550_000,
+			unallocatedMinor: 450_000,
+			debtCommitmentsMinor: 50_000
+		});
+		expect(analysis.cash).toMatchObject({
+			cashAvailableMinor: 950_000,
+			cardDueMinor: 100_000,
+			loanDueMinor: 50_000,
+			debtDueMinor: 150_000,
+			cashAfterDebtMinor: 800_000
+		});
+		expect(analysis.income).toMatchObject({ earnedMinor: 200_000, memberContributionsMinor: 0 });
+		expect(analysis.categories[0]).toMatchObject({
+			categoryId: groceries.id,
+			budgetMinor: 400_000,
+			spentMinor: 250_000,
+			remainingMinor: 150_000
+		});
+		expect(analysis.loans[0]).toMatchObject({ outstandingMinor: 600_000, paymentMinor: 50_000 });
+		expect(analysis.loans[0].schedule[0].interestMinor).toBe(6_000);
+		const workspaceAnalysis = await api.financeWorkspaceAnalysis(workspace.id);
+		expect(workspaceAnalysis).toMatchObject({
+			cash: { cashAvailableMinor: 950_000, cashAfterDebtMinor: 800_000 },
+			income: { earnedMinor: 200_000, memberContributionsMinor: 0 }
+		});
+		expect(workspaceAnalysis.plans.find((row) => row.planId === plan.id)).toMatchObject({
+			spentMinor: 250_000,
+			budgetRemainingMinor: 150_000
+		});
+	});
+
+	it('analysis twin: debt-line presence — zero pays nothing, absent pays the outstanding', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const other = await api.financePlanCreate(workspace.id, {
+			name: 'Side Plan',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const zeroLoan = await api.financeAccountCreate(workspace.id, {
+			name: 'Zeroed Loan',
+			type: 'loan',
+			openingBalanceMinor: -500_000,
+			interestRateBps: 1200
+		});
+		const absentLoan = await api.financeAccountCreate(workspace.id, {
+			name: 'Absent Loan',
+			type: 'loan',
+			openingBalanceMinor: -700_000,
+			interestRateBps: 1200
+		});
+		const untouchedLoan = await api.financeAccountCreate(workspace.id, {
+			name: 'Untouched Loan',
+			type: 'loan',
+			openingBalanceMinor: -100_000,
+			interestRateBps: 1200
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		const otherCurrent = (await api.financePeriods(other.id)).find(
+			(row) => row.status === 'current'
+		)!;
+		// PRESENT zero = pay nothing this period.
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: zeroLoan.id,
+			amountMinor: 0
+		});
+		// The other plan's current period contributes real payments.
+		await api.financeBudgetLineCreate(otherCurrent.id, {
+			kind: 'debt_payment',
+			accountId: zeroLoan.id,
+			amountMinor: 30_000
+		});
+		await api.financeBudgetLineCreate(otherCurrent.id, {
+			kind: 'debt_payment',
+			accountId: absentLoan.id,
+			amountMinor: 20_000
+		});
+
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		const zero = analysis.loans.find((row) => row.accountId === zeroLoan.id)!;
+		expect(zero).toMatchObject({
+			paymentMinor: 0,
+			monthsRemaining: null,
+			truncated: false,
+			schedule: []
+		});
+		// ABSENT = the whole outstanding balance is due.
+		const absent = analysis.loans.find((row) => row.accountId === absentLoan.id)!;
+		expect(absent.paymentMinor).toBe(700_000);
+		expect(absent.schedule.length).toBeGreaterThan(0);
+		expect(absent.truncated).toBe(false);
+		const untouched = analysis.loans.find((row) => row.accountId === untouchedLoan.id)!;
+		expect(untouched.paymentMinor).toBe(100_000);
+		expect(analysis.cash.loanDueMinor).toBe(800_000); // 0 + 700k + 100k
+
+		const otherAnalysis = await api.financePlanAnalysis(other.id, otherCurrent.id);
+		expect(otherAnalysis.cash.loanDueMinor).toBe(150_000); // 30k + 20k + 100k
+		const rollup = await api.financeWorkspaceAnalysis(workspace.id);
+		// Current-period debt lines SUM across plans; untouched stays absent.
+		expect(rollup.cash.loanDueMinor).toBe(150_000); // (0+30k) + 20k + 100k
+		expect(rollup.plans.find((row) => row.planId === other.id)).toMatchObject({
+			debtCommitmentsMinor: 50_000,
+			plannedSavingsMinor: 0,
+			allocatedMinor: 50_000
+		});
+	});
+
+	it('analysis twin: future/ended plans keep rollup rows but add no current-month debt', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const future = await api.financePlanCreate(workspace.id, {
+			name: 'Next Month',
+			scheduleType: 'fixed',
+			startsOn: dayKey(5),
+			endsOn: dayKey(10)
+		});
+		const ended = await api.financePlanCreate(workspace.id, {
+			name: 'Last Month',
+			scheduleType: 'fixed',
+			startsOn: dayKey(-10),
+			endsOn: dayKey(-5)
+		});
+		const loan = await api.financeAccountCreate(workspace.id, {
+			name: 'Shared Loan',
+			type: 'loan',
+			openingBalanceMinor: -300_000,
+			interestRateBps: 1200
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		const [futurePeriod] = await api.financePeriods(future.id);
+		const [endedPeriod] = await api.financePeriods(ended.id);
+		expect(futurePeriod.status).toBe('upcoming');
+		expect(endedPeriod.status).toBe('past');
+		// The SAME loan carries a line in each plan: only the CURRENT period's
+		// line may resolve this month's due. A latest-period fallback would
+		// add 100k + 50k here.
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: loan.id,
+			amountMinor: 120_000
+		});
+		await api.financeBudgetLineCreate(futurePeriod.id, {
+			kind: 'debt_payment',
+			accountId: loan.id,
+			amountMinor: 100_000
+		});
+		await api.financeBudgetLineCreate(endedPeriod.id, {
+			kind: 'debt_payment',
+			accountId: loan.id,
+			amountMinor: 50_000
+		});
+
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		expect(analysis.cash.loanDueMinor).toBe(120_000);
+		const rollup = await api.financeWorkspaceAnalysis(workspace.id);
+		expect(rollup.cash.loanDueMinor).toBe(120_000);
+		const futureRow = rollup.plans.find((row) => row.planId === future.id)!;
+		expect(futureRow).toMatchObject({
+			periodId: futurePeriod.id,
+			periodStartsOn: futurePeriod.startsOn,
+			periodEndsOn: futurePeriod.endsOn,
+			debtCommitmentsMinor: 100_000
+		});
+		const endedRow = rollup.plans.find((row) => row.planId === ended.id)!;
+		expect(endedRow).toMatchObject({
+			periodId: endedPeriod.id,
+			periodStartsOn: endedPeriod.startsOn,
+			periodEndsOn: endedPeriod.endsOn,
+			debtCommitmentsMinor: 50_000
+		});
+	});
+
+	it('analysis twin: a present payment caps at the outstanding balance', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const capped = await api.financeAccountCreate(workspace.id, {
+			name: 'Capped Loan',
+			type: 'loan',
+			openingBalanceMinor: -500_000,
+			interestRateBps: 1200
+		});
+		// Positive balance: the loan is overpaid, so no outstanding debt remains.
+		const overpaid = await api.financeAccountCreate(workspace.id, {
+			name: 'Overpaid Loan',
+			type: 'loan',
+			openingBalanceMinor: 100_000,
+			interestRateBps: 1200
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: capped.id,
+			amountMinor: 600_000
+		});
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: overpaid.id,
+			amountMinor: 50_000
+		});
+
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		const cappedRow = analysis.loans.find((row) => row.accountId === capped.id)!;
+		expect(cappedRow).toMatchObject({
+			outstandingMinor: 500_000,
+			paymentMinor: 500_000,
+			truncated: false
+		});
+		expect(cappedRow.schedule[cappedRow.schedule.length - 1].closingMinor).toBe(0);
+		const overpaidRow = analysis.loans.find((row) => row.accountId === overpaid.id)!;
+		expect(overpaidRow).toMatchObject({
+			outstandingMinor: -100_000,
+			paymentMinor: 0,
+			monthsRemaining: null,
+			truncated: false,
+			schedule: []
+		});
+		expect(analysis.cash.loanDueMinor).toBe(500_000);
+		const rollup = await api.financeWorkspaceAnalysis(workspace.id);
+		expect(rollup.cash.loanDueMinor).toBe(500_000);
+	});
+
+	it('analysis twin: an absent line on an overpaid loan resolves to 0', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		await api.financeAccountCreate(workspace.id, {
+			name: 'Main Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		// Positive balance: the loan is overpaid, so outstanding is negative.
+		const overpaid = await api.financeAccountCreate(workspace.id, {
+			name: 'Overpaid Loan',
+			type: 'loan',
+			openingBalanceMinor: 100_000,
+			interestRateBps: 1200
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		// NO debt_payment line: the ABSENT-line fallback is the (negative)
+		// outstanding balance, which must still resolve to a 0 payment.
+		const budget = await api.financeBudget(current.id);
+		expect(budget.lines.filter((line) => line.accountId === overpaid.id)).toHaveLength(0);
+
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		expect(analysis.loans).toHaveLength(1);
+		expect(analysis.loans[0]).toMatchObject({
+			accountId: overpaid.id,
+			outstandingMinor: -100_000,
+			paymentMinor: 0,
+			monthsRemaining: null,
+			truncated: false,
+			schedule: []
+		});
+		// cashAfterDebt is not inflated by a negative payment.
+		expect(analysis.cash).toMatchObject({
+			cashAvailableMinor: 1_000_000,
+			loanDueMinor: 0,
+			debtDueMinor: 0,
+			cashAfterDebtMinor: 1_000_000
+		});
+
+		const rollup = await api.financeWorkspaceAnalysis(workspace.id);
+		expect(rollup.cash).toMatchObject({
+			cashAvailableMinor: 1_000_000,
+			loanDueMinor: 0,
+			debtDueMinor: 0,
+			cashAfterDebtMinor: 1_000_000
+		});
+	});
+
+	it('analysis twin: interest-only payment is one negative-amortization row', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const underwater = await api.financeAccountCreate(workspace.id, {
+			name: 'Underwater',
+			type: 'loan',
+			openingBalanceMinor: -1_000_000,
+			interestRateBps: 1200
+		});
+		const interestOnly = await api.financeAccountCreate(workspace.id, {
+			name: 'Interest Only',
+			type: 'loan',
+			openingBalanceMinor: -800_000,
+			interestRateBps: 1200
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: underwater.id,
+			amountMinor: 5_000 // monthly interest is 10_000
+		});
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: interestOnly.id,
+			amountMinor: 8_000 // exactly the monthly interest
+		});
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+
+		const negative = analysis.loans.find((row) => row.accountId === underwater.id)!;
+		expect(negative.schedule).toHaveLength(1);
+		expect(negative.schedule[0]).toEqual({
+			number: 1,
+			openingMinor: 1_000_000,
+			paymentMinor: 5_000,
+			principalMinor: -5_000,
+			interestMinor: 10_000,
+			closingMinor: 1_005_000
+		});
+		expect(negative.monthsRemaining).toBeNull();
+		expect(negative.truncated).toBe(false);
+
+		const flat = analysis.loans.find((row) => row.accountId === interestOnly.id)!;
+		expect(flat.schedule).toHaveLength(1);
+		expect(flat.schedule[0]).toMatchObject({
+			principalMinor: 0,
+			interestMinor: 8_000,
+			closingMinor: 800_000
+		});
+		expect(flat.monthsRemaining).toBeNull();
+	});
+
+	it('analysis twin: a schedule that outlives 600 rows is flagged truncated', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const loan = await api.financeAccountCreate(workspace.id, {
+			name: 'Slow Loan',
+			type: 'loan',
+			openingBalanceMinor: -1_000_000,
+			interestRateBps: 0
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'debt_payment',
+			accountId: loan.id,
+			amountMinor: 100
+		});
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		const row = analysis.loans.find((item) => item.accountId === loan.id)!;
+		expect(row.schedule).toHaveLength(600);
+		expect(row.truncated).toBe(true);
+		expect(row.monthsRemaining).toBeNull();
+		expect(row.schedule[599].closingMinor).toBe(940_000);
+	});
+
+	it('analysis twin: spent sums item amounts and category rows reconcile', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const budgeted = await api.financeCategoryCreate(plan.id, { name: 'A Budgeted' });
+		const unbudgeted = await api.financeCategoryCreate(plan.id, { name: 'B Unbudgeted' });
+		const big = await api.financeCategoryCreate(plan.id, { name: 'C Big Spender' });
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const current = (await api.financePeriods(plan.id)).find((row) => row.status === 'current')!;
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: budgeted.id,
+			amountMinor: 100_000
+		});
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: big.id,
+			amountMinor: 100_000
+		});
+		await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Mixed basket',
+			occurredOn: todayInJakarta(),
+			items: [
+				{ categoryId: budgeted.id, name: 'A item', quantity: 2, unitPriceMinor: 10_000 },
+				{ categoryId: big.id, name: 'C item', quantity: 1, unitPriceMinor: 60_000 },
+				{ categoryId: unbudgeted.id, name: 'B item', quantity: 1, unitPriceMinor: 25_000 }
+			]
+		});
+		const analysis = await api.financePlanAnalysis(plan.id, current.id);
+		expect(analysis.accrual.spentMinor).toBe(105_000);
+		expect(analysis.accrual.budgetRemainingMinor).toBe(95_000);
+		expect(analysis.categories.map((row) => row.name)).toEqual([
+			'C Big Spender',
+			'A Budgeted',
+			'B Unbudgeted'
+		]);
+		expect(analysis.categories.reduce((sum, row) => sum + row.spentMinor, 0)).toBe(105_000);
+		expect(analysis.categories.find((row) => row.categoryId === unbudgeted.id)).toMatchObject({
+			budgetMinor: 0,
+			spentMinor: 25_000,
+			remainingMinor: -25_000,
+			unbudgeted: true
+		});
+	});
+
+	it('analysis twin: the item sum wins over a divergent basket total', () => {
+		const basket = {
+			totalMinor: 999_999,
+			items: [{ amountMinor: 10_000 }, { amountMinor: 60_000 }, { amountMinor: 25_000 }]
+		};
+		expect(financeExpenseItemSum(basket.items)).toBe(95_000);
+		expect(financeExpenseItemSum(basket.items)).not.toBe(basket.totalMinor);
+		expect(financeExpenseItemSum([])).toBe(0);
+	});
+
+	it('analysis twin: an explicit period wins over the current one', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		await api.financeEnsurePeriods(plan.id, todayInJakarta());
+		const periods = await api.financePeriods(plan.id);
+		const current = periods.find((row) => row.status === 'current')!;
+		const earlier = periods[periods.indexOf(current) - 1];
+		expect(earlier).toBeTruthy();
+		const category = await api.financeCategoryCreate(plan.id, { name: 'Groceries' });
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		await api.financeBudgetLineCreate(earlier.id, {
+			kind: 'expense',
+			categoryId: category.id,
+			amountMinor: 80_000
+		});
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: category.id,
+			amountMinor: 40_000
+		});
+		await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Earlier market',
+			occurredOn: earlier.startsOn,
+			items: [{ categoryId: category.id, name: 'Food', quantity: 1, unitPriceMinor: 30_000 }]
+		});
+		const explicit = await api.financePlanAnalysis(plan.id, earlier.id);
+		expect(explicit.period.id).toBe(earlier.id);
+		expect(explicit.accrual.expenseBudgetMinor).toBe(80_000);
+		expect(explicit.accrual.spentMinor).toBe(30_000);
+		const currentAnalysis = await api.financePlanAnalysis(plan.id, current.id);
+		expect(currentAnalysis.period.id).toBe(current.id);
+		expect(currentAnalysis.accrual.expenseBudgetMinor).toBe(40_000);
+		expect(currentAnalysis.accrual.spentMinor).toBe(0);
+		const implicit = await api.financePlanAnalysis(plan.id);
+		expect(implicit.period.id).toBe(current.id);
+	});
+
+	it('analysis twin: finance:plan.read alone is not an analysis grant', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		await api.createUser('plan-reader', ['finance:plan.read']);
+		const planReader = api.as('plan-reader');
+		const invite = await api.financeInviteCreate(workspace.id, 'plan-reader', 'member');
+		await planReader.financeInviteAccept(invite.id);
+		expect((await planReader.financeWorkspaceGet(workspace.id)).permissions.analysisRead).toBe(
+			false
+		);
+		await expect(planReader.financePlanAnalysis(plan.id)).rejects.toMatchObject({ status: 403 });
+		await expect(planReader.financeWorkspaceAnalysis(workspace.id)).rejects.toMatchObject({
+			status: 403
+		});
+
+		await api.createUser('analyst', ['finance:analysis.read']);
+		const analyst = api.as('analyst');
+		const analystInvite = await api.financeInviteCreate(workspace.id, 'analyst', 'member');
+		await analyst.financeInviteAccept(analystInvite.id);
+		expect((await analyst.financeWorkspaceGet(workspace.id)).permissions.analysisRead).toBe(true);
+		await expect(analyst.financePlanAnalysis(plan.id)).resolves.toMatchObject({ planId: plan.id });
+		await expect(analyst.financeWorkspaceAnalysis(workspace.id)).resolves.toMatchObject({
+			workspaceId: workspace.id
+		});
 	});
 
 	it('a plan-only reader sees the workspace but not the roster', async () => {

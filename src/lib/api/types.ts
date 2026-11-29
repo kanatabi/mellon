@@ -928,6 +928,8 @@ export interface AdminApi {
 	financeContributionConfirm(id: string): Promise<FinanceContribution>;
 	financeContributionSkip(id: string): Promise<FinanceContribution>;
 	financeOverview(workspaceId: string): Promise<FinanceOverview>;
+	financePlanAnalysis(planId: string, periodId?: string): Promise<FinancePlanAnalysis>;
+	financeWorkspaceAnalysis(workspaceId: string): Promise<FinanceWorkspaceAnalysis>;
 
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster
@@ -1350,4 +1352,131 @@ export interface FinanceOverview {
 	actualMinor: number;
 	activeLinks: number;
 	plans: FinancePlanProgress[];
+}
+
+// ---- finance M6: analysis ----
+
+export interface FinanceAccrual {
+	plannedIncomeMinor: number;
+	expenseBudgetMinor: number;
+	spentMinor: number;
+	budgetRemainingMinor: number;
+	allocatedMinor: number;
+	unallocatedMinor: number;
+	plannedSavingsMinor: number;
+	fundedMinor: number;
+	savingsExpectedMinor: number;
+	debtCommitmentsMinor: number;
+}
+
+export interface FinanceCash {
+	cashAvailableMinor: number;
+	cardDueMinor: number;
+	loanDueMinor: number;
+	debtDueMinor: number;
+	cashAfterDebtMinor: number;
+}
+
+export interface FinanceAnalysisIncome {
+	earnedMinor: number;
+	memberContributionsMinor: number;
+}
+
+export interface FinanceAnalysisSavings {
+	fundedMinor: number;
+	expectedMinor: number;
+	progressPercent: number;
+}
+
+export interface FinanceCategoryAnalysis {
+	categoryId: string;
+	name: string;
+	budgetMinor: number;
+	spentMinor: number;
+	remainingMinor: number;
+	unbudgeted: boolean;
+}
+
+export interface FinancePace {
+	dayOfPeriod: number;
+	daysInPeriod: number;
+	expectedSpentMinor: number;
+	varianceMinor: number;
+}
+
+export interface FinancePeriodComparison {
+	periodId: string;
+	startsOn: string;
+	endsOn: string;
+	expenseBudgetMinor: number;
+	spentMinor: number;
+	budgetRemainingMinor: number;
+}
+
+export interface FinanceLoanInstallment {
+	number: number;
+	openingMinor: number;
+	paymentMinor: number;
+	principalMinor: number;
+	interestMinor: number;
+	closingMinor: number;
+}
+
+export interface FinanceLoanAnalysis {
+	accountId: string;
+	name: string;
+	outstandingMinor: number;
+	rateBps: number;
+	paymentMinor: number;
+	monthsRemaining: number | null;
+	/** The schedule hit the 600-row cap before the balance reached zero. */
+	truncated: boolean;
+	schedule: FinanceLoanInstallment[];
+}
+
+export interface FinancePlanAnalysis {
+	planId: string;
+	planName: string;
+	workspaceId: string;
+	currency: string;
+	period: FinancePeriod;
+	accrual: FinanceAccrual;
+	cash: FinanceCash;
+	income: FinanceAnalysisIncome;
+	savings: FinanceAnalysisSavings;
+	categories: FinanceCategoryAnalysis[];
+	pace: FinancePace;
+	previous: FinancePeriodComparison | null;
+	loans: FinanceLoanAnalysis[];
+}
+
+export interface FinanceWorkspacePlanAnalysis {
+	planId: string;
+	name: string;
+	periodId: string;
+	periodStartsOn: string;
+	periodEndsOn: string;
+	plannedIncomeMinor: number;
+	expenseBudgetMinor: number;
+	debtCommitmentsMinor: number;
+	spentMinor: number;
+	budgetRemainingMinor: number;
+	allocatedMinor: number;
+	unallocatedMinor: number;
+	plannedSavingsMinor: number;
+	fundedMinor: number;
+	savingsExpectedMinor: number;
+}
+
+export interface FinanceWorkspaceAnalysis {
+	workspaceId: string;
+	workspaceName: string;
+	currency: string;
+	month: string;
+	cash: FinanceCash;
+	income: FinanceAnalysisIncome;
+	savings: FinanceAnalysisSavings;
+	workspaceExpectedMinor: number;
+	workspaceActualMinor: number;
+	plans: FinanceWorkspacePlanAnalysis[];
 }

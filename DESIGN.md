@@ -772,7 +772,23 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   current month's expected vs actual and active-link count. Write controls
   follow `contributionWrite`; cross-workspace target options come from the
   caller's workspace memberships, and target-picker failures render inline.
-  **M3 UI**: an accounts/ledger block under the plan surface — asset and
+  **M6 UI**: an analysis block under the budget/commitments — labelled
+  Accrual and Cash cards (spent vs budget with an SVG bar, remaining,
+  allocated/unallocated, planned savings, debt commitments; cash available,
+  card/loan/debt due, cash-after-debt; earned vs member contributions),
+  a savings funded row, category progress bars (budgeted rows first, top
+  spend first; unbudgeted grouped last), pace, previous-period comparison, a
+  derived loan schedule table (negative-amortization rows honest, 600-row
+  cap flagged; a resolved payment caps at the outstanding balance and an
+  overpaid loan pays 0 with an empty schedule), and the workspace rollup
+  (current-month contributions, a workspace savings funded/expected/progress
+  row, and per-plan spent/budget/unallocated). Current-month debt resolves
+  only periods LIVE today: a future or ended plan keeps its rollup row but
+  never leaks a debt line into this month's loan due. The block renders nothing and makes no
+  request unless `permissions.analysisRead`; plan and workspace analyses fail
+  independently, so one error never discards the other's successful result.
+  Loading/error states are generation-guarded. **M3 UI**: an accounts/ledger
+  block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
   with account chips and a date, and the recent signed ledger. Account setup
