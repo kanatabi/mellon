@@ -1,5 +1,15 @@
 <script lang="ts">
-	import { Plus, Wallet } from 'lucide-svelte';
+	import {
+		Archive,
+		Banknote,
+		CreditCard,
+		HandCoins,
+		Landmark,
+		Pencil,
+		Plus,
+		Smartphone,
+		Wallet
+	} from 'lucide-svelte';
 	import { client, errorText } from '#lib/api/client.ts';
 	import type {
 		FinanceAccount,
@@ -8,10 +18,18 @@
 		FinanceWorkspace
 	} from '#lib/api/types.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
-	import Input from '#lib/components/ui/input/input.svelte';
+	import Confirm from '#lib/components/Confirm.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
+	import { accountTypeLabel, ledgerKindLabel } from '#lib/finance/labels.ts';
+	import AccountDialog from './AccountDialog.svelte';
+	import LedgerEntryDialog from './LedgerEntryDialog.svelte';
 
+	/**
+	 * The accounts & ledger surface. Accounts are rich cards grouped into
+	 * assets and liabilities; every write opens its own dialog (AccountDialog,
+	 * LedgerEntryDialog) so the panels stay read-only and uncluttered.
+	 */
 	interface Props {
 		workspace: FinanceWorkspace;
 	}
@@ -20,13 +38,16 @@
 
 	const canManage = $derived(workspace.permissions.workspaceManage);
 	const canWrite = $derived(workspace.permissions.expenseWrite);
-	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
-	const today = () => {
-		try {
-			return new Intl.DateTimeFormat('en-CA', { timeZone: workspace.timezone }).format(new Date());
-		} catch {
-			return new Date().toISOString().slice(0, 10);
-		}
+	const numberFormat = new Intl.NumberFormat('id-ID');
+	const percentFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+	const format = (minor: number) => numberFormat.format(minor);
+
+	const accountIcons: Record<FinanceAccountType, typeof Wallet> = {
+		cash: Banknote,
+		bank: Landmark,
+		ewallet: Smartphone,
+		credit_card: CreditCard,
+		loan: HandCoins
 	};
 
 	let accounts = $state<FinanceAccount[]>([]);
@@ -36,25 +57,11 @@
 	let loadError = $state<string | null>(null);
 	let generation = 0;
 
-	let accountName = $state('');
-	let accountType = $state<FinanceAccountType>('bank');
-	let opening = $state(0);
-	let creditLimit = $state<number | null>(null);
-	let statementDay = $state<number | null>(null);
-	let dueDay = $state<number | null>(null);
-	let interestBps = $state<number | null>(null);
-	let accountBusy = $state(false);
-
-	let entryKind = $state<'income' | 'transfer' | 'debt'>('income');
-	let fromID = $state<string | null>(null);
-	let toID = $state<string | null>(null);
-	let liabilityID = $state<string | null>(null);
-	let amount = $state(0);
-	let interest = $state(0);
-	let occurredOn = $state(today());
-	let description = $state('');
-	let entryBusy = $state(false);
-	let entryError = $state<string | null>(null);
+	let accountDialogOpen = $state(false);
+	let editingAccount = $state<FinanceAccount | null>(null);
+	let entryDialogOpen = $state(false);
+	let archiveTarget = $state<FinanceAccount | null>(null);
+	let archiving = $state(false);
 
 	const assets = $derived(accounts.filter((a) => a.type !== 'credit_card' && a.type !== 'loan'));
 	const liabilities = $derived(
@@ -66,10 +73,10 @@
 		const gen = ++generation;
 		accounts = [];
 		ledger = [];
-		fromID = null;
-		toID = null;
-		liabilityID = null;
-		occurredOn = today();
+		accountDialogOpen = false;
+		editingAccount = null;
+		entryDialogOpen = false;
+		archiveTarget = null;
 		loading = true;
 		loadError = null;
 		void load(id, gen);
@@ -84,10 +91,6 @@
 			if (gen !== generation) return;
 			accounts = rows;
 			ledger = page.entries;
-			if (!fromID) fromID = rows.find((a) => a.type === 'bank')?.id ?? rows[0]?.id ?? null;
-			if (!toID) toID = rows.find((a) => a.type === 'credit_card')?.id ?? rows[1]?.id ?? null;
-			if (!liabilityID)
-				liabilityID = rows.find((a) => a.type === 'credit_card' || a.type === 'loan')?.id ?? null;
 		} catch (e) {
 			if (gen !== generation) return;
 			loadError = errorText(e);
@@ -101,98 +104,61 @@
 		bumpFinanceRevision();
 	}
 
-	async function createAccount() {
-		if (!accountName.trim() || accountBusy) return;
-		accountBusy = true;
-		try {
-			const liability = accountType === 'credit_card' || accountType === 'loan';
-			const signedOpening = liability ? -Math.abs(opening) : Math.abs(opening);
-			await client.financeAccountCreate(workspace.id, {
-				name: accountName.trim(),
-				type: accountType,
-				openingBalanceMinor: signedOpening,
-				...(accountType === 'credit_card' && creditLimit !== null
-					? { creditLimitMinor: creditLimit }
-					: {}),
-				...(accountType === 'credit_card'
-					? {
-							...(statementDay !== null ? { statementDay } : {}),
-							...(dueDay !== null ? { dueDay } : {})
-						}
-					: {}),
-				...((accountType === 'credit_card' || accountType === 'loan') && interestBps !== null
-					? { interestRateBps: interestBps }
-					: {})
-			});
-			accountName = '';
-			opening = 0;
-			await reload();
-			flash({ kind: 'ok', title: 'Account created' });
-		} catch (e) {
-			flash({ kind: 'danger', title: 'Could not create the account', description: errorText(e) });
-		} finally {
-			accountBusy = false;
-		}
+	function openCreate() {
+		editingAccount = null;
+		accountDialogOpen = true;
 	}
 
-	async function submitEntry() {
-		if (entryBusy || amount <= 0) return;
-		entryBusy = true;
-		entryError = null;
-		const clientId = crypto.randomUUID();
+	function openEdit(account: FinanceAccount) {
+		editingAccount = account;
+		accountDialogOpen = true;
+	}
+
+	async function accountSaved(saved: FinanceAccount | null) {
+		editingAccount = null;
+		await reload();
+		flash({ kind: 'ok', title: saved ? 'Account saved' : 'Account archived' });
+	}
+
+	async function entrySaved() {
+		await reload();
+		flash({ kind: 'ok', title: 'Entry recorded' });
+	}
+
+	async function archiveAccount() {
+		const target = archiveTarget;
+		if (!target || archiving) return;
+		archiveTarget = null;
+		archiving = true;
 		try {
-			if (entryKind === 'income') {
-				if (!fromID) throw new Error('choose an account');
-				await client.financeIncomeCreate(workspace.id, {
-					accountId: fromID,
-					amountMinor: Math.abs(amount),
-					occurredOn,
-					description: description.trim(),
-					clientId
-				});
-			} else if (entryKind === 'transfer') {
-				if (!fromID || !toID) throw new Error('choose both accounts');
-				await client.financeTransferCreate(workspace.id, {
-					fromAccountId: fromID,
-					toAccountId: toID,
-					amountMinor: Math.abs(amount),
-					occurredOn,
-					description: description.trim(),
-					clientId
-				});
-			} else {
-				if (!fromID || !liabilityID) throw new Error('choose the source and liability');
-				await client.financeDebtPaymentCreate(workspace.id, {
-					sourceAccountId: fromID,
-					liabilityAccountId: liabilityID,
-					principalMinor: Math.abs(amount),
-					interestMinor: Math.max(0, Math.abs(interest)),
-					occurredOn,
-					description: description.trim(),
-					clientId
-				});
-			}
-			amount = 0;
-			interest = 0;
-			description = '';
+			await client.financeAccountUpdate(target.id, { archived: true }, target.version);
 			await reload();
-			flash({ kind: 'ok', title: 'Entry recorded' });
+			flash({ kind: 'ok', title: 'Account archived' });
 		} catch (e) {
-			entryError = errorText(e);
+			// A stale card version must refresh, so the next attempt carries the
+			// current version instead of repeating the same 409.
+			await reload();
+			flash({ kind: 'danger', title: 'Could not archive the account', description: errorText(e) });
 		} finally {
-			entryBusy = false;
+			archiving = false;
 		}
 	}
 
 	function accountNameOf(id: string): string {
-		return accounts.find((account) => account.id === id)?.name ?? '—';
+		// The accounts endpoint excludes archived rows, so history can point at
+		// an account the list no longer carries. Say so instead of "—".
+		return accounts.find((account) => account.id === id)?.name ?? 'Archived account';
+	}
+
+	function interestLabel(bps: number): string {
+		return `${percentFormat.format(bps / 100)}% interest`;
 	}
 </script>
 
 <div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex items-center gap-1.5">
-			<Wallet size={14} class="text-muted-foreground" />
+			<Wallet size={14} class="text-muted-foreground" aria-hidden="true" />
 			<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 				Accounts & ledger
 			</h3>
@@ -203,7 +169,7 @@
 	{#if loading}
 		<p class="text-xs text-muted-foreground">Loading accounts…</p>
 	{:else if loadError}
-		<p class="text-xs text-danger">{loadError}</p>
+		<p class="text-xs text-danger" role="alert">{loadError}</p>
 	{:else}
 		<div
 			class="flex gap-1 border-b border-border pb-2"
@@ -233,270 +199,300 @@
 				onclick={() => (tab = 'ledger')}>Ledger</button
 			>
 		</div>
+
 		{#if tab === 'accounts'}
 			<div
 				id="accounts-panel"
 				role="tabpanel"
 				aria-labelledby="accounts-tab"
-				class="grid gap-3 md:grid-cols-2"
+				class="flex flex-col gap-4"
 			>
-				<div class="flex flex-col gap-1.5">
-					<h4 class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-						Assets
-					</h4>
-					{#each assets as account (account.id)}
-						<div
-							class="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5"
-						>
-							<span class="text-xs"
-								>{account.name}<span class="ml-1 text-[9px] text-muted-foreground"
-									>{account.type}</span
-								></span
-							>
-							<span class="font-mono text-xs">{format(account.balanceMinor)}</span>
-						</div>
-					{:else}
-						<p class="text-xs text-muted-foreground">No asset accounts.</p>
-					{/each}
-				</div>
-				<div class="flex flex-col gap-1.5">
-					<h4 class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-						Liabilities
-					</h4>
-					{#each liabilities as account (account.id)}
-						<div
-							class="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5"
-						>
-							<span class="text-xs"
-								>{account.name}<span class="ml-1 text-[9px] text-muted-foreground"
-									>{account.type}</span
-								></span
-							>
-							<span class="font-mono text-xs"
-								>{account.balanceMinor > 0
-									? `credit ${format(account.balanceMinor)}`
-									: `owed ${format(Math.abs(account.balanceMinor))}`}</span
-							>
-						</div>
-					{:else}
-						<p class="text-xs text-muted-foreground">No card or loan accounts.</p>
-					{/each}
-				</div>
-			</div>
+				{#if canManage}
+					<div class="flex justify-end">
+						<Button variant="quiet" class="h-9 gap-1.5 rounded-lg px-3" onclick={openCreate}>
+							<Plus size={14} aria-hidden="true" /> Add account
+						</Button>
+					</div>
+				{/if}
 
-			{#if canManage}
-				<form
-					class="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-background p-3"
-					onsubmit={(e) => {
-						e.preventDefault();
-						void createAccount();
-					}}
-				>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Name<Input bind:value={accountName} maxlength={60} class="w-36" /></label
-					>
-					<div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
-						Type
-						<div class="flex flex-wrap gap-1">
-							{#each ['cash', 'bank', 'ewallet', 'credit_card', 'loan'] as option (option)}
-								<button
-									type="button"
-									class="rounded-md border px-2 py-1 text-[10px] {accountType === option
-										? 'border-brand bg-accent'
-										: 'border-border'}"
-									onclick={() => (accountType = option as FinanceAccountType)}
+				<section class="flex flex-col gap-2" aria-labelledby="assets-heading">
+					<div class="flex items-center justify-between gap-2">
+						<h4
+							id="assets-heading"
+							class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase"
+						>
+							Assets
+						</h4>
+						<span class="font-mono text-[10px] text-muted-foreground">{assets.length}</span>
+					</div>
+					{#if assets.length === 0}
+						<p
+							class="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground"
+						>
+							No asset accounts yet.
+						</p>
+					{:else}
+						<div class="grid gap-3 md:grid-cols-2">
+							{#each assets as account (account.id)}
+								{@const Icon = accountIcons[account.type]}
+								<article
+									class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-3.5"
 								>
-									{option}
-								</button>
+									<div class="flex items-start justify-between gap-2">
+										<div class="flex min-w-0 items-center gap-2.5">
+											<span
+												class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-teal"
+											>
+												<Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+											</span>
+											<div class="min-w-0">
+												<p class="truncate text-sm font-medium">{account.name}</p>
+												<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+													{accountTypeLabel(account.type)}
+												</p>
+											</div>
+										</div>
+										{#if canManage}
+											<div class="flex shrink-0 items-center gap-0.5">
+												<Button
+													variant="soft"
+													size="icon-sm"
+													aria-label={`Edit ${account.name}`}
+													onclick={() => openEdit(account)}
+												>
+													<Pencil size={14} aria-hidden="true" />
+												</Button>
+												<Button
+													variant="soft"
+													size="icon-sm"
+													aria-label={`Archive ${account.name}`}
+													onclick={() => (archiveTarget = account)}
+												>
+													<Archive size={14} aria-hidden="true" />
+												</Button>
+											</div>
+										{/if}
+									</div>
+									<div class="flex items-end justify-between gap-2">
+										<div class="min-w-0">
+											<p class="truncate font-mono text-lg font-medium tracking-tight">
+												{format(account.balanceMinor)}
+											</p>
+											<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+												current balance
+											</p>
+										</div>
+										<span class="font-mono text-[10px] text-muted-foreground">
+											{account.currency}
+										</span>
+									</div>
+								</article>
 							{/each}
 						</div>
+					{/if}
+				</section>
+
+				<section class="flex flex-col gap-2" aria-labelledby="liabilities-heading">
+					<div class="flex items-center justify-between gap-2">
+						<h4
+							id="liabilities-heading"
+							class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase"
+						>
+							Liabilities
+						</h4>
+						<span class="font-mono text-[10px] text-muted-foreground">{liabilities.length}</span>
 					</div>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>{accountType === 'credit_card' || accountType === 'loan' ? 'Owed' : 'Opening'}
-						<Input
-							type="number"
-							min="0"
-							step="1"
-							bind:value={opening}
-							class="w-28 font-mono"
-						/></label
-					>
-					{#if accountType === 'credit_card'}
-						<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-							>Limit<Input
-								type="number"
-								min="0"
-								step="1"
-								bind:value={creditLimit}
-								class="w-24 font-mono"
-							/></label
+					{#if liabilities.length === 0}
+						<p
+							class="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground"
 						>
-						<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-							>Statement<Input
-								type="number"
-								min="1"
-								max="28"
-								bind:value={statementDay}
-								class="w-16"
-							/></label
-						>
-						<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-							>Due<Input type="number" min="1" max="28" bind:value={dueDay} class="w-16" /></label
-						>
+							No card or loan accounts yet.
+						</p>
+					{:else}
+						<div class="grid gap-3 md:grid-cols-2">
+							{#each liabilities as account (account.id)}
+								{@const Icon = accountIcons[account.type]}
+								<article
+									class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-3.5"
+								>
+									<div class="flex items-start justify-between gap-2">
+										<div class="flex min-w-0 items-center gap-2.5">
+											<span
+												class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-danger"
+											>
+												<Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+											</span>
+											<div class="min-w-0">
+												<p class="truncate text-sm font-medium">{account.name}</p>
+												<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+													{accountTypeLabel(account.type)}
+												</p>
+											</div>
+										</div>
+										{#if canManage}
+											<div class="flex shrink-0 items-center gap-0.5">
+												<Button
+													variant="soft"
+													size="icon-sm"
+													aria-label={`Edit ${account.name}`}
+													onclick={() => openEdit(account)}
+												>
+													<Pencil size={14} aria-hidden="true" />
+												</Button>
+												<Button
+													variant="soft"
+													size="icon-sm"
+													aria-label={`Archive ${account.name}`}
+													onclick={() => (archiveTarget = account)}
+												>
+													<Archive size={14} aria-hidden="true" />
+												</Button>
+											</div>
+										{/if}
+									</div>
+									<div class="flex items-end justify-between gap-2">
+										<div class="min-w-0">
+											<p
+												class="truncate font-mono text-lg font-medium tracking-tight {account.balanceMinor >
+												0
+													? 'text-accent-teal'
+													: 'text-danger'}"
+											>
+												{account.balanceMinor > 0
+													? `credit ${format(account.balanceMinor)}`
+													: `owed ${format(Math.abs(account.balanceMinor))}`}
+											</p>
+											<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+												{account.balanceMinor > 0 ? 'credit balance' : 'outstanding'}
+											</p>
+										</div>
+										<span class="font-mono text-[10px] text-muted-foreground">
+											{account.currency}
+										</span>
+									</div>
+									{#if account.creditLimitMinor !== null || account.statementDay !== null || account.dueDay !== null || account.interestRateBps !== null}
+										<div
+											class="flex flex-wrap gap-1.5 border-t border-border pt-2 text-[10px] text-muted-foreground"
+										>
+											{#if account.creditLimitMinor !== null}
+												<span class="rounded-sm bg-accent px-1.5 py-0.5">
+													Limit {format(account.creditLimitMinor)}
+												</span>
+											{/if}
+											{#if account.statementDay !== null}
+												<span class="rounded-sm bg-accent px-1.5 py-0.5">
+													Statement day {account.statementDay}
+												</span>
+											{/if}
+											{#if account.dueDay !== null}
+												<span class="rounded-sm bg-accent px-1.5 py-0.5">
+													Due day {account.dueDay}
+												</span>
+											{/if}
+											{#if account.interestRateBps !== null}
+												<span class="rounded-sm bg-accent px-1.5 py-0.5">
+													{interestLabel(account.interestRateBps)}
+												</span>
+											{/if}
+										</div>
+									{/if}
+								</article>
+							{/each}
+						</div>
 					{/if}
-					{#if accountType === 'credit_card' || accountType === 'loan'}
-						<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-							>Interest bps<Input
-								type="number"
-								min="0"
-								step="1"
-								bind:value={interestBps}
-								class="w-20"
-							/></label
-						>
-					{/if}
-					<Button
-						type="submit"
-						variant="primary"
-						size="xs"
-						disabled={accountBusy || !accountName.trim()}
-					>
-						<Plus size={14} /> Add account
-					</Button>
-				</form>
-			{/if}
+				</section>
+			</div>
 		{:else}
 			<div
 				id="ledger-panel"
 				role="tabpanel"
 				aria-labelledby="ledger-tab"
-				class="flex flex-col gap-2"
+				class="flex flex-col gap-3"
 			>
-				{#if canWrite && accounts.length > 0}
-					<div class="flex flex-col gap-2 border-t border-border pt-3">
-						<div class="flex flex-wrap items-center gap-1">
-							{#each [{ id: 'income', label: 'Income' }, { id: 'transfer', label: 'Transfer' }, { id: 'debt', label: 'Debt payment' }] as option (option.id)}
-								<button
-									type="button"
-									class="rounded-md border px-2 py-1 text-[11px] {entryKind === option.id
-										? 'border-brand bg-accent'
-										: 'border-border'}"
-									onclick={() => (entryKind = option.id as 'income' | 'transfer' | 'debt')}
-								>
-									{option.label}
-								</button>
-							{/each}
-						</div>
-						<form
-							class="flex flex-wrap items-end gap-2"
-							onsubmit={(e) => {
-								e.preventDefault();
-								void submitEntry();
-							}}
-						>
-							<div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
-								{entryKind === 'debt' ? 'From' : entryKind === 'transfer' ? 'From' : 'Account'}
-								<div class="flex flex-wrap gap-1">
-									{#each accounts as account (account.id)}
-										<button
-											type="button"
-											class="rounded-md border px-1.5 py-0.5 text-[10px] {fromID === account.id
-												? 'border-brand bg-accent'
-												: 'border-border'}"
-											onclick={() => (fromID = account.id)}
-										>
-											{account.name}
-										</button>
-									{/each}
-								</div>
-							</div>
-							{#if entryKind !== 'income'}
-								<div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
-									{entryKind === 'debt' ? 'Liability' : 'To'}
-									<div class="flex flex-wrap gap-1">
-										{#each entryKind === 'debt' ? liabilities : accounts as account (account.id)}
-											<button
-												type="button"
-												class="rounded-md border px-1.5 py-0.5 text-[10px] {(entryKind === 'debt'
-													? liabilityID
-													: toID) === account.id
-													? 'border-brand bg-accent'
-													: 'border-border'}"
-												onclick={() =>
-													entryKind === 'debt' ? (liabilityID = account.id) : (toID = account.id)}
-											>
-												{account.name}
-											</button>
-										{/each}
-									</div>
-								</div>
-							{/if}
-							<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-								>{entryKind === 'debt' ? 'Principal' : 'Amount'}
-								<Input
-									type="number"
-									min="0"
-									step="1"
-									bind:value={amount}
-									class="w-28 font-mono"
-								/></label
-							>
-							{#if entryKind === 'debt'}
-								<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-									>Interest<Input
-										type="number"
-										min="0"
-										step="1"
-										bind:value={interest}
-										class="w-24 font-mono"
-									/></label
-								>
-							{/if}
-							<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-								>Date<Input type="date" bind:value={occurredOn} /></label
-							>
-							<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-								>Description<Input bind:value={description} maxlength={200} class="w-44" /></label
-							>
-							<Button type="submit" variant="primary" size="xs" disabled={entryBusy || amount <= 0}>
-								Record
-							</Button>
-						</form>
-						{#if entryError}
-							<p class="text-xs text-danger">{entryError}</p>
-						{/if}
-					</div>
-				{/if}
-
-				<div class="flex flex-col gap-1.5 border-t border-border pt-3">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h4 class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
 						Recent ledger
 					</h4>
-					{#if ledger.length === 0}
-						<p class="text-xs text-muted-foreground">No money movement yet.</p>
-					{:else}
-						<ul class="divide-y divide-border rounded-md border border-border">
-							{#each ledger as entry (entry.id)}
-								<li class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
-									<span class="flex min-w-0 flex-col">
-										<span class="truncate text-xs">{entry.description || entry.kind}</span>
-										<span class="text-[10px] text-muted-foreground"
-											>{entry.occurredOn} · {accountNameOf(entry.accountId)} · {entry.kind}</span
-										>
-									</span>
-									<span
-										class="font-mono text-xs {entry.amountMinor < 0
-											? 'text-danger'
-											: 'text-foreground'}"
-									>
-										{entry.amountMinor > 0 ? '+' : ''}{format(entry.amountMinor)}
-									</span>
-								</li>
-							{/each}
-						</ul>
+					{#if canWrite && accounts.length > 0}
+						<Button
+							variant="quiet"
+							class="h-9 gap-1.5 rounded-lg px-3"
+							onclick={() => (entryDialogOpen = true)}
+						>
+							<Plus size={14} aria-hidden="true" /> Record entry
+						</Button>
 					{/if}
 				</div>
+
+				{#if ledger.length === 0}
+					<p
+						class="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground"
+					>
+						No money movement yet.
+					</p>
+				{:else}
+					<ul class="divide-y divide-border rounded-md border border-border">
+						{#each ledger as entry (entry.id)}
+							<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+								<span class="flex min-w-0 flex-col gap-0.5">
+									<span class="truncate text-sm">
+										{entry.description || ledgerKindLabel(entry.kind)}
+									</span>
+									<span
+										class="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"
+									>
+										<span class="rounded-sm bg-accent px-1.5 py-0.5">
+											{ledgerKindLabel(entry.kind)}
+										</span>
+										<span class="font-mono">{entry.occurredOn}</span>
+										<span aria-hidden="true">·</span>
+										<span class="truncate">{accountNameOf(entry.accountId)}</span>
+										{#if entry.counterAccountId}
+											<span class="truncate">→ {accountNameOf(entry.counterAccountId)}</span>
+										{/if}
+									</span>
+								</span>
+								<span
+									class="font-mono text-sm {entry.amountMinor < 0
+										? 'text-danger'
+										: 'text-foreground'}"
+								>
+									{entry.amountMinor > 0 ? '+' : ''}{format(entry.amountMinor)}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 		{/if}
 	{/if}
 </div>
+
+<AccountDialog
+	bind:open={accountDialogOpen}
+	{workspace}
+	account={editingAccount}
+	onSaved={(saved) => void accountSaved(saved)}
+	onClose={() => {
+		accountDialogOpen = false;
+		editingAccount = null;
+	}}
+/>
+
+<LedgerEntryDialog
+	bind:open={entryDialogOpen}
+	{workspace}
+	{accounts}
+	onSaved={() => void entrySaved()}
+	onClose={() => (entryDialogOpen = false)}
+/>
+
+{#if archiveTarget}
+	<Confirm
+		heading={`Archive ${archiveTarget.name}?`}
+		description="The account leaves the lists and new entries stop. Its ledger history stays."
+		confirmLabel="Archive account"
+		onConfirm={() => void archiveAccount()}
+		onClose={() => (archiveTarget = null)}
+	/>
+{/if}
