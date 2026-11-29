@@ -1509,10 +1509,6 @@
 					<ExpensesList
 						workspace={selected}
 						revision={expenseRevision}
-						onNew={() => {
-							editingExpense = null;
-							expenseDialogOpen = true;
-						}}
 						onEdit={(expense) => {
 							editingExpense = expense;
 							expenseDialogOpen = true;

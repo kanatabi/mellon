@@ -1,23 +1,54 @@
 <script lang="ts">
-	import { Pencil, Plus, Receipt, Trash2 } from 'lucide-svelte';
+	import {
+		ArrowDownWideNarrow,
+		ArrowUpWideNarrow,
+		Pencil,
+		Receipt,
+		Search,
+		Trash2,
+		X
+	} from 'lucide-svelte';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
 	import type { FinanceExpense, FinanceWorkspace } from '#lib/api/types.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import DataTable from '#lib/components/ui/data-table/data-table.svelte';
+	import type { DataTableColumn, DataTableGroup } from '#lib/components/ui/data-table/types.ts';
+	import Input from '#lib/components/ui/input/input.svelte';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
 	interface Props {
 		workspace: FinanceWorkspace;
 		revision?: number;
-		onNew: () => void;
 		onEdit: (expense: FinanceExpense) => void;
 	}
 
-	let { workspace, revision = 0, onNew, onEdit }: Props = $props();
+	let { workspace, revision = 0, onEdit }: Props = $props();
 	const canWrite = $derived(workspace.permissions.expenseWrite);
 	const canRead = $derived(workspace.permissions.expenseRead);
 	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
+
+	const dateFormat = new Intl.DateTimeFormat('en-GB', {
+		day: '2-digit',
+		month: 'short',
+		year: 'numeric'
+	});
+
+	function formatDate(value: string): string {
+		const parsed = new Date(`${value}T00:00:00`);
+		return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed);
+	}
+
+	type GroupBy = 'date' | 'category' | 'plan' | 'account';
+
+	const GROUP_ITEMS: Array<{ value: GroupBy; label: string }> = [
+		{ value: 'date', label: 'Date' },
+		{ value: 'category', label: 'Category' },
+		{ value: 'plan', label: 'Plan' },
+		{ value: 'account', label: 'Account' }
+	];
 
 	let expenses = $state<FinanceExpense[]>([]);
 	let loading = $state(true);
@@ -28,12 +59,18 @@
 	let deleteBusy = $state(false);
 	let deleteTarget = $state<FinanceExpense | null>(null);
 
+	let query = $state('');
+	let groupBy = $state<GroupBy>('date');
+	let sortDirection = $state<'asc' | 'desc'>('desc');
+	let collapsedGroups = $state<string[]>([]);
+
 	$effect(() => {
 		const id = workspace.id;
 		const rev = revision;
 		const gen = ++generation;
 		expenses = [];
 		nextCursor = '';
+		loadingMore = false;
 		error = null;
 		loading = true;
 		if (!canRead) {
@@ -41,6 +78,17 @@
 			return;
 		}
 		void load(id, rev, gen);
+	});
+
+	// A workspace switch is a new ledger: the old search and collapsed groups
+	// do not describe it. (Revision bumps keep the reader's filters.)
+	let currentWorkspaceId: string | null = null;
+	$effect(() => {
+		const id = workspace.id;
+		if (id === currentWorkspaceId) return;
+		currentWorkspaceId = id;
+		query = '';
+		collapsedGroups = [];
 	});
 
 	async function load(id: string, _rev: number, gen: number) {
@@ -73,8 +121,16 @@
 			if (gen !== generation) return;
 			flash({ kind: 'danger', title: 'Could not load more expenses', description: errorText(e) });
 		} finally {
-			if (gen === generation) loadingMore = false;
+			// The generation guard protects the list, not this flag: a revision
+			// load that superseded this page must not strand the button busy.
+			loadingMore = false;
 		}
+	}
+
+	function retry() {
+		loading = true;
+		error = null;
+		void load(workspace.id, revision, ++generation);
 	}
 
 	async function remove() {
@@ -99,7 +155,231 @@
 			deleteBusy = false;
 		}
 	}
+
+	const needle = $derived(query.trim().toLowerCase());
+	const filtered = $derived.by(() => {
+		if (!needle) return expenses;
+		return expenses.filter((expense) =>
+			[expense.description, expense.planName, expense.accountName, expense.primaryCategory].some(
+				(value) => value.toLowerCase().includes(needle)
+			)
+		);
+	});
+
+	const categoryNames = $derived(
+		new Map(expenses.map((expense) => [expense.primaryCategoryId, expense.primaryCategory]))
+	);
+	const planNames = $derived(
+		new Map(expenses.map((expense) => [expense.planId, expense.planName]))
+	);
+	const accountNames = $derived(
+		new Map(expenses.map((expense) => [expense.accountId, expense.accountName]))
+	);
+
+	const columns: DataTableColumn<FinanceExpense>[] = [
+		{
+			id: 'date',
+			header: 'Date',
+			cell: (expense) => formatDate(expense.occurredOn),
+			sortValue: (expense) => expense.occurredOn,
+			class: 'whitespace-nowrap font-mono text-[11px]',
+			headClass: 'w-24'
+		},
+		{
+			id: 'description',
+			header: 'Description',
+			cell: (expense) => expense.description,
+			subtext: (expense) => [expense.planName, expense.accountName].filter(Boolean).join(' · ')
+		},
+		{ id: 'category', header: 'Category', cell: (expense) => expense.primaryCategory },
+		{ id: 'account', header: 'Account', cell: (expense) => expense.accountName },
+		{
+			id: 'items',
+			header: 'Items',
+			cell: (expense) => expense.itemCount ?? expense.items.length,
+			align: 'right',
+			class: 'font-mono text-[11px]',
+			headClass: 'text-right'
+		},
+		{
+			id: 'amount',
+			header: 'Amount',
+			cell: (expense) => format(expense.totalMinor),
+			align: 'right',
+			class: 'font-mono text-xs',
+			headClass: 'text-right'
+		}
+	];
+
+	const groupSummary = (rows: FinanceExpense[]) =>
+		`${rows.length} ${rows.length === 1 ? 'expense' : 'expenses'} · ${format(
+			rows.reduce((sum, expense) => sum + expense.totalMinor, 0)
+		)}`;
+
+	const groups = $derived<DataTableGroup<FinanceExpense>[]>([
+		{
+			value: 'date',
+			label: 'Date',
+			key: (expense) => expense.occurredOn,
+			labelFor: (key) => formatDate(key),
+			summary: groupSummary
+		},
+		{
+			value: 'category',
+			label: 'Category',
+			key: (expense) => expense.primaryCategoryId,
+			labelFor: (key) => categoryNames.get(key) ?? key,
+			summary: groupSummary
+		},
+		{
+			value: 'plan',
+			label: 'Plan',
+			key: (expense) => expense.planId,
+			labelFor: (key) => planNames.get(key) ?? key,
+			summary: groupSummary
+		},
+		{
+			value: 'account',
+			label: 'Account',
+			key: (expense) => expense.accountId,
+			labelFor: (key) => accountNames.get(key) ?? key,
+			summary: groupSummary
+		}
+	]);
 </script>
+
+{#snippet toolbar()}
+	<div class="relative min-w-0 flex-1 sm:max-w-72">
+		<Search
+			size={13}
+			class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+		/>
+		<Input
+			bind:value={query}
+			placeholder="Search expenses…"
+			aria-label="Search expenses"
+			class="h-8 w-full rounded-lg pr-7 pl-7 text-xs"
+		/>
+		{#if query}
+			<button
+				type="button"
+				class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
+				aria-label="Clear search"
+				onclick={() => (query = '')}><X size={12} /></button
+			>
+		{/if}
+	</div>
+	<Select.Root
+		type="single"
+		items={GROUP_ITEMS}
+		value={groupBy}
+		onValueChange={(next) => {
+			if (!next) return;
+			groupBy = next as GroupBy;
+			collapsedGroups = [];
+		}}
+	>
+		<Select.Trigger
+			aria-label="Group expenses by"
+			class="h-8 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs"
+		>
+			<Select.Value placeholder="Group by" />
+		</Select.Trigger>
+		<Select.Content>
+			{#each GROUP_ITEMS as item (item.value)}
+				<Select.Item value={item.value} label={item.label} />
+			{/each}
+		</Select.Content>
+	</Select.Root>
+	<Button
+		variant="quiet"
+		size="xs"
+		aria-label={`Sort by date ${sortDirection === 'desc' ? 'ascending' : 'descending'}`}
+		onclick={() => (sortDirection = sortDirection === 'asc' ? 'desc' : 'asc')}
+	>
+		{#if sortDirection === 'desc'}
+			<ArrowDownWideNarrow size={13} />
+		{:else}
+			<ArrowUpWideNarrow size={13} />
+		{/if}
+		<span class="hidden sm:inline">{sortDirection === 'desc' ? 'Newest' : 'Oldest'}</span>
+	</Button>
+{/snippet}
+
+{#snippet empty()}
+	<div class="rounded-lg border border-dashed border-border p-6 text-center">
+		{#if needle}
+			<p class="text-sm font-medium">No expenses match “{query.trim()}”</p>
+			<p class="mt-1 text-xs text-muted-foreground">Clear the search to see the whole ledger.</p>
+		{:else}
+			<p class="text-sm font-medium">No expenses yet</p>
+			<p class="mt-1 text-xs text-muted-foreground">Add the first expense to start the ledger.</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet rowActions(expense: FinanceExpense)}
+	{#if canWrite}
+		<div class="flex items-center justify-end gap-1">
+			<button
+				type="button"
+				class="text-muted-foreground hover:text-foreground"
+				aria-label={`Edit ${expense.description}`}
+				onclick={() => onEdit(expense)}><Pencil size={13} /></button
+			>
+			<button
+				type="button"
+				class="text-muted-foreground hover:text-danger"
+				aria-label={`Delete ${expense.description}`}
+				onclick={() => (deleteTarget = expense)}><Trash2 size={13} /></button
+			>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet mobileRow(expense: FinanceExpense)}
+	<article class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+		<div class="flex items-start justify-between gap-2">
+			<div class="min-w-0">
+				<p class="truncate text-sm font-medium">{expense.description}</p>
+				<p class="mt-0.5 text-[10px] text-muted-foreground">
+					{formatDate(expense.occurredOn)} · {expense.primaryCategory} · {expense.itemCount ??
+						expense.items.length} item{expense.itemCount === 1 ? '' : 's'}
+				</p>
+				<p class="truncate text-[10px] text-muted-foreground">
+					{expense.planName} · {expense.accountName}
+				</p>
+			</div>
+			<span class="shrink-0 font-mono text-sm">{format(expense.totalMinor)}</span>
+		</div>
+		{#if canWrite}
+			<div class="flex items-center justify-end gap-1">
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground"
+					aria-label={`Edit ${expense.description}`}
+					onclick={() => onEdit(expense)}><Pencil size={13} /></button
+				>
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-danger"
+					aria-label={`Delete ${expense.description}`}
+					onclick={() => (deleteTarget = expense)}><Trash2 size={13} /></button
+				>
+			</div>
+		{/if}
+	</article>
+{/snippet}
+
+{#snippet footer()}
+	{#if nextCursor}
+		<div class="flex justify-center">
+			<Button variant="outline" size="xs" disabled={loadingMore} onclick={() => void loadMore()}>
+				{loadingMore ? 'Loading…' : 'Load more'}
+			</Button>
+		</div>
+	{/if}
+{/snippet}
 
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center justify-between gap-2">
@@ -107,67 +387,49 @@
 			<Receipt size={14} class="text-muted-foreground" />
 			<h2 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Expenses</h2>
 		</div>
-		{#if canWrite}
-			<Button variant="primary" size="xs" onclick={onNew}><Plus size={14} /> New expense</Button>
-		{/if}
+		<span class="flex items-center gap-1 text-[10px] text-muted-foreground">
+			{expenses.length}{nextCursor ? '+' : ''} expense{expenses.length === 1 ? '' : 's'} loaded
+			{#if nextCursor}
+				<span class="rounded-sm border border-border px-1 py-px text-[9px] tracking-wide uppercase">
+					partial
+				</span>
+			{/if}
+		</span>
 	</div>
 
 	{#if loading}
 		<p class="text-xs text-muted-foreground">Loading expenses…</p>
 	{:else if error}
-		<p class="text-xs text-danger">{error}</p>
+		<div class="flex flex-wrap items-center gap-2">
+			<p class="text-xs text-danger">{error}</p>
+			<Button variant="quiet" size="xs" onclick={retry}>Retry</Button>
+		</div>
 	{:else if !canRead}
 		<p class="text-xs text-muted-foreground">Reading expenses needs finance:expense.read.</p>
-	{:else if expenses.length === 0}
-		<div class="rounded-lg border border-dashed border-border p-6 text-center">
-			<p class="text-sm font-medium">No expenses yet</p>
-			<p class="mt-1 text-xs text-muted-foreground">Add the first basket to start the ledger.</p>
-		</div>
 	{:else}
-		<ul class="divide-y divide-border rounded-lg border border-border bg-card">
-			{#each expenses as expense (expense.id)}
-				<li class="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-					<span class="flex min-w-0 flex-col">
-						<span class="truncate text-sm">{expense.description}</span>
-						<span class="text-[11px] text-muted-foreground">
-							{expense.occurredOn} · {expense.planName} · {expense.accountName} · {expense.itemCount ??
-								expense.items.length} item(s)
-						</span>
-					</span>
-					<span class="flex items-center gap-2">
-						<span class="font-mono text-sm">{format(expense.totalMinor)}</span>
-						{#if canWrite}
-							<button
-								type="button"
-								class="text-muted-foreground hover:text-foreground"
-								aria-label={`Edit ${expense.description}`}
-								onclick={() => onEdit(expense)}><Pencil size={14} /></button
-							>
-							<button
-								type="button"
-								class="text-muted-foreground hover:text-danger"
-								aria-label={`Delete ${expense.description}`}
-								onclick={() => (deleteTarget = expense)}><Trash2 size={14} /></button
-							>
-						{/if}
-					</span>
-				</li>
-			{/each}
-		</ul>
-		{#if nextCursor}
-			<div class="flex justify-center">
-				<Button variant="outline" size="xs" disabled={loadingMore} onclick={() => void loadMore()}>
-					{loadingMore ? 'Loading…' : 'Load more'}
-				</Button>
-			</div>
-		{/if}
+		<DataTable
+			rows={filtered}
+			{columns}
+			{groups}
+			{groupBy}
+			sortKey="date"
+			bind:sortDirection
+			bind:collapsedGroups
+			getRowId={(expense) => expense.id}
+			{toolbar}
+			{empty}
+			{rowActions}
+			{mobileRow}
+			{footer}
+			caption="Expenses"
+		/>
 	{/if}
 </div>
 
 {#if deleteTarget}
 	<Confirm
 		heading={`Delete “${deleteTarget.description}”?`}
-		description="The basket disappears and its ledger entry is reversed; the account balance returns to before the purchase."
+		description="The expense disappears and its ledger entry is reversed; the account balance returns to before the purchase."
 		confirmLabel="Delete"
 		onConfirm={() => void remove()}
 		onClose={() => (deleteTarget = null)}
