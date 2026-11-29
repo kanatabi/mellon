@@ -303,6 +303,25 @@ describe('fetch-adapter — two stub bases, per route class', () => {
 		expect(new Headers(calls[0].init?.headers).get('If-Match')).toBeNull();
 	});
 
+	it('finance delete without a version sends no If-Match header', async () => {
+		const calls: { url: string; init?: RequestInit }[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				calls.push({ url: String(input), init });
+				return new Response(JSON.stringify({ error: 'If-Match required' }), { status: 428 });
+			})
+		);
+		const a = api();
+		await expect(a.financeBudgetLineDelete('l1')).rejects.toMatchObject({ status: 428 });
+		await expect(a.financeBudgetSubItemDelete('s1')).rejects.toMatchObject({ status: 428 });
+		expect(calls).toHaveLength(2);
+		for (const call of calls) {
+			expect(call.init?.method).toBe('DELETE');
+			expect(new Headers(call.init?.headers).get('If-Match')).toBeNull();
+		}
+	});
+
 	it('tasks land on CMS_URL, notifications on ADMIN_URL; the timezone header rides the two day reads', async () => {
 		stub();
 		const a = api();

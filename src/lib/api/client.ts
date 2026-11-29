@@ -30,6 +30,8 @@ import type {
 	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceBudgetSubItem,
+	FinanceBudgetSubItemInput,
 	FinanceContribution,
 	FinanceContributionPage,
 	FinanceContributionQuery,
@@ -600,7 +602,28 @@ export const client: AdminApi = {
 	financeBudgetLineDelete: (id, expectedVersion) =>
 		call<void>(`/finance/v1/budget-lines/${encodeURIComponent(id)}`, {
 			method: 'DELETE',
-			headers: { 'If-Match': String(expectedVersion) }
+			...(expectedVersion === undefined ? {} : { headers: { 'If-Match': String(expectedVersion) } })
+		}),
+	financeBudgetSubItemCreate: (periodId, lineId, input: FinanceBudgetSubItemInput) =>
+		call<{ subItem: FinanceBudgetSubItem }>(
+			`/finance/v1/periods/${encodeURIComponent(periodId)}/budget-lines/${encodeURIComponent(lineId)}/subitems`,
+			{ method: 'POST', body: JSON.stringify(input) }
+		).then((r) => r.subItem),
+	financeBudgetSubItemUpdate: (id, amountMinor, expectedVersion) =>
+		call<{ subItem: FinanceBudgetSubItem }>(
+			`/finance/v1/budget-subitems/${encodeURIComponent(id)}`,
+			{
+				method: 'PATCH',
+				...(expectedVersion === undefined
+					? {}
+					: { headers: { 'If-Match': String(expectedVersion) } }),
+				body: JSON.stringify({ amountMinor })
+			}
+		).then((r) => r.subItem),
+	financeBudgetSubItemDelete: (id, expectedVersion) =>
+		call<void>(`/finance/v1/budget-subitems/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			...(expectedVersion === undefined ? {} : { headers: { 'If-Match': String(expectedVersion) } })
 		}),
 	financeCopyLastPeriod: (periodId) =>
 		call<{ created: number; skipped: number }>(

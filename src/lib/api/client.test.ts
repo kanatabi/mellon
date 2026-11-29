@@ -139,6 +139,21 @@ describe('browser client finance surface — version + errors', () => {
 		expect(e.status).toBe(409);
 		expect(e.details).toEqual({ currentVersion: 4 });
 	});
+
+	it('omits If-Match on budget-line and sub-item deletes without a version', async () => {
+		stub(428, { error: 'If-Match (or expectedVersion) is required' });
+		await client.financeBudgetLineDelete('l1').catch(() => {});
+		await client.financeBudgetSubItemDelete('s1').catch(() => {});
+		expect(sent).toHaveLength(2);
+		expect(sent.map((call) => call.ifMatch)).toEqual([null, null]);
+	});
+
+	it('sends If-Match on versioned budget-line and sub-item deletes', async () => {
+		stub();
+		await client.financeBudgetLineDelete('l1', 3);
+		await client.financeBudgetSubItemDelete('s1', 4);
+		expect(sent.map((call) => call.ifMatch)).toEqual(['3', '4']);
+	});
 });
 
 describe('browser client finance replay envelope', () => {

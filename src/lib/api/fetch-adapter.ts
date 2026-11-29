@@ -51,6 +51,8 @@ import type {
 	FinanceAccountCreate,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceBudgetSubItem,
+	FinanceBudgetSubItemInput,
 	FinanceContribution,
 	FinanceContributionPage,
 	FinanceContributionQuery,
@@ -764,7 +766,29 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 		financeBudgetLineDelete: (id, expectedVersion) =>
 			call<void>('DELETE', `/admin/finance/v1/budget-lines/${enc(id)}`, {
 				op: 'finance.budget.lines.delete',
-				headers: { 'If-Match': String(expectedVersion) }
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}),
+		financeBudgetSubItemCreate: (periodId, lineId, input: FinanceBudgetSubItemInput) =>
+			call<{ subItem: FinanceBudgetSubItem }>(
+				'POST',
+				`/admin/finance/v1/periods/${enc(periodId)}/budget-lines/${enc(lineId)}/subitems`,
+				{ op: 'finance.budget.subitems.create', body: input }
+			).then((r) => r.subItem),
+		financeBudgetSubItemUpdate: (id, amountMinor, expectedVersion) =>
+			call<{ subItem: FinanceBudgetSubItem }>(
+				'PATCH',
+				`/admin/finance/v1/budget-subitems/${enc(id)}`,
+				{
+					op: 'finance.budget.subitems.update',
+					body: { amountMinor },
+					headers:
+						expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+				}
+			).then((r) => r.subItem),
+		financeBudgetSubItemDelete: (id, expectedVersion) =>
+			call<void>('DELETE', `/admin/finance/v1/budget-subitems/${enc(id)}`, {
+				op: 'finance.budget.subitems.delete',
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
 			}),
 		financeCopyLastPeriod: (periodId) =>
 			call<{ created: number; skipped: number }>(

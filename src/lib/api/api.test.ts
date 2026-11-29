@@ -2983,6 +2983,697 @@ describe('finance twin (M1)', () => {
 		expect((await api.financeBudget(january.id)).lines).toHaveLength(0);
 	});
 
+	it('M9 plan targets round-trip and sub-items derive the line total', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const targetDate = monthStart(6);
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0),
+			targetMinor: 30_000_000,
+			targetDate
+		});
+		expect(plan).toMatchObject({ targetMinor: 30_000_000, targetDate });
+		expect(await api.financePlanGet(plan.id)).toMatchObject({
+			targetMinor: 30_000_000,
+			targetDate
+		});
+		const retargeted = await api.financePlanUpdate(
+			plan.id,
+			{ targetMinor: 45_000_000, targetDate: monthStart(12) },
+			plan.version
+		);
+		expect(retargeted).toMatchObject({
+			targetMinor: 45_000_000,
+			targetDate: monthStart(12),
+			version: plan.version + 1
+		});
+		// null is not a clear value: like an omitted field it keeps the target.
+		const kept = await api.financePlanUpdate(
+			plan.id,
+			{ targetMinor: null, targetDate: null },
+			retargeted.version
+		);
+		expect(kept).toMatchObject({
+			targetMinor: 45_000_000,
+			targetDate: monthStart(12),
+			version: retargeted.version + 1
+		});
+		await expect(
+			api.financePlanUpdate(plan.id, { targetMinor: -1 }, kept.version)
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financePlanUpdate(plan.id, { targetDate: '2027-02-30' }, kept.version)
+		).rejects.toMatchObject({ status: 400 });
+		// Lumen's pointer patch clears via 0/empty, not JSON null.
+		const cleared = await api.financePlanUpdate(
+			plan.id,
+			{ targetMinor: 0, targetDate: '' },
+			kept.version
+		);
+		expect(cleared).toMatchObject({ targetMinor: null, targetDate: null });
+
+		const transport = await api.financeCategoryCreate(plan.id, {
+			name: 'Transport',
+			recurring: true
+		});
+		const period = (await api.financePeriods(plan.id))[0];
+		const line = await api.financeBudgetLineCreate(period.id, {
+			kind: 'expense',
+			categoryId: transport.id,
+			amountMinor: 1_500_000
+		});
+		expect(line.subItems).toEqual([]);
+
+		const fuel = await api.financeBudgetSubItemCreate(period.id, line.id, {
+			name: 'Fuel',
+			amountMinor: 1_000_000
+		});
+		expect(fuel).toMatchObject({
+			periodId: period.id,
+			categoryId: transport.id,
+			name: 'Fuel',
+			amountMinor: 1_000_000,
+			sortOrder: 0,
+			version: 1
+		});
+		expect(fuel.categoryItemId).toEqual(expect.any(String));
+		// The first child replaces the free category amount with its sum;
+		// the caller preserved 1.5m above only by choosing its children.
+		let derived = (await api.financeBudget(period.id)).lines.find((row) => row.id === line.id)!;
+		expect(derived.amountMinor).toBe(1_000_000);
+
+		const parking = await api.financeBudgetSubItemCreate(period.id, line.id, {
+			name: 'Parking',
+			amountMinor: 500_000,
+			sortOrder: 1
+		});
+		expect(parking.categoryItemId).not.toBe(fuel.categoryItemId);
+		let budget = await api.financeBudget(period.id);
+		derived = budget.lines.find((row) => row.id === line.id)!;
+		expect(derived.amountMinor).toBe(1_500_000);
+		expect(derived.subItems.map((item) => item.name)).toEqual(['Fuel', 'Parking']);
+		expect(derived.version).toBe(line.version + 2);
+		expect(budget.allocatedMinor).toBe(1_500_000);
+
+		const updated = await api.financeBudgetSubItemUpdate(parking.id, 400_000, parking.version);
+		expect(updated).toMatchObject({ amountMinor: 400_000, version: parking.version + 1 });
+		budget = await api.financeBudget(period.id);
+		derived = budget.lines.find((row) => row.id === line.id)!;
+		expect(derived.amountMinor).toBe(1_400_000);
+		// A derived amount is accepted unchanged, and the PATCH response carries
+		// the line's current children (not an empty array).
+		const patched = await api.financeBudgetLineUpdate(
+			line.id,
+			derived.amountMinor,
+			false,
+			derived.version
+		);
+		expect(patched).toMatchObject({ amountMinor: 1_400_000, recurring: false });
+		expect(patched.subItems.map((item) => item.id)).toEqual(
+			derived.subItems.map((item) => item.id)
+		);
+		// While children exist the category amount is read-only.
+		await expect(
+			api.financeBudgetLineUpdate(line.id, 2_000_000, undefined, derived.version)
+		).rejects.toMatchObject({ status: 409 });
+
+		await api.financeBudgetSubItemDelete(parking.id, updated.version);
+		budget = await api.financeBudget(period.id);
+		derived = budget.lines.find((row) => row.id === line.id)!;
+		expect(derived.amountMinor).toBe(1_000_000);
+		expect(derived.subItems.map((item) => item.id)).toEqual([fuel.id]);
+	});
+
+	it('M9 line delete cascades allocations; re-creating the line starts clean', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: '2027-01-10'
+		});
+		const transport = await api.financeCategoryCreate(plan.id, {
+			name: 'Transport',
+			recurring: true
+		});
+		const january = (await api.financePeriods(plan.id))[0];
+		const line = await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: transport.id,
+			amountMinor: 1_500_000
+		});
+		const fuel = await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Fuel',
+			amountMinor: 1_000_000
+		});
+		await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Parking',
+			amountMinor: 500_000
+		});
+
+		const current = (await api.financeBudget(january.id)).lines[0];
+		await expect(api.financeBudgetLineDelete(line.id)).rejects.toMatchObject({ status: 428 });
+		await expect(api.financeBudgetLineDelete(line.id, current.version - 1)).rejects.toMatchObject({
+			status: 409
+		});
+		await api.financeBudgetLineDelete(line.id, current.version);
+		const emptied = await api.financeBudget(january.id);
+		expect(emptied.lines).toEqual([]);
+		expect(emptied.allocatedMinor).toBe(0);
+
+		// The catalog is plan-level and survives; a fresh line carries the
+		// caller amount with no inherited allocations.
+		const recreated = await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: transport.id,
+			amountMinor: 250_000
+		});
+		expect(recreated).toMatchObject({
+			amountMinor: 250_000,
+			recurring: true,
+			subItems: []
+		});
+		const refuel = await api.financeBudgetSubItemCreate(january.id, recreated.id, {
+			name: 'fuel',
+			amountMinor: 200_000
+		});
+		expect(refuel.categoryItemId).toBe(fuel.categoryItemId);
+		expect(refuel.name).toBe('Fuel');
+		await expect(api.financeBudgetSubItemDelete(refuel.id)).rejects.toMatchObject({ status: 428 });
+	});
+
+	it('M9 budget copy carries sub-item allocations into the next period', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: '2027-01-10',
+			budgetCopyMode: 'none'
+		});
+		const transport = await api.financeCategoryCreate(plan.id, {
+			name: 'Transport',
+			recurring: true
+		});
+		const january = (await api.financePeriods(plan.id))[0];
+		const line = await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: transport.id,
+			amountMinor: 1_500_000
+		});
+		const fuel = await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Fuel',
+			amountMinor: 1_000_000
+		});
+		const parking = await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Parking',
+			amountMinor: 500_000
+		});
+
+		await api.financeEnsurePeriods(plan.id, '2027-02-28');
+		const february = (await api.financePeriods(plan.id))[1];
+		expect((await api.financeBudget(february.id)).lines).toHaveLength(0);
+		expect(await api.financeCopyLastPeriod(february.id)).toEqual({ created: 1, skipped: 0 });
+
+		const copied = (await api.financeBudget(february.id)).lines[0];
+		expect(copied.id).not.toBe(line.id);
+		expect(copied.amountMinor).toBe(1_500_000);
+		expect(copied.subItems.map((item) => item.name)).toEqual(['Fuel', 'Parking']);
+		expect(
+			copied.subItems.every(
+				(item) => item.periodId === february.id && item.id !== fuel.id && item.id !== parking.id
+			)
+		).toBe(true);
+		expect(copied.subItems.find((item) => item.name === 'Fuel')!.categoryItemId).toBe(
+			fuel.categoryItemId
+		);
+
+		// The copied allocation and its line total are isolated from January.
+		const copiedFuel = copied.subItems.find((item) => item.name === 'Fuel')!;
+		await api.financeBudgetSubItemUpdate(copiedFuel.id, 900_000, copiedFuel.version);
+		const januaryLine = (await api.financeBudget(january.id)).lines[0];
+		expect(januaryLine.amountMinor).toBe(1_500_000);
+		expect(januaryLine.subItems.find((item) => item.name === 'Fuel')!.amountMinor).toBe(1_000_000);
+	});
+
+	it('M9 expense items link only a sub-item allocated in that category and period', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const groceries = await api.financeCategoryCreate(plan.id, { name: 'Groceries' });
+		const household = await api.financeCategoryCreate(plan.id, { name: 'Household' });
+		const current = (await api.financePeriods(plan.id))[0];
+		const groceryLine = await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: groceries.id,
+			amountMinor: 200_000
+		});
+		const rice = await api.financeBudgetSubItemCreate(current.id, groceryLine.id, {
+			name: 'Rice',
+			amountMinor: 200_000
+		});
+		const householdLine = await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: household.id,
+			amountMinor: 50_000
+		});
+		await api.financeBudgetSubItemCreate(current.id, householdLine.id, {
+			name: 'Soap',
+			amountMinor: 50_000
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+
+		const expense = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Market',
+			occurredOn: todayInJakarta(),
+			items: [
+				{
+					categoryId: groceries.id,
+					subItemId: rice.categoryItemId,
+					name: 'Rice',
+					quantity: 1,
+					unitPriceMinor: 200_000
+				}
+			]
+		});
+		expect(expense.expense.items[0]).toMatchObject({
+			subItemId: rice.categoryItemId,
+			subItemName: 'Rice'
+		});
+
+		// An allocated category rejects a free-text item: the allocation is the
+		// only truthful detail. A category with no allocations keeps free text.
+		await expect(
+			api.financeExpenseCreate({
+				planId: plan.id,
+				accountId: bank.id,
+				description: 'Free-text rice',
+				occurredOn: todayInJakarta(),
+				items: [
+					{
+						categoryId: groceries.id,
+						name: 'Rice',
+						quantity: 1,
+						unitPriceMinor: 10_000
+					}
+				]
+			})
+		).rejects.toMatchObject({ status: 400 });
+		const gifts = await api.financeCategoryCreate(plan.id, { name: 'Gifts' });
+		const giftsLine = await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: gifts.id,
+			amountMinor: 0
+		});
+		const freeText = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Gift',
+			occurredOn: todayInJakarta(),
+			items: [
+				{
+					categoryId: gifts.id,
+					name: 'Gift wrap',
+					quantity: 1,
+					unitPriceMinor: 10_000
+				}
+			]
+		});
+		expect(freeText.expense.items[0]).toMatchObject({ subItemId: null, subItemName: null });
+		// Once that category gains an allocation, a metadata-only PATCH keeps
+		// the historical free-text item (history is preserved); only an
+		// explicit items patch re-validates and rejects it.
+		await api.financeBudgetSubItemCreate(current.id, giftsLine.id, {
+			name: 'Gift wrap',
+			amountMinor: 10_000
+		});
+		const keptFreeText = await api.financeExpenseUpdate(
+			freeText.expense.id,
+			{ description: 'Gift run' },
+			freeText.expense.version
+		);
+		expect(keptFreeText.items[0]).toMatchObject({ subItemId: null, subItemName: null });
+		await expect(
+			api.financeExpenseUpdate(
+				freeText.expense.id,
+				{
+					items: [
+						{
+							categoryId: gifts.id,
+							name: 'Gift wrap',
+							quantity: 1,
+							unitPriceMinor: 10_000
+						}
+					]
+				},
+				keptFreeText.version
+			)
+		).rejects.toMatchObject({ status: 400 });
+
+		// A catalog item from another category is not selectable.
+		await expect(
+			api.financeExpenseCreate({
+				planId: plan.id,
+				accountId: bank.id,
+				description: 'Wrong category',
+				occurredOn: todayInJakarta(),
+				items: [
+					{
+						categoryId: household.id,
+						subItemId: rice.categoryItemId,
+						name: 'Soap',
+						quantity: 1,
+						unitPriceMinor: 50_000
+					}
+				]
+			})
+		).rejects.toMatchObject({ status: 400 });
+
+		// The same catalog name allocated in ANOTHER period is not selectable
+		// in this one.
+		await api.financeEnsurePeriods(plan.id, monthStart(1));
+		const next = (await api.financePeriods(plan.id))[1];
+		const nextLine = await api.financeBudgetLineCreate(next.id, {
+			kind: 'expense',
+			categoryId: groceries.id,
+			amountMinor: 100_000
+		});
+		const bus = await api.financeBudgetSubItemCreate(next.id, nextLine.id, {
+			name: 'Bus',
+			amountMinor: 100_000
+		});
+		await expect(
+			api.financeExpenseCreate({
+				planId: plan.id,
+				accountId: bank.id,
+				description: 'Wrong period',
+				occurredOn: todayInJakarta(),
+				items: [
+					{
+						categoryId: groceries.id,
+						subItemId: bus.categoryItemId,
+						name: 'Bus',
+						quantity: 1,
+						unitPriceMinor: 100_000
+					}
+				]
+			})
+		).rejects.toMatchObject({ status: 400 });
+
+		const updated = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{
+				items: [
+					{
+						categoryId: groceries.id,
+						subItemId: rice.categoryItemId,
+						name: 'Rice',
+						quantity: 1,
+						unitPriceMinor: 150_000
+					}
+				]
+			},
+			expense.expense.version
+		);
+		expect(updated.items[0]).toMatchObject({
+			subItemId: rice.categoryItemId,
+			subItemName: 'Rice',
+			unitPriceMinor: 150_000
+		});
+		await expect(
+			api.financeExpenseUpdate(
+				expense.expense.id,
+				{
+					items: [
+						{
+							categoryId: household.id,
+							subItemId: rice.categoryItemId,
+							name: 'Soap',
+							quantity: 1,
+							unitPriceMinor: 50_000
+						}
+					]
+				},
+				updated.version
+			)
+		).rejects.toMatchObject({ status: 400 });
+
+		// A description-only PATCH keeps the existing item links (lumen's
+		// update reconstructs items with subItemId intact).
+		const described = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{ description: 'Market run' },
+			updated.version
+		);
+		expect(described.description).toBe('Market run');
+		expect(described.items).toHaveLength(1);
+		expect(described.items[0]).toMatchObject({
+			subItemId: rice.categoryItemId,
+			subItemName: 'Rice',
+			amountMinor: 150_000
+		});
+	});
+
+	it('M9 historical expense links survive allocation deletion; item patches stay strict', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0),
+			budgetCopyMode: 'none'
+		});
+		const groceries = await api.financeCategoryCreate(plan.id, { name: 'Groceries' });
+		const current = (await api.financePeriods(plan.id))[0];
+		const line = await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: groceries.id,
+			amountMinor: 0
+		});
+		const rice = await api.financeBudgetSubItemCreate(current.id, line.id, {
+			name: 'Rice',
+			amountMinor: 200_000
+		});
+		const bread = await api.financeBudgetSubItemCreate(current.id, line.id, {
+			name: 'Bread',
+			amountMinor: 100_000,
+			sortOrder: 1
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const expense = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Market',
+			occurredOn: todayInJakarta(),
+			items: [
+				{
+					categoryId: groceries.id,
+					subItemId: rice.categoryItemId,
+					name: 'Rice',
+					quantity: 1,
+					unitPriceMinor: 200_000
+				}
+			]
+		});
+		const riceRow = (await api.financeBudget(current.id)).lines[0].subItems.find(
+			(row) => row.id === rice.id
+		)!;
+		await api.financeBudgetSubItemDelete(rice.id, riceRow.version);
+
+		// The link is historical now; a metadata-only PATCH keeps it.
+		const described = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{ description: 'Market run' },
+			expense.expense.version
+		);
+		expect(described.description).toBe('Market run');
+		expect(described.items[0]).toMatchObject({
+			subItemId: rice.categoryItemId,
+			subItemName: 'Rice'
+		});
+
+		// An explicit items patch is strict: the deleted allocation cannot be
+		// re-linked, and free text is still refused while the category has a
+		// live allocation (Bread).
+		await expect(
+			api.financeExpenseUpdate(
+				expense.expense.id,
+				{
+					items: [
+						{
+							categoryId: groceries.id,
+							subItemId: rice.categoryItemId,
+							name: 'Rice',
+							quantity: 1,
+							unitPriceMinor: 200_000
+						}
+					]
+				},
+				described.version
+			)
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeExpenseUpdate(
+				expense.expense.id,
+				{
+					items: [
+						{
+							categoryId: groceries.id,
+							name: 'Rice',
+							quantity: 1,
+							unitPriceMinor: 200_000
+						}
+					]
+				},
+				described.version
+			)
+		).rejects.toMatchObject({ status: 400 });
+
+		// A live allocation is still accepted.
+		const relinked = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{
+				items: [
+					{
+						categoryId: groceries.id,
+						subItemId: bread.categoryItemId,
+						name: 'Bread',
+						quantity: 1,
+						unitPriceMinor: 100_000
+					}
+				]
+			},
+			described.version
+		);
+		expect(relinked.items[0]).toMatchObject({
+			subItemId: bread.categoryItemId,
+			subItemName: 'Bread'
+		});
+
+		// A period move through a metadata-only PATCH preserves history too;
+		// an items patch in the target period revalidates (nothing copied).
+		await api.financeEnsurePeriods(plan.id, monthStart(1));
+		const next = (await api.financePeriods(plan.id))[1];
+		const moved = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{ occurredOn: monthStart(1) },
+			relinked.version
+		);
+		expect(moved).toMatchObject({ periodId: next.id, occurredOn: monthStart(1) });
+		expect(moved.items[0]).toMatchObject({ subItemId: bread.categoryItemId });
+		await expect(
+			api.financeExpenseUpdate(
+				expense.expense.id,
+				{
+					items: [
+						{
+							categoryId: groceries.id,
+							subItemId: bread.categoryItemId,
+							name: 'Bread',
+							quantity: 1,
+							unitPriceMinor: 100_000
+						}
+					]
+				},
+				moved.version
+			)
+		).rejects.toMatchObject({ status: 400 });
+
+		// A malformed sub-item id is a bad REQUEST (400), never a 404.
+		await expect(
+			api.financeExpenseCreate({
+				planId: plan.id,
+				accountId: bank.id,
+				description: 'Malformed',
+				occurredOn: todayInJakarta(),
+				items: [
+					{
+						categoryId: groceries.id,
+						subItemId: 'not-a-catalog-item',
+						name: 'Rice',
+						quantity: 1,
+						unitPriceMinor: 1
+					}
+				]
+			})
+		).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('M9 copy re-derives the line amount from the cloned allocations', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0),
+			budgetCopyMode: 'none'
+		});
+		const transport = await api.financeCategoryCreate(plan.id, { name: 'Transport' });
+		const gifts = await api.financeCategoryCreate(plan.id, { name: 'Gifts' });
+		const january = (await api.financePeriods(plan.id))[0];
+		const line = await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: transport.id,
+			amountMinor: 0
+		});
+		await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Fuel',
+			amountMinor: 1_000_000
+		});
+		await api.financeBudgetSubItemCreate(january.id, line.id, {
+			name: 'Parking',
+			amountMinor: 500_000,
+			sortOrder: 1
+		});
+		await api.financeBudgetLineCreate(january.id, {
+			kind: 'expense',
+			categoryId: gifts.id,
+			amountMinor: 250_000
+		});
+
+		await api.financeEnsurePeriods(plan.id, monthStart(1));
+		const february = (await api.financePeriods(plan.id))[1];
+		expect(await api.financeCopyLastPeriod(february.id)).toEqual({ created: 2, skipped: 0 });
+
+		const budget = await api.financeBudget(february.id);
+		const copied = budget.lines.find((row) => row.categoryId === transport.id)!;
+		expect(copied.amountMinor).toBe(1_500_000);
+		expect(copied.amountMinor).toBe(
+			copied.subItems.reduce((sum, item) => sum + item.amountMinor, 0)
+		);
+		// The re-derive is lumen's copyBudgetSubitemsTx: it rebuilds the target
+		// line from its allocations and bumps the copy's first version.
+		expect(copied.version).toBe(2);
+		// A line without allocations keeps the copied amount and version.
+		const copiedGifts = budget.lines.find((row) => row.categoryId === gifts.id)!;
+		expect(copiedGifts).toMatchObject({ amountMinor: 250_000, version: 1, subItems: [] });
+		// The source period is untouched.
+		const source = (await api.financeBudget(january.id)).lines.find((row) => row.id === line.id)!;
+		expect(source.amountMinor).toBe(1_500_000);
+	});
+
 	it('invite TTL: the expired accept is 410 and consumes the row', async () => {
 		const { api, advance } = twin();
 		const workspace = await api.financeWorkspaceCreate({ name: 'Family' });

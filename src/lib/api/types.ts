@@ -859,7 +859,23 @@ export interface AdminApi {
 		recurring?: boolean,
 		expectedVersion?: number
 	): Promise<FinanceBudgetLine>;
-	financeBudgetLineDelete(id: string, expectedVersion: number): Promise<void>;
+	/** Omit expectedVersion to send no If-Match; lumen then answers 428. */
+	financeBudgetLineDelete(id: string, expectedVersion?: number): Promise<void>;
+	/** A period allocation under an expense line's category item. Creating,
+	 *  updating or deleting one re-derives the parent line's amountMinor as
+	 *  the sum of its subItems (the line becomes read-only while any exist). */
+	financeBudgetSubItemCreate(
+		periodId: string,
+		lineId: string,
+		input: FinanceBudgetSubItemInput
+	): Promise<FinanceBudgetSubItem>;
+	financeBudgetSubItemUpdate(
+		id: string,
+		amountMinor: number,
+		expectedVersion?: number
+	): Promise<FinanceBudgetSubItem>;
+	/** Omit expectedVersion to send no If-Match; lumen then answers 428. */
+	financeBudgetSubItemDelete(id: string, expectedVersion?: number): Promise<void>;
 	/** Merge the previous period's missing lines; never overwrites. */
 	financeCopyLastPeriod(periodId: string): Promise<{ created: number; skipped: number }>;
 	financeCategories(planId: string): Promise<FinanceCategory[]>;
@@ -957,6 +973,9 @@ export interface FinancePlan {
 	endsOn: string | null;
 	currency: string;
 	budgetCopyMode: FinanceCopyMode;
+	/** Optional funding goal (M9): null when the plan carries no target. */
+	targetMinor: number | null;
+	targetDate: string | null;
 	status: 'active' | 'archived';
 	version: number;
 	createdAt: string;
@@ -984,6 +1003,20 @@ export interface FinanceCategory {
 	version: number;
 }
 
+/** One period allocation of a category item. `categoryItemId` is the
+ *  plan-level catalog entry; expense items reference it (never the row id).
+ *  When a line carries any, its amountMinor is derived from their sum. */
+export interface FinanceBudgetSubItem {
+	id: string;
+	periodId: string;
+	categoryId: string;
+	categoryItemId: string;
+	name: string;
+	amountMinor: number;
+	sortOrder: number;
+	version: number;
+}
+
 export interface FinanceBudgetLine {
 	id: string;
 	periodId: string;
@@ -994,6 +1027,7 @@ export interface FinanceBudgetLine {
 	recurring: boolean;
 	version: number;
 	category?: FinanceCategory;
+	subItems: FinanceBudgetSubItem[];
 }
 
 export interface FinanceBudget {
@@ -1015,12 +1049,21 @@ export interface FinancePlanCreate {
 	startsOn: string;
 	endsOn?: string;
 	budgetCopyMode?: FinanceCopyMode;
+	targetMinor?: number | null;
+	targetDate?: string | null;
 }
 
 export interface FinancePlanPatch {
 	name?: string;
 	currency?: string;
 	budgetCopyMode?: FinanceCopyMode;
+	/** 0 clears the target amount. `null` is NOT a clear value: like an
+	 *  omitted field, it means "leave the current target unchanged" (lumen's
+	 *  pointer patch cannot distinguish JSON null from absent). */
+	targetMinor?: number | null;
+	/** An empty string clears the target date. `null` is NOT a clear value:
+	 *  like an omitted field, it means "leave the current target unchanged". */
+	targetDate?: string | null;
 }
 
 export interface FinanceCategoryInput {
@@ -1037,6 +1080,12 @@ export interface FinanceBudgetLineInput {
 	accountId?: string;
 	amountMinor: number;
 	recurring?: boolean;
+}
+
+export interface FinanceBudgetSubItemInput {
+	name: string;
+	amountMinor: number;
+	sortOrder?: number;
 }
 
 // ---- finance M3: accounts, ledger, income, transfers ----
@@ -1165,6 +1214,10 @@ export interface FinanceExpenseItem {
 	amountMinor: number;
 	sortOrder: number;
 	categoryName: string;
+	/** The catalog item (FinanceBudgetSubItem.categoryItemId), never the
+	 *  period allocation row's id. Null for legacy/free-text items. */
+	subItemId: string | null;
+	subItemName: string | null;
 }
 
 export interface FinanceExpense {
@@ -1192,6 +1245,8 @@ export interface FinanceExpense {
 
 export interface FinanceExpenseItemInput {
 	categoryId: string;
+	/** A catalog item allocated to THIS expense period under categoryId. */
+	subItemId?: string | null;
 	name: string;
 	barcode?: string;
 	quantity: number;

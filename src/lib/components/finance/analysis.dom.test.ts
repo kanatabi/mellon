@@ -69,6 +69,8 @@ const plan: FinancePlan = {
 	endsOn: null,
 	currency: 'IDR',
 	budgetCopyMode: 'none',
+	targetMinor: null,
+	targetDate: null,
 	status: 'active',
 	version: 1,
 	createdAt: new Date().toISOString()

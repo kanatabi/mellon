@@ -398,6 +398,17 @@ async function route(ctx: Ctx) {
 				{ line: await api.financeBudgetLineCreate(p[3], await body()) },
 				{ status: 201 }
 			);
+		if (
+			p[2] === 'periods' &&
+			p.length === 7 &&
+			p[4] === 'budget-lines' &&
+			p[6] === 'subitems' &&
+			request.method === 'POST'
+		)
+			return privateJson(
+				{ subItem: await api.financeBudgetSubItemCreate(p[3], p[5], await body()) },
+				{ status: 201 }
+			);
 		if (p[2] === 'periods' && p.length === 5 && p[4] === 'copy' && request.method === 'POST')
 			return privateJson(await api.financeCopyLastPeriod(p[3]));
 		if (p[2] === 'budget-lines' && p.length === 4) {
@@ -419,8 +430,27 @@ async function route(ctx: Ctx) {
 			}
 			if (request.method === 'DELETE') {
 				const raw = request.headers.get('If-Match') ?? '';
-				const expected = Number(String(raw).replaceAll('"', ''));
+				const expected = raw.trim() === '' ? undefined : Number(raw.replaceAll('"', ''));
 				await api.financeBudgetLineDelete(p[3], expected);
+				return privateNoContent();
+			}
+		}
+		if (p[2] === 'budget-subitems' && p.length === 4) {
+			if (request.method === 'PATCH') {
+				const patch = await body();
+				const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+				const expected =
+					raw === undefined || raw === null || String(raw).trim() === ''
+						? undefined
+						: Number(String(raw).replaceAll('"', ''));
+				return privateJson({
+					subItem: await api.financeBudgetSubItemUpdate(p[3], patch.amountMinor, expected)
+				});
+			}
+			if (request.method === 'DELETE') {
+				const raw = request.headers.get('If-Match') ?? '';
+				const expected = raw.trim() === '' ? undefined : Number(raw.replaceAll('"', ''));
+				await api.financeBudgetSubItemDelete(p[3], expected);
 				return privateNoContent();
 			}
 		}

@@ -24,6 +24,8 @@ import type {
 	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceBudgetSubItem,
+	FinanceBudgetSubItemInput,
 	FinanceContribution,
 	FinanceContributionQuery,
 	FinanceLink,
@@ -521,6 +523,14 @@ interface TwinFinancePeriod extends FinancePeriod {
 	lines: FinanceBudgetLine[];
 }
 
+/** The plan-level detail-name catalog. Rows are created by the budget flow
+ *  (one per category/name), never by a category-settings CRUD. */
+interface TwinFinanceCategoryItem {
+	id: string;
+	categoryId: string;
+	name: string;
+}
+
 type TwinFinanceLink = FinanceLink & { createdBy: string };
 
 /** TECH_SPEC §5.8: the spent truth is the ITEM ledger, never the basket's
@@ -753,6 +763,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 	};
 	const taskProjects: TwinTaskProject[] = [home];
 	const financeWorkspaces: TwinFinanceWorkspace[] = [];
+	const financeCategoryItems: TwinFinanceCategoryItem[] = [];
 	const financeLinks: TwinFinanceLink[] = [];
 	const financeContributions: FinanceContribution[] = [];
 	let financeSeq = 0;
@@ -1275,10 +1286,102 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			endsOn: plan.endsOn,
 			currency: plan.currency,
 			budgetCopyMode: plan.budgetCopyMode,
+			targetMinor: plan.targetMinor,
+			targetDate: plan.targetDate,
 			status: plan.status,
 			version: plan.version,
 			createdAt: plan.createdAt
 		});
+		/** The optional plan funding target (M9): 0/empty clears, matching
+		 *  lumen's normalizePlanTarget; negatives and bad dates are 400s. */
+		const financePlanTarget = (
+			targetMinor: number | null | undefined,
+			targetDate: string | null | undefined
+		): { targetMinor: number | null; targetDate: string | null } => {
+			let minor = targetMinor ?? null;
+			if (minor !== null) {
+				if (!Number.isInteger(minor) || minor < 0)
+					throw new AdminApiError(400, 'target amount must be a non-negative integer');
+				if (minor === 0) minor = null;
+			}
+			let date: string | null = null;
+			if (targetDate !== null && targetDate !== undefined && String(targetDate).trim() !== '')
+				date = financeDate('target date', targetDate);
+			return { targetMinor: minor, targetDate: date };
+		};
+		/** The one sub-item invariant: the parent line's amount IS the sum of
+		 *  its allocations, recomputed on every child write (lumen's
+		 *  syncBudgetLineTotalTx), and its version bumps with the write. */
+		const financeSyncBudgetLine = (line: FinanceBudgetLine) => {
+			line.subItems.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+			line.amountMinor = line.subItems.reduce((sum, item) => sum + item.amountMinor, 0);
+			line.version++;
+		};
+		const financeBudgetLineRow = (line: FinanceBudgetLine): FinanceBudgetLine => ({
+			...line,
+			subItems: line.subItems.map((item) => ({ ...item }))
+		});
+		const financeSubItemForActor = (id: string) => {
+			for (const workspace of financeWorkspaces) {
+				for (const plan of workspace.plans) {
+					for (const period of plan.periods) {
+						for (const line of period.lines) {
+							const item = line.subItems.find((row) => row.id === id);
+							if (!item) continue;
+							if (!workspace.members.some((member) => member.userId === actor.id))
+								throw new AdminApiError(404, 'not found');
+							return { period, line, item };
+						}
+					}
+				}
+			}
+			throw new AdminApiError(404, 'not found');
+		};
+		/** An expense item's `subItemId` is the CATALOG id and must be
+		 *  allocated to the item category in the expense's period. When the
+		 *  category HAS allocations, a free-text item (no subItemId) is
+		 *  rejected: the allocation is the only truthful detail. With no
+		 *  allocations, free-text stays allowed and a subItemId is rejected.
+		 *  A malformed id is a bad REQUEST (400), never a missing row (404),
+		 *  and whitespace-only ids count as absent (lumen's TrimSpace rule).
+		 *  Only NEW links face this rule: a metadata-only PATCH preserves the
+		 *  historical links an expense already carries, allocation or not. */
+		const financeExpenseSubItem = (
+			plan: TwinFinancePlan,
+			periodID: string,
+			categoryID: string,
+			subItemID: string | null | undefined
+		): TwinFinanceCategoryItem | null => {
+			if (subItemID !== null && subItemID !== undefined && typeof subItemID !== 'string')
+				throw new AdminApiError(400, 'item sub-item is malformed');
+			const subItemKey = (subItemID ?? '').trim();
+			const period = plan.periods.find((row) => row.id === periodID);
+			if (!subItemKey) {
+				const hasAllocations = period?.lines.some(
+					(line) => line.categoryId === categoryID && line.subItems.length > 0
+				);
+				if (hasAllocations)
+					throw new AdminApiError(
+						400,
+						'item sub-item is required for a category allocated in this period'
+					);
+				return null;
+			}
+			const allocated = period?.lines.some(
+				(line) =>
+					line.categoryId === categoryID &&
+					line.subItems.some((item) => item.categoryItemId === subItemKey)
+			);
+			const catalog = financeCategoryItems.find(
+				(row) => row.id === subItemKey && row.categoryId === categoryID
+			);
+			if (!catalog || !allocated)
+				throw new AdminApiError(
+					400,
+					'item sub-item is not allocated to this category in this period'
+				);
+			return catalog;
+		};
 		const financePeriodRow = (period: TwinFinancePeriod, timezone: string): FinancePeriod => {
 			const today = zoneDayKey(clock(), safeZone(timezone));
 			const status =
@@ -1349,7 +1452,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			const allocated = period.lines.reduce((sum, line) => sum + line.amountMinor, 0);
 			return {
 				period: financePeriodRow(period, timezone),
-				lines: period.lines.map((line) => ({ ...line })),
+				lines: period.lines.map(financeBudgetLineRow),
 				plannedIncomeMinor: period.plannedIncomeMinor,
 				allocatedMinor: allocated,
 				unallocatedMinor: period.plannedIncomeMinor - allocated,
@@ -1401,12 +1504,25 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					skipped++;
 					continue;
 				}
-				to.lines.push({
+				const copy: FinanceBudgetLine = {
 					...line,
 					id: `twin-fin-line-${financeSeq++}`,
 					periodId: to.id,
-					version: 1
-				});
+					version: 1,
+					subItems: line.subItems.map((item) => ({
+						...item,
+						id: `twin-fin-sub-${financeSeq++}`,
+						periodId: to.id,
+						version: 1
+					}))
+				};
+				// Re-derive from the TARGET allocations, never the source line's
+				// copied amount (lumen's copyBudgetSubitemsTx does the same): a
+				// source edited between the line copy and its allocations must
+				// not poison the new period. The bump also invalidates a client
+				// holding the copy's first version.
+				if (copy.subItems.length > 0) financeSyncBudgetLine(copy);
+				to.lines.push(copy);
 				created++;
 			}
 			return { created, skipped };
@@ -3159,6 +3275,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					throw new AdminApiError(400, 'a fixed plan needs an end date');
 				if (input.scheduleType === 'recurring' && !input.recurrence)
 					throw new AdminApiError(400, 'recurrence is required');
+				const target = financePlanTarget(input.targetMinor, input.targetDate);
 				const plan: TwinFinancePlan = {
 					id: `twin-fin-plan-${financeSeq++}`,
 					workspaceId: workspace.id,
@@ -3169,6 +3286,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					endsOn: input.endsOn ?? null,
 					currency: 'IDR',
 					budgetCopyMode: input.budgetCopyMode ?? 'none',
+					targetMinor: target.targetMinor,
+					targetDate: target.targetDate,
 					status: 'active',
 					version: 1,
 					createdAt: tnow(),
@@ -3205,6 +3324,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				if (patch.name !== undefined) plan.name = trimmedName('plan name', patch.name, 80);
 				if (patch.budgetCopyMode !== undefined) plan.budgetCopyMode = patch.budgetCopyMode;
 				if (patch.currency !== undefined) plan.currency = patch.currency.toUpperCase();
+				// Lumen's patch pointers cannot distinguish null from absent:
+				// 0 clears the amount, an empty string clears the date.
+				if (patch.targetMinor !== undefined || patch.targetDate !== undefined) {
+					const target = financePlanTarget(
+						patch.targetMinor === undefined || patch.targetMinor === null
+							? plan.targetMinor
+							: patch.targetMinor,
+						patch.targetDate === undefined || patch.targetDate === null
+							? plan.targetDate
+							: patch.targetDate
+					);
+					plan.targetMinor = target.targetMinor;
+					plan.targetDate = target.targetDate;
+				}
 				plan.version++;
 				return financePlanRow(plan);
 			},
@@ -3316,10 +3449,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					amountMinor: input.amountMinor,
 					recurring: input.recurring ?? true,
 					version: 1,
-					category: plan.categories.find((c) => c.id === input.categoryId)
+					category: plan.categories.find((c) => c.id === input.categoryId),
+					subItems: []
 				};
 				period.lines.push(line);
-				return { ...line };
+				return financeBudgetLineRow(line);
 			},
 
 			async financeBudgetLineUpdate(id, amountMinor, recurring, expectedVersion) {
@@ -3346,10 +3480,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 						currentVersion: line.version
 					});
 				if (amountMinor < 0) throw new AdminApiError(400, 'amount cannot be negative');
+				if (line.subItems.length > 0 && amountMinor !== line.amountMinor)
+					throw new AdminApiError(409, 'the category amount is derived from sub-items');
 				line.amountMinor = amountMinor;
 				if (recurring !== undefined) line.recurring = recurring;
 				line.version++;
-				return { ...line };
+				return financeBudgetLineRow(line);
 			},
 
 			async financeBudgetLineDelete(id, expectedVersion) {
@@ -3370,11 +3506,91 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				requireFinanceWrite('finance:budget.write');
 				const index = period.lines.findIndex((line) => line.id === id);
 				const line = period.lines[index];
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
 				if (line.version !== expectedVersion)
 					throw new AdminApiError(409, `version conflict (current ${line.version})`, undefined, {
 						currentVersion: line.version
 					});
+				// The period allocations die with their line (lumen's cascade);
+				// the plan-level catalog rows survive for reuse by a new line.
 				period.lines.splice(index, 1);
+			},
+
+			async financeBudgetSubItemCreate(periodID, lineID, input: FinanceBudgetSubItemInput) {
+				const { period } = financePeriodForActor(periodID);
+				requireFinanceWrite('finance:budget.write');
+				const line = period.lines.find((row) => row.id === lineID);
+				if (!line) throw new AdminApiError(404, 'not found');
+				if (line.kind !== 'expense' || !line.categoryId)
+					throw new AdminApiError(400, 'sub-items belong to an expense line in this period');
+				const amountMinor = input.amountMinor ?? 0;
+				if (amountMinor < 0) throw new AdminApiError(400, 'sub-item amount cannot be negative');
+				const name = trimmedName('sub-item name', input.name, 80);
+				let catalog = financeCategoryItems.find(
+					(row) =>
+						row.categoryId === line.categoryId && row.name.toLowerCase() === name.toLowerCase()
+				);
+				if (!catalog) {
+					catalog = {
+						id: `twin-fin-item-${financeSeq++}`,
+						categoryId: line.categoryId,
+						name
+					};
+					financeCategoryItems.push(catalog);
+				}
+				const catalogID = catalog.id;
+				const duplicate = period.lines.some(
+					(row) =>
+						row.categoryId === line.categoryId &&
+						row.subItems.some((item) => item.categoryItemId === catalogID)
+				);
+				if (duplicate) throw new AdminApiError(409, 'duplicate or conflicting row');
+				const item: FinanceBudgetSubItem = {
+					id: `twin-fin-sub-${financeSeq++}`,
+					periodId: period.id,
+					categoryId: line.categoryId,
+					categoryItemId: catalog.id,
+					// A reused catalog row owns the casing; the caller's spelling
+					// only seeds a newly created name.
+					name: catalog.name,
+					amountMinor,
+					sortOrder: input.sortOrder ?? 0,
+					version: 1
+				};
+				line.subItems.push(item);
+				financeSyncBudgetLine(line);
+				return { ...item };
+			},
+
+			async financeBudgetSubItemUpdate(id, amountMinor, expectedVersion) {
+				const { line, item } = financeSubItemForActor(id);
+				requireFinanceWrite('finance:budget.write');
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (item.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${item.version})`, undefined, {
+						currentVersion: item.version
+					});
+				const amount = amountMinor ?? 0;
+				if (amount < 0) throw new AdminApiError(400, 'sub-item amount cannot be negative');
+				item.amountMinor = amount;
+				item.version++;
+				financeSyncBudgetLine(line);
+				return { ...item };
+			},
+
+			async financeBudgetSubItemDelete(id, expectedVersion) {
+				const { line, item } = financeSubItemForActor(id);
+				requireFinanceWrite('finance:budget.write');
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (item.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${item.version})`, undefined, {
+						currentVersion: item.version
+					});
+				line.subItems = line.subItems.filter((row) => row.id !== item.id);
+				financeSyncBudgetLine(line);
 			},
 
 			async financeCopyLastPeriod(periodID) {
@@ -3771,9 +3987,15 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					const existing = workspace.expenses.find((row) => row.clientId === input.clientId);
 					if (existing) return { expense: { ...existing }, replayed: true };
 				}
+				const occurredOn = input.occurredOn ?? today2(workspace);
+				const periodID =
+					plan.periods.find((p) => p.startsOn <= occurredOn && p.endsOn >= occurredOn)?.id ??
+					plan.periods[0]?.id ??
+					'';
 				const items: FinanceExpenseItem[] = input.items.map((item, index) => {
 					const category = plan.categories.find((row) => row.id === item.categoryId);
 					if (!category) throw new AdminApiError(400, 'item category does not belong to this plan');
+					const subItem = financeExpenseSubItem(plan, periodID, item.categoryId, item.subItemId);
 					const amount = Math.round(item.quantity * item.unitPriceMinor);
 					return {
 						id: `twin-fin-exp-item-${financeSeq++}`,
@@ -3785,7 +4007,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 						unitPriceMinor: item.unitPriceMinor,
 						amountMinor: amount,
 						sortOrder: index,
-						categoryName: category.name
+						categoryName: category.name,
+						subItemId: subItem?.id ?? null,
+						subItemName: subItem?.name ?? null
 					};
 				});
 				const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
@@ -3793,21 +4017,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					id: `twin-fin-exp-${financeSeq++}`,
 					workspaceId: workspace.id,
 					planId: plan.id,
-					periodId:
-						plan.periods.find(
-							(p) =>
-								p.startsOn <= (input.occurredOn ?? today2(workspace)) &&
-								p.endsOn >= (input.occurredOn ?? today2(workspace))
-						)?.id ??
-						plan.periods[0]?.id ??
-						'',
+					periodId: periodID,
 					accountId: account.id,
 					primaryCategoryId: items[0].categoryId,
 					description: input.description,
 					totalMinor: total,
 					itemCount: items.length,
 					currency: account.currency,
-					occurredOn: input.occurredOn ?? today2(workspace),
+					occurredOn,
 					clientId: input.clientId ?? null,
 					createdBy: actor.id,
 					version: 1,
@@ -3864,36 +4081,63 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 						);
 					const oldTotal = expense.totalMinor;
 					const oldAccountID = expense.accountId;
+					// Validate the whole patch before touching the row: the
+					// real store runs this in one transaction, so a rejected
+					// sub-item link must leave the expense untouched.
+					const nextAccount =
+						patch.accountId === undefined
+							? undefined
+							: workspace.accounts.find((row) => row.id === patch.accountId && !row.archivedAt);
+					if (patch.accountId !== undefined && !nextAccount)
+						throw new AdminApiError(404, 'not found');
+					const nextOccurredOn = patch.occurredOn ?? expense.occurredOn;
+					const plan = workspace.plans.find((row) => row.id === expense.planId);
+					const nextPeriodID =
+						plan?.periods.find((p) => p.startsOn <= nextOccurredOn && p.endsOn >= nextOccurredOn)
+							?.id ??
+						(patch.items ? plan?.periods[0]?.id : undefined) ??
+						expense.periodId;
+					const nextItems = patch.items
+						? patch.items.map((item, index) => {
+								if (!plan) throw new AdminApiError(400, 'plan missing');
+								const category = plan.categories.find((row) => row.id === item.categoryId);
+								if (!category)
+									throw new AdminApiError(400, 'item category does not belong to this plan');
+								const subItem = financeExpenseSubItem(
+									plan,
+									nextPeriodID,
+									item.categoryId,
+									item.subItemId
+								);
+								return {
+									id: `twin-fin-exp-item-${financeSeq++}`,
+									expenseId: expense.id,
+									categoryId: item.categoryId,
+									name: item.name,
+									barcode: item.barcode ?? null,
+									quantity: item.quantity,
+									unitPriceMinor: item.unitPriceMinor,
+									amountMinor: Math.round(item.quantity * item.unitPriceMinor),
+									sortOrder: index,
+									categoryName: category.name,
+									subItemId: subItem?.id ?? null,
+									subItemName: subItem?.name ?? null
+								};
+							})
+						: expense.items;
+					// No carried-item revalidation here: a metadata-only PATCH
+					// preserves the historical links verbatim (lumen's policy),
+					// even when the allocation was deleted or the period moves.
+					// Only an explicit items patch revalidates (strictly, above).
 					if (patch.description !== undefined) expense.description = patch.description;
-					if (patch.accountId !== undefined) {
-						const next = workspace.accounts.find(
-							(row) => row.id === patch.accountId && !row.archivedAt
-						);
-						if (!next) throw new AdminApiError(404, 'not found');
-						expense.accountId = next.id;
-						expense.accountName = next.name;
+					if (nextAccount) {
+						expense.accountId = nextAccount.id;
+						expense.accountName = nextAccount.name;
 					}
-					if (patch.occurredOn !== undefined) expense.occurredOn = patch.occurredOn;
+					expense.occurredOn = nextOccurredOn;
+					expense.periodId = nextPeriodID;
 					if (patch.items) {
-						const plan = workspace.plans.find((row) => row.id === expense.planId);
-						if (!plan) throw new AdminApiError(400, 'plan missing');
-						expense.items = patch.items.map((item, index) => {
-							const category = plan.categories.find((row) => row.id === item.categoryId);
-							if (!category)
-								throw new AdminApiError(400, 'item category does not belong to this plan');
-							return {
-								id: `twin-fin-exp-item-${financeSeq++}`,
-								expenseId: expense.id,
-								categoryId: item.categoryId,
-								name: item.name,
-								barcode: item.barcode ?? null,
-								quantity: item.quantity,
-								unitPriceMinor: item.unitPriceMinor,
-								amountMinor: Math.round(item.quantity * item.unitPriceMinor),
-								sortOrder: index,
-								categoryName: category.name
-							};
-						});
+						expense.items = nextItems;
 						expense.primaryCategoryId = expense.items[0].categoryId;
 						expense.primaryCategory = expense.items[0].categoryName;
 						expense.itemCount = expense.items.length;
