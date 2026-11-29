@@ -51,12 +51,19 @@ import type {
 	FinanceAccountCreate,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceContribution,
+	FinanceContributionPage,
+	FinanceContributionQuery,
 	FinanceDebtPaymentCreate,
 	FinanceExpense,
 	FinanceExpenseCreate,
 	FinanceExpenseQuery,
 	FinanceExpenseResult,
 	FinanceIncomeCreate,
+	FinanceLink,
+	FinanceLinkCreate,
+	FinanceLinkPatch,
+	FinanceOverview,
 	FinanceIncomeResult,
 	FinanceTransferResult,
 	FinanceLedgerPage,
@@ -890,6 +897,63 @@ export function createLumenApi(target: string | Upstreams, bearer: string): Admi
 				op: 'finance.expenses.delete',
 				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
 			}),
+
+		financeLinks: (planId) =>
+			call<{ links: FinanceLink[] }>('GET', `/admin/finance/v1/plans/${enc(planId)}/links`, {
+				op: 'finance.links.list'
+			}).then((r) => r.links),
+		financeLinkCreate: (planId, input: FinanceLinkCreate) =>
+			call<{ link: FinanceLink }>('POST', `/admin/finance/v1/plans/${enc(planId)}/links`, {
+				op: 'finance.links.create',
+				body: input
+			}).then((r) => r.link),
+		financeLinkUpdate: (id, patch: FinanceLinkPatch, expectedVersion?: number) =>
+			call<{ link: FinanceLink }>('PATCH', `/admin/finance/v1/links/${enc(id)}`, {
+				op: 'finance.links.update',
+				body: patch,
+				headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
+			}).then((r) => r.link),
+		financeLinkUnlink: (id) =>
+			call<{ link: FinanceLink }>('POST', `/admin/finance/v1/links/${enc(id)}/unlink`, {
+				op: 'finance.links.unlink'
+			}).then((r) => r.link),
+		financeContributions: (workspaceId, query: FinanceContributionQuery = {}) =>
+			call<FinanceContributionPage>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/contributions`,
+				{
+					op: 'finance.contributions.list',
+					query: q({
+						plan: query.planId,
+						link: query.linkId,
+						status: query.status,
+						period: query.periodId,
+						from: query.from,
+						to: query.to,
+						role: query.role,
+						cursor: query.cursor,
+						limit: query.limit
+					})
+				}
+			),
+		financeContributionConfirm: (id) =>
+			call<{ contribution: FinanceContribution }>(
+				'POST',
+				`/admin/finance/v1/contributions/${enc(id)}/confirm`,
+				{ op: 'finance.contributions.confirm' }
+			).then((r) => r.contribution),
+		financeContributionSkip: (id) =>
+			call<{ contribution: FinanceContribution }>(
+				'POST',
+				`/admin/finance/v1/contributions/${enc(id)}/skip`,
+				{ op: 'finance.contributions.skip' }
+			).then((r) => r.contribution),
+		financeOverview: (workspaceId) =>
+			call<{ overview: FinanceOverview }>(
+				'GET',
+				`/admin/finance/v1/workspaces/${enc(workspaceId)}/overview`,
+				{ op: 'finance.overview' }
+			).then((r) => r.overview),
 
 		// --- notifications (the bell; the send door is NOT a portal verb) ---
 		notifications: ({ unread, before, limit, env } = {}) =>

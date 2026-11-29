@@ -30,6 +30,9 @@ import type {
 	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceContribution,
+	FinanceContributionPage,
+	FinanceContributionQuery,
 	FinanceDebtPaymentCreate,
 	FinanceExpense,
 	FinanceExpenseCreate,
@@ -37,6 +40,10 @@ import type {
 	FinanceExpenseQuery,
 	FinanceExpenseResult,
 	FinanceIncomeCreate,
+	FinanceLink,
+	FinanceLinkCreate,
+	FinanceLinkPatch,
+	FinanceOverview,
 	FinanceIncomeResult,
 	FinanceTransferResult,
 	FinanceLedgerPage,
@@ -716,6 +723,58 @@ export const client: AdminApi = {
 			method: 'DELETE',
 			headers: expectedVersion === undefined ? undefined : { 'If-Match': String(expectedVersion) }
 		}),
+
+	financeLinks: (planId) =>
+		call<{ links: FinanceLink[] }>(`/finance/v1/plans/${encodeURIComponent(planId)}/links`).then(
+			(r) => r.links
+		),
+	financeLinkCreate: (planId, input: FinanceLinkCreate) =>
+		call<{ link: FinanceLink }>(`/finance/v1/plans/${encodeURIComponent(planId)}/links`, {
+			method: 'POST',
+			body: JSON.stringify(input)
+		}).then((r) => r.link),
+	financeLinkUpdate: (id, patch: FinanceLinkPatch, expectedVersion?: number) =>
+		call<{ link: FinanceLink }>(`/finance/v1/links/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			...(expectedVersion === undefined
+				? {}
+				: { headers: { 'If-Match': String(expectedVersion) } }),
+			body: JSON.stringify(patch)
+		}).then((r) => r.link),
+	financeLinkUnlink: (id) =>
+		call<{ link: FinanceLink }>(`/finance/v1/links/${encodeURIComponent(id)}/unlink`, {
+			method: 'POST'
+		}).then((r) => r.link),
+	financeContributions: (workspaceId, query: FinanceContributionQuery = {}) => {
+		const params = new URLSearchParams();
+		if (query.planId) params.set('plan', query.planId);
+		if (query.linkId) params.set('link', query.linkId);
+		if (query.status) params.set('status', query.status);
+		if (query.periodId) params.set('period', query.periodId);
+		if (query.from) params.set('from', query.from);
+		if (query.to) params.set('to', query.to);
+		if (query.role) params.set('role', query.role);
+		if (query.cursor) params.set('cursor', query.cursor);
+		if (query.limit) params.set('limit', String(query.limit));
+		const qs = params.toString();
+		return call<FinanceContributionPage>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/contributions${qs ? `?${qs}` : ''}`
+		);
+	},
+	financeContributionConfirm: (id) =>
+		call<{ contribution: FinanceContribution }>(
+			`/finance/v1/contributions/${encodeURIComponent(id)}/confirm`,
+			{ method: 'POST' }
+		).then((r) => r.contribution),
+	financeContributionSkip: (id) =>
+		call<{ contribution: FinanceContribution }>(
+			`/finance/v1/contributions/${encodeURIComponent(id)}/skip`,
+			{ method: 'POST' }
+		).then((r) => r.contribution),
+	financeOverview: (workspaceId) =>
+		call<{ overview: FinanceOverview }>(
+			`/finance/v1/workspaces/${encodeURIComponent(workspaceId)}/overview`
+		).then((r) => r.overview),
 
 	// ---- notifications (the bell; never the send door) ----
 	notifications: ({ unread, before, limit, env }: NotificationQuery = {}) => {

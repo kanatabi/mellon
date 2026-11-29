@@ -544,6 +544,54 @@ async function route(ctx: Ctx) {
 				return privateNoContent();
 			}
 		}
+		if (p[2] === 'plans' && p.length === 5 && p[4] === 'links') {
+			if (request.method === 'GET') return privateJson({ links: await api.financeLinks(p[3]) });
+			if (request.method === 'POST')
+				return privateJson(
+					{ link: await api.financeLinkCreate(p[3], await body()) },
+					{ status: 201 }
+				);
+		}
+		if (p[2] === 'links' && p.length === 4 && request.method === 'PATCH') {
+			const patch = await body();
+			const raw = request.headers.get('If-Match') ?? patch.expectedVersion;
+			const expected =
+				raw === undefined || raw === null || String(raw).trim() === ''
+					? undefined
+					: Number(String(raw).replaceAll('"', ''));
+			return privateJson({ link: await api.financeLinkUpdate(p[3], patch, expected) });
+		}
+		if (p[2] === 'links' && p.length === 5 && p[4] === 'unlink' && request.method === 'POST')
+			return privateJson({ link: await api.financeLinkUnlink(p[3]) });
+		if (
+			p[2] === 'workspaces' &&
+			p.length === 5 &&
+			p[4] === 'contributions' &&
+			request.method === 'GET'
+		)
+			return privateJson(
+				await api.financeContributions(p[3], {
+					planId: url.searchParams.get('plan') ?? undefined,
+					linkId: url.searchParams.get('link') ?? undefined,
+					status:
+						(url.searchParams.get('status') as 'planned' | 'confirmed' | 'skipped' | null) ??
+						undefined,
+					periodId: url.searchParams.get('period') ?? undefined,
+					from: url.searchParams.get('from') ?? undefined,
+					to: url.searchParams.get('to') ?? undefined,
+					role: (url.searchParams.get('role') as 'source' | 'target' | 'all' | null) ?? undefined,
+					cursor: url.searchParams.get('cursor') ?? undefined,
+					limit: Number.parseInt(url.searchParams.get('limit') ?? '', 10) || undefined
+				})
+			);
+		if (p[2] === 'workspaces' && p.length === 5 && p[4] === 'overview' && request.method === 'GET')
+			return privateJson({ overview: await api.financeOverview(p[3]) });
+		if (p[2] === 'contributions' && p.length === 5) {
+			if (p[4] === 'confirm' && request.method === 'POST')
+				return privateJson({ contribution: await api.financeContributionConfirm(p[3]) });
+			if (p[4] === 'skip' && request.method === 'POST')
+				return privateJson({ contribution: await api.financeContributionSkip(p[3]) });
+		}
 		if (p[2] === 'categories' && p.length === 4) {
 			if (request.method === 'PATCH') {
 				const patch = await body();

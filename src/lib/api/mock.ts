@@ -24,6 +24,12 @@ import type {
 	FinanceAccountPatch,
 	FinanceBudget,
 	FinanceBudgetLine,
+	FinanceContribution,
+	FinanceContributionQuery,
+	FinanceLink,
+	FinanceLinkCadence,
+	FinanceLinkCreate,
+	FinanceLinkPatch,
 	FinanceDebtPaymentCreate,
 	FinanceExpense,
 	FinanceExpenseCreate,
@@ -513,6 +519,8 @@ interface TwinFinancePeriod extends FinancePeriod {
 	lines: FinanceBudgetLine[];
 }
 
+type TwinFinanceLink = FinanceLink & { createdBy: string };
+
 export interface MockOptions {
 	/** TEST SEAM: the tasks/notifications principal (defaults to 'admin'). */
 	actor?: string;
@@ -735,6 +743,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 	};
 	const taskProjects: TwinTaskProject[] = [home];
 	const financeWorkspaces: TwinFinanceWorkspace[] = [];
+	const financeLinks: TwinFinanceLink[] = [];
+	const financeContributions: FinanceContribution[] = [];
 	let financeSeq = 0;
 	const taskItems: TwinTask[] = [
 		{
@@ -1154,6 +1164,16 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
 		const financeDay = (value: string) => new Date(`${value}T00:00:00Z`);
 		const financeKey = (value: Date) => value.toISOString().slice(0, 10);
+		const financeDate = (field: string, value: string): string => {
+			const parsed = financeDay(value);
+			if (
+				!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+				Number.isNaN(parsed.getTime()) ||
+				financeKey(parsed) !== value
+			)
+				throw new AdminApiError(400, `${field} must be a date (YYYY-MM-DD)`);
+			return value;
+		};
 		const financeAddMonths = (start: Date, months: number): Date => {
 			const year = start.getUTCFullYear();
 			const month = start.getUTCMonth() + months;
@@ -1210,6 +1230,15 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			}
 			throw new AdminApiError(404, 'not found');
 		};
+		/** Lifecycle gates must see ARCHIVED rows too; financePlanForActor only
+		 *  resolves live plans (reads and normal writes). */
+		const financePlanById = (planID: string): TwinFinancePlan | undefined => {
+			for (const workspace of financeWorkspaces) {
+				const plan = workspace.plans.find((row) => row.id === planID);
+				if (plan) return plan;
+			}
+			return undefined;
+		};
 		const financePeriodForActor = (periodID: string) => {
 			for (const workspace of financeWorkspaces) {
 				if (workspace.archivedAt) continue;
@@ -1259,7 +1288,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				plannedIncomeMinor: period.plannedIncomeMinor,
 				allocatedMinor: allocated,
 				unallocatedMinor: period.plannedIncomeMinor - allocated,
-				spentMinor: 0
+				spentMinor: 0,
+				plannedSavingsMinor: 0,
+				fundedMinor: 0,
+				savingsExpectedMinor: 0
 			};
 		};
 		const financeCreatePeriod = (
@@ -1314,6 +1346,54 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			}
 			return { created, skipped };
 		};
+		/** Latest period containing `dueOn` (lumen orders target lookups by
+		 *  starts_on DESC, so overlapping windows resolve to the newest). */
+		const financePeriodContaining = (plan: TwinFinancePlan | undefined, dueOn: string) => {
+			let found: TwinFinancePeriod | undefined;
+			if (!plan) return found;
+			for (const period of plan.periods) {
+				if (period.startsOn <= dueOn && period.endsOn >= dueOn) found = period;
+			}
+			return found;
+		};
+		/** Rows generated before the target plan had periods carry NULL and
+		 *  would undercount the target budget forever — lumen backfills them
+		 *  inside EnsurePeriods (backfillContributionTargetPeriodsTx). */
+		const financeBackfillTargetPeriods = (plan: TwinFinancePlan) => {
+			for (const row of financeContributions) {
+				if (row.targetPlanId !== plan.id || row.targetPeriodId !== null) continue;
+				const period = financePeriodContaining(plan, row.dueOn);
+				if (period) row.targetPeriodId = period.id;
+			}
+		};
+		const financeEnsurePlanPeriods = (
+			plan: TwinFinancePlan,
+			workspace: TwinFinanceWorkspace,
+			throughKey: string
+		): number => {
+			if (plan.scheduleType !== 'recurring' || !plan.recurrence) {
+				financeBackfillTargetPeriods(plan);
+				return 0;
+			}
+			const target = financeDay(throughKey);
+			const anchor = financeDay(plan.startsOn);
+			let created = 0;
+			for (let n = plan.periods.length; ; n++) {
+				const start = financeStartAt(anchor, plan.recurrence, n);
+				if (start > target) break;
+				if (plan.endsOn && financeKey(start) > plan.endsOn) break;
+				const next = financeStartAt(anchor, plan.recurrence, n + 1);
+				let end = new Date(next.getTime() - DAY);
+				if (plan.endsOn && financeKey(end) > plan.endsOn) end = financeDay(plan.endsOn);
+				const previous = plan.periods[plan.periods.length - 1];
+				const period = financeCreatePeriod(plan, start, end);
+				if (previous) financeCopyInto(plan, previous, period, false);
+				plan.periods.push(period);
+				created++;
+			}
+			financeBackfillTargetPeriods(plan);
+			return created;
+		};
 		const twinTransfer = (
 			workspace: TwinFinanceWorkspace,
 			from: FinanceAccount,
@@ -1361,6 +1441,179 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			zoneDayKey(clock(), safeZone(workspace.timezone));
 		const requireFinanceWrite = (scope: string) => {
 			if (!actorScopes().includes(scope)) throw new AdminApiError(403, `${scope} required`);
+		};
+		const financeAccountForActor = (accountID: string) => {
+			for (const workspace of financeWorkspaces) {
+				if (workspace.archivedAt) continue;
+				if (!workspace.members.some((member) => member.userId === actor.id)) continue;
+				const account = workspace.accounts.find((row) => row.id === accountID && !row.archivedAt);
+				if (account) return { workspace, account };
+			}
+			throw new AdminApiError(404, 'not found');
+		};
+		const financeWorkspaceOfPlan = (planID: string) => {
+			for (const workspace of financeWorkspaces) {
+				if (workspace.archivedAt) continue;
+				const plan = workspace.plans.find((row) => row.id === planID && row.status === 'active');
+				if (plan) return { workspace, plan };
+			}
+			throw new AdminApiError(404, 'not found');
+		};
+		const financeCadenceDates = (
+			startsOn: string,
+			cadence: FinanceLinkCadence,
+			endsOn: string | null,
+			through: string
+		): string[] => {
+			const start = financeDay(startsOn);
+			const out: string[] = [];
+			for (let n = 0; n < 5000; n++) {
+				let due: Date;
+				switch (cadence) {
+					case 'one_off':
+						if (n > 0) return out;
+						due = start;
+						break;
+					case 'weekly':
+						due = new Date(start.getTime() + n * 7 * DAY);
+						break;
+					case 'monthly':
+						due = financeAddMonths(start, n);
+						break;
+					case 'quarterly':
+						due = financeAddMonths(start, 3 * n);
+						break;
+					case 'semiannual':
+						due = financeAddMonths(start, 6 * n);
+						break;
+					case 'yearly':
+						due = financeAddMonths(start, 12 * n);
+						break;
+					default:
+						return out;
+				}
+				const key = financeKey(due);
+				if (key > through) return out;
+				if (endsOn && key > endsOn) return out;
+				out.push(key);
+				if (cadence === 'one_off') return out;
+			}
+			return out;
+		};
+		/** Opaque keyset cursor for the contribution list — mirrors lumen's
+		 *  base64`(dueOn, id)` pair so a page can resume strictly after the last
+		 *  row without offset drift. */
+		const financeContributionCursor = (row: FinanceContribution): string =>
+			btoa(`${row.dueOn}|${row.id}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		const parseFinanceContributionCursor = (raw: string): { dueOn: string; id: string } => {
+			try {
+				const normalized = raw.replace(/-/g, '+').replace(/_/g, '/');
+				const decoded = atob(normalized + '='.repeat((4 - (normalized.length % 4)) % 4));
+				const [dueOn, id, extra] = decoded.split('|');
+				if (
+					extra !== undefined ||
+					!dueOn ||
+					!id ||
+					!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) ||
+					Number.isNaN(financeDay(dueOn).getTime())
+				)
+					throw new Error('bad cursor');
+				return { dueOn, id };
+			} catch {
+				throw new AdminApiError(400, 'invalid cursor');
+			}
+		};
+		/** Pause/complete/unlink cancel only FUTURE planned rows; overdue rows
+		 *  stay settle-able and confirmed history is never touched. */
+		const financeCancelFuturePlanned = (link: TwinFinanceLink, workspace: TwinFinanceWorkspace) => {
+			const today = today2(workspace);
+			for (let i = financeContributions.length - 1; i >= 0; i--) {
+				const row = financeContributions[i];
+				if (row.linkId !== link.id) continue;
+				if (row.status === 'planned' && row.dueOn > today) {
+					financeContributions.splice(i, 1);
+					continue;
+				}
+				row.linkStatus = link.status;
+			}
+		};
+		const financeEnsureContributions = (sourcePlanID: string) => {
+			const source = financeWorkspaceOfPlan(sourcePlanID);
+			const through = source.plan.periods.reduce(
+				(max, period) => (period.endsOn > max ? period.endsOn : max),
+				''
+			);
+			if (!through) return;
+			for (const link of financeLinks) {
+				if (link.sourcePlanId !== sourcePlanID || link.status !== 'active') continue;
+				for (const dueOn of financeCadenceDates(
+					link.startsOn,
+					link.cadence,
+					link.endsOn,
+					through
+				)) {
+					if (financeContributions.some((row) => row.linkId === link.id && row.dueOn === dueOn))
+						continue;
+					const sourcePeriod = source.plan.periods.find(
+						(period) => period.startsOn <= dueOn && period.endsOn >= dueOn
+					);
+					if (!sourcePeriod) continue;
+					let targetPeriod: TwinFinancePeriod | undefined;
+					if (link.targetPlanId) {
+						try {
+							targetPeriod = financePeriodContaining(
+								financeWorkspaceOfPlan(link.targetPlanId).plan,
+								dueOn
+							);
+						} catch {
+							targetPeriod = undefined;
+						}
+					}
+					financeContributions.push({
+						id: `twin-fin-con-${financeSeq++}`,
+						linkId: link.id,
+						purpose: link.purpose,
+						sourcePlanId: link.sourcePlanId,
+						sourcePlanName: link.sourcePlanName,
+						sourceWorkspaceId: link.sourceWorkspaceId,
+						sourceWorkspaceName: link.sourceWorkspaceName,
+						targetPlanId: link.targetPlanId,
+						targetPlanName: link.targetPlanName,
+						targetWorkspaceId: link.targetWorkspaceId,
+						targetWorkspaceName: link.targetWorkspaceName,
+						sourcePeriodId: sourcePeriod.id,
+						targetPeriodId: targetPeriod?.id ?? null,
+						dueOn,
+						amountMinor: link.amountMinor,
+						currency: link.currency,
+						status: 'planned',
+						confirmedAt: null,
+						createdBy: link.createdBy,
+						anonymous: link.anonymous,
+						mode: link.mode,
+						cadence: link.cadence,
+						linkStatus: link.status
+					});
+				}
+			}
+		};
+		const financeContributionRow = (row: FinanceContribution): FinanceContribution => {
+			const sourceWorkspace = financeWorkspaces.find((w) => w.id === row.sourceWorkspaceId);
+			const visible =
+				!row.anonymous ||
+				row.sourceWorkspaceId === row.targetWorkspaceId ||
+				(sourceWorkspace?.members.some((member) => member.userId === actor.id) ?? false);
+			return { ...row, createdBy: visible ? row.createdBy : null };
+		};
+		const financeContributionForActor = (id: string) => {
+			const row = financeContributions.find((item) => item.id === id);
+			if (!row) throw new AdminApiError(404, 'not found');
+			const source = financeWorkspaces.find((w) => w.id === row.sourceWorkspaceId && !w.archivedAt);
+			const target = financeWorkspaces.find((w) => w.id === row.targetWorkspaceId && !w.archivedAt);
+			const sourceMember = source?.members.some((member) => member.userId === actor.id) ?? false;
+			const targetMember = target?.members.some((member) => member.userId === actor.id) ?? false;
+			if (!sourceMember && !targetMember) throw new AdminApiError(404, 'not found');
+			return { row, source, target, sourceMember, targetMember };
 		};
 
 		return {
@@ -2896,6 +3149,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				requireFinanceWrite('finance:plan.write');
 				plan.status = 'archived';
 				plan.version++;
+				// Archive pauses affected links and cancels only their FUTURE
+				// planned rows; past-due rows and confirmed history stay. A
+				// target-plan archive pauses targeting links too.
+				for (const link of financeLinks) {
+					if (link.status !== 'active') continue;
+					if (link.sourcePlanId !== plan.id && link.targetPlanId !== plan.id) continue;
+					link.status = 'paused';
+					link.version++;
+					link.updatedAt = tnow();
+					const sourceWorkspace = financeWorkspaces.find(
+						(workspace) => workspace.id === link.sourceWorkspaceId
+					);
+					if (sourceWorkspace) financeCancelFuturePlanned(link, sourceWorkspace);
+				}
 			},
 
 			async financePeriods(planID) {
@@ -2906,33 +3173,38 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			async financeEnsurePeriods(planID, through) {
 				const { workspace, plan } = financePlanForActor(planID);
 				requireFinanceWrite('finance:plan.write');
+				if (plan.scheduleType === 'recurring' && !plan.recurrence)
+					throw new AdminApiError(400, 'recurrence is required');
 				const target = through
 					? financeDay(through)
 					: financeDay(zoneDayKey(clock(), safeZone(workspace.timezone)));
-				let created = 0;
-				if (plan.scheduleType === 'fixed') return 0;
-				if (!plan.recurrence) throw new AdminApiError(400, 'recurrence is required');
-				const anchor = financeDay(plan.startsOn);
-				for (let n = plan.periods.length; ; n++) {
-					const start = financeStartAt(anchor, plan.recurrence, n);
-					if (start > target) break;
-					if (plan.endsOn && financeKey(start) > plan.endsOn) break;
-					const next = financeStartAt(anchor, plan.recurrence, n + 1);
-					let end = new Date(next.getTime() - DAY);
-					if (plan.endsOn && financeKey(end) > plan.endsOn) end = financeDay(plan.endsOn);
-					const previous = plan.periods[plan.periods.length - 1];
-					const period = financeCreatePeriod(plan, start, end);
-					if (previous) financeCopyInto(plan, previous, period, false);
-					plan.periods.push(period);
-					created++;
-				}
+				const created = financeEnsurePlanPeriods(plan, workspace, financeKey(target));
+				// Lumen's EnsurePeriods tops up the sourced links' planned rows in
+				// the same unit of work; a target-plan ensure is a no-op here (its
+				// rows were backfilled above).
+				financeEnsureContributions(plan.id);
 				return created;
 			},
 
 			async financeBudget(periodID) {
 				const { workspace, period } = financePeriodForActor(periodID);
 				requireFinanceRead(workspace);
-				return financeBudgetRow(period, workspace.timezone);
+				const row = financeBudgetRow(period, workspace.timezone);
+				const sourced = financeContributions.filter(
+					(item) => item.sourcePeriodId === period.id && item.status !== 'skipped'
+				);
+				const targeted = financeContributions.filter((item) => item.targetPeriodId === period.id);
+				row.plannedSavingsMinor = sourced.reduce((sum, item) => sum + item.amountMinor, 0);
+				// TECH_SPEC §5.8: allocated = expense/debt lines + planned savings.
+				row.allocatedMinor += row.plannedSavingsMinor;
+				row.unallocatedMinor = row.plannedIncomeMinor - row.allocatedMinor;
+				row.fundedMinor = targeted
+					.filter((item) => item.status === 'confirmed')
+					.reduce((sum, item) => sum + item.amountMinor, 0);
+				row.savingsExpectedMinor = targeted
+					.filter((item) => item.status !== 'skipped')
+					.reduce((sum, item) => sum + item.amountMinor, 0);
+				return row;
 			},
 
 			async financePlannedIncomeUpdate(periodID, amountMinor, expectedVersion) {
@@ -3142,8 +3414,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					name: trimmedName('account name', input.name, 60),
 					type: input.type,
 					currency: (input.currency ?? 'IDR').toUpperCase(),
-					openingBalanceMinor: input.openingBalanceMinor,
-					balanceMinor: input.openingBalanceMinor,
+					openingBalanceMinor: input.openingBalanceMinor ?? 0,
+					balanceMinor: input.openingBalanceMinor ?? 0,
 					creditLimitMinor: input.creditLimitMinor ?? null,
 					statementDay: input.statementDay ?? null,
 					dueDay: input.dueDay ?? null,
@@ -3630,6 +3902,418 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 					return;
 				}
 				throw new AdminApiError(404, 'not found');
+			},
+
+			async financeLinks(planID) {
+				const { workspace } = financePlanForActor(planID);
+				requireFinanceRead(workspace);
+				return financeLinks.filter((row) => row.sourcePlanId === planID).map((row) => ({ ...row }));
+			},
+
+			async financeLinkCreate(planID, input: FinanceLinkCreate) {
+				const { workspace: sourceWorkspace, plan: sourcePlan } = financePlanForActor(planID);
+				requireFinanceWrite('finance:contribution.write');
+				if (!['plan_funding', 'workspace_contribution'].includes(input.purpose))
+					throw new AdminApiError(400, 'unknown link purpose');
+				if (
+					!['one_off', 'weekly', 'monthly', 'quarterly', 'semiannual', 'yearly'].includes(
+						input.cadence
+					)
+				)
+					throw new AdminApiError(400, 'unknown link cadence');
+				if (!['envelope', 'transfer'].includes(input.mode))
+					throw new AdminApiError(400, 'unknown link mode');
+				if (input.amountMinor <= 0) throw new AdminApiError(400, 'a link amount must be positive');
+				if (!input.startsOn) throw new AdminApiError(400, 'startsOn is required');
+				financeDate('startsOn', input.startsOn);
+				if (input.endsOn) {
+					financeDate('endsOn', input.endsOn);
+					if (input.endsOn < input.startsOn)
+						throw new AdminApiError(400, 'endsOn must not be before startsOn');
+				}
+				if (
+					input.startsOn < sourcePlan.startsOn ||
+					(sourcePlan.endsOn !== null && input.startsOn > sourcePlan.endsOn)
+				)
+					throw new AdminApiError(400, 'startsOn is outside the source plan');
+				let targetWorkspace: TwinFinanceWorkspace;
+				let targetPlan: TwinFinancePlan | null = null;
+				if (input.purpose === 'plan_funding') {
+					if (!input.targetPlanId) throw new AdminApiError(400, 'plan funding needs a target plan');
+					const target = financePlanForActor(input.targetPlanId);
+					targetWorkspace = target.workspace;
+					targetPlan = target.plan;
+					if (targetPlan.id === sourcePlan.id)
+						throw new AdminApiError(400, 'a plan cannot fund itself');
+					if (targetPlan.endsOn !== null && input.startsOn > targetPlan.endsOn)
+						throw new AdminApiError(400, 'the link starts after the target plan ends');
+					if (targetPlan.currency !== sourcePlan.currency)
+						throw new AdminApiError(400, 'MVP links require the same currency');
+				} else {
+					if (!input.targetWorkspaceId)
+						throw new AdminApiError(400, 'a workspace contribution needs a target workspace');
+					targetWorkspace = financeForActor(input.targetWorkspaceId);
+					if (targetWorkspace.defaultCurrency !== sourcePlan.currency)
+						throw new AdminApiError(400, 'MVP links require the same currency');
+					if (input.mode !== 'transfer')
+						throw new AdminApiError(400, 'a workspace contribution requires transfer mode');
+				}
+				let sourceAccount: FinanceAccount | null = null;
+				let targetAccount: FinanceAccount | null = null;
+				if (input.mode === 'envelope') {
+					if (input.sourceAccountId || input.targetAccountId)
+						throw new AdminApiError(400, 'envelope links carry no accounts');
+				} else {
+					if (!input.sourceAccountId || !input.targetAccountId)
+						throw new AdminApiError(400, 'transfer links need both accounts');
+					sourceAccount = financeAccountForActor(input.sourceAccountId).account;
+					targetAccount = financeAccountForActor(input.targetAccountId).account;
+					if (
+						!sourceWorkspace.accounts.some((row) => row.id === sourceAccount!.id) ||
+						['credit_card', 'loan'].includes(sourceAccount.type) ||
+						!targetWorkspace.accounts.some((row) => row.id === targetAccount!.id) ||
+						['credit_card', 'loan'].includes(targetAccount!.type)
+					)
+						throw new AdminApiError(400, 'the accounts must be source/target workspace assets');
+					if (
+						sourceAccount.currency !== sourcePlan.currency ||
+						targetAccount.currency !== sourcePlan.currency
+					)
+						throw new AdminApiError(400, 'MVP links require the same currency');
+				}
+				if (
+					financeLinks.some(
+						(row) =>
+							row.status === 'active' &&
+							row.sourcePlanId === sourcePlan.id &&
+							row.purpose === input.purpose &&
+							row.cadence === input.cadence &&
+							(row.targetPlanId ?? row.targetWorkspaceId) === (targetPlan?.id ?? targetWorkspace.id)
+					)
+				)
+					throw new AdminApiError(409, 'duplicate or conflicting row');
+				const link: TwinFinanceLink = {
+					id: `twin-fin-link-${financeSeq++}`,
+					purpose: input.purpose,
+					sourcePlanId: sourcePlan.id,
+					sourcePlanName: sourcePlan.name,
+					sourceWorkspaceId: sourceWorkspace.id,
+					sourceWorkspaceName: sourceWorkspace.name,
+					targetPlanId: targetPlan?.id ?? null,
+					targetPlanName: targetPlan?.name ?? null,
+					targetWorkspaceId: targetWorkspace.id,
+					targetWorkspaceName: targetWorkspace.name,
+					sourceAccountId: sourceAccount?.id ?? null,
+					sourceAccountName: sourceAccount?.name ?? null,
+					targetAccountId: targetAccount?.id ?? null,
+					targetAccountName: targetAccount?.name ?? null,
+					amountMinor: input.amountMinor,
+					currency: sourcePlan.currency,
+					cadence: input.cadence,
+					mode: input.mode,
+					anonymous: input.anonymous ?? false,
+					autoConfirm: input.autoConfirm ?? false,
+					startsOn: input.startsOn,
+					endsOn: input.endsOn ?? null,
+					status: 'active',
+					version: 1,
+					createdAt: tnow(),
+					updatedAt: tnow(),
+					createdBy: actor.id
+				};
+				const through =
+					today2(sourceWorkspace) > input.startsOn ? today2(sourceWorkspace) : input.startsOn;
+				financeEnsurePlanPeriods(sourcePlan, sourceWorkspace, through);
+				if (targetPlan) financeEnsurePlanPeriods(targetPlan, targetWorkspace, through);
+				financeLinks.push(link);
+				financeEnsureContributions(sourcePlan.id);
+				return { ...link };
+			},
+
+			async financeLinkUpdate(id, patch: FinanceLinkPatch, expectedVersion) {
+				const link = financeLinks.find((row) => row.id === id);
+				if (!link) throw new AdminApiError(404, 'not found');
+				// Keep archived workspaces resolvable so the reactivation gate
+				// can answer 409 (the live membership path still answers 404).
+				const source = financeWorkspaces.find((w) => w.id === link.sourceWorkspaceId);
+				const target = financeWorkspaces.find((w) => w.id === link.targetWorkspaceId);
+				if (!source?.members.some((member) => member.userId === actor.id))
+					throw new AdminApiError(404, 'not found');
+				if (link.sourceWorkspaceId !== link.targetWorkspaceId) {
+					if (!target?.members.some((member) => member.userId === actor.id))
+						throw new AdminApiError(404, 'not found');
+				}
+				requireFinanceWrite('finance:contribution.write');
+				if (expectedVersion === undefined)
+					throw new AdminApiError(428, 'If-Match (or expectedVersion) is required');
+				if (link.version !== expectedVersion)
+					throw new AdminApiError(409, `version conflict (current ${link.version})`, undefined, {
+						currentVersion: link.version
+					});
+				if (link.status === 'unlinked') throw new AdminApiError(409, 'the link is unlinked');
+				if (patch.status !== undefined && !['active', 'paused', 'completed'].includes(patch.status))
+					throw new AdminApiError(400, 'status must be active, paused or completed');
+				// An archived plan/workspace can never become a live endpoint
+				// again; reactivation would let the generator emit fresh planned
+				// rows into an archived envelope. Validate before mutating.
+				if ((patch.status ?? link.status) === 'active') {
+					const sourcePlan = financePlanById(link.sourcePlanId);
+					const targetPlan = link.targetPlanId ? financePlanById(link.targetPlanId) : undefined;
+					if (
+						!source ||
+						!target ||
+						source.archivedAt !== null ||
+						target.archivedAt !== null ||
+						sourcePlan?.status !== 'active' ||
+						(link.targetPlanId !== null && targetPlan?.status !== 'active')
+					)
+						throw new AdminApiError(409, "the link's plan or workspace is archived");
+				}
+				if (patch.amountMinor !== undefined) {
+					if (patch.amountMinor <= 0)
+						throw new AdminApiError(400, 'a link amount must be positive');
+					link.amountMinor = patch.amountMinor;
+					for (const row of financeContributions) {
+						if (row.linkId === link.id && row.status === 'planned')
+							row.amountMinor = patch.amountMinor;
+					}
+				}
+				if (patch.anonymous !== undefined) link.anonymous = patch.anonymous;
+				if (patch.autoConfirm !== undefined) link.autoConfirm = patch.autoConfirm;
+				if (patch.status !== undefined) {
+					link.status = patch.status;
+					if (patch.status !== 'active') financeCancelFuturePlanned(link, source!);
+				}
+				link.version++;
+				link.updatedAt = tnow();
+				if (link.status === 'active') {
+					// Resume is a lazy ensure: create every missing source period
+					// through the source-workspace local today BEFORE topping up
+					// the planned rows (lumen's UpdateLink → EnsurePeriods path).
+					const { workspace: sourceWorkspace, plan: sourcePlan } = financePlanForActor(
+						link.sourcePlanId
+					);
+					financeEnsurePlanPeriods(sourcePlan, sourceWorkspace, today2(sourceWorkspace));
+					financeEnsureContributions(link.sourcePlanId);
+				}
+				return { ...link };
+			},
+
+			async financeLinkUnlink(id) {
+				const link = financeLinks.find((row) => row.id === id);
+				if (!link) throw new AdminApiError(404, 'not found');
+				const source = financeWorkspaces.find(
+					(w) => w.id === link.sourceWorkspaceId && !w.archivedAt
+				);
+				const target = financeWorkspaces.find(
+					(w) => w.id === link.targetWorkspaceId && !w.archivedAt
+				);
+				if (!source?.members.some((member) => member.userId === actor.id))
+					throw new AdminApiError(404, 'not found');
+				if (link.sourceWorkspaceId !== link.targetWorkspaceId) {
+					if (!target?.members.some((member) => member.userId === actor.id))
+						throw new AdminApiError(404, 'not found');
+				}
+				requireFinanceWrite('finance:contribution.write');
+				link.status = 'unlinked';
+				link.version++;
+				link.updatedAt = tnow();
+				financeCancelFuturePlanned(link, source!);
+				return { ...link };
+			},
+
+			async financeContributions(workspaceID, query: FinanceContributionQuery = {}) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				let rows = financeContributions.filter(
+					(row) => row.sourceWorkspaceId === workspaceID || row.targetWorkspaceId === workspaceID
+				);
+				if (query.role === 'source')
+					rows = rows.filter((row) => row.sourceWorkspaceId === workspaceID);
+				if (query.role === 'target')
+					rows = rows.filter((row) => row.targetWorkspaceId === workspaceID);
+				if (query.planId)
+					rows = rows.filter(
+						(row) => row.sourcePlanId === query.planId || row.targetPlanId === query.planId
+					);
+				if (query.linkId) rows = rows.filter((row) => row.linkId === query.linkId);
+				if (query.status) rows = rows.filter((row) => row.status === query.status);
+				if (query.periodId)
+					rows = rows.filter(
+						(row) => row.sourcePeriodId === query.periodId || row.targetPeriodId === query.periodId
+					);
+				if (query.from) rows = rows.filter((row) => row.dueOn >= query.from!);
+				if (query.to) rows = rows.filter((row) => row.dueOn <= query.to!);
+				rows = [...rows].sort((a, b) => b.dueOn.localeCompare(a.dueOn) || b.id.localeCompare(a.id));
+				const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+				const cursor = query.cursor ? parseFinanceContributionCursor(query.cursor) : null;
+				if (cursor)
+					rows = rows.filter(
+						(row) =>
+							row.dueOn < cursor.dueOn ||
+							(row.dueOn === cursor.dueOn && row.id.localeCompare(cursor.id) < 0)
+					);
+				const page = rows.slice(0, limit);
+				return {
+					contributions: page.map(financeContributionRow),
+					nextCursor:
+						rows.length > limit && page.length > 0
+							? financeContributionCursor(page[page.length - 1])
+							: ''
+				};
+			},
+
+			async financeContributionConfirm(id) {
+				requireFinanceWrite('finance:contribution.write');
+				const { row, source, target, sourceMember, targetMember } = financeContributionForActor(id);
+				if (!sourceMember || !source) throw new AdminApiError(404, 'not found');
+				if (!targetMember) {
+					const link = financeLinks.find((item) => item.id === row.linkId);
+					// Lost target access: only a still-planned row on an ACTIVE
+					// link pauses it (a settled row must not pause history). The
+					// pause cancels FUTURE planned rows only; past-due rows keep
+					// their settle-ability.
+					if (link && link.status === 'active' && row.status === 'planned') {
+						link.status = 'paused';
+						link.version++;
+						link.updatedAt = tnow();
+						financeCancelFuturePlanned(link, source);
+					}
+					throw new AdminApiError(404, 'not found');
+				}
+				if (row.status !== 'planned')
+					throw new AdminApiError(409, 'the contribution is already settled');
+				const link = financeLinks.find((item) => item.id === row.linkId);
+				if (!link) throw new AdminApiError(404, 'not found');
+				// No money may enter an archived target envelope, even for a
+				// past-due row: pause an active link and refuse settlement.
+				const targetPlan = link.targetPlanId ? financePlanById(link.targetPlanId) : undefined;
+				if (link.targetPlanId !== null && targetPlan?.status !== 'active') {
+					if (link.status === 'active') {
+						link.status = 'paused';
+						link.version++;
+						link.updatedAt = tnow();
+						financeCancelFuturePlanned(link, source);
+					}
+					throw new AdminApiError(409, 'the target plan is archived');
+				}
+				// A past-due planned row stays confirmable after pause/complete/
+				// unlink; a future one on a non-active link is rejected.
+				if (link.status !== 'active' && row.dueOn > today2(source))
+					throw new AdminApiError(409, 'the link is not active');
+				if (!target) throw new AdminApiError(404, 'not found');
+				if (link.mode === 'transfer') {
+					if (!link.sourceAccountId || !link.targetAccountId)
+						throw new AdminApiError(400, 'transfer accounts are missing');
+					const sourceAccount = source.accounts.find((item) => item.id === link.sourceAccountId);
+					const targetAccount = target.accounts.find((item) => item.id === link.targetAccountId);
+					if (!sourceAccount || !targetAccount) throw new AdminApiError(404, 'not found');
+					const transferId = `twin-fin-transfer-${financeSeq++}`;
+					const sourceEntry: FinanceLedgerEntry = {
+						id: `twin-fin-led-${financeSeq++}`,
+						workspaceId: source.id,
+						accountId: sourceAccount.id,
+						kind: 'transfer',
+						amountMinor: -row.amountMinor,
+						currency: row.currency,
+						occurredOn: row.dueOn,
+						description: row.purpose === 'plan_funding' ? 'Plan funding' : 'Contribution',
+						expenseId: null,
+						planId: row.sourcePlanId,
+						contributionId: row.id,
+						transferId,
+						counterAccountId: targetAccount.id,
+						clientId: null,
+						createdBy: actor.id,
+						createdAt: tnow()
+					};
+					const targetEntry: FinanceLedgerEntry = {
+						...sourceEntry,
+						id: `twin-fin-led-${financeSeq++}`,
+						workspaceId: target.id,
+						accountId: targetAccount.id,
+						amountMinor: row.amountMinor,
+						planId: row.targetPlanId,
+						counterAccountId: sourceAccount.id,
+						// Anonymous hides the contributor on the target-facing
+						// ledger row; the source row keeps the audit identity.
+						createdBy: link.anonymous ? null : sourceEntry.createdBy
+					};
+					source.ledger.push(sourceEntry);
+					target.ledger.push(targetEntry);
+					sourceAccount.balanceMinor -= row.amountMinor;
+					targetAccount.balanceMinor += row.amountMinor;
+				}
+				row.status = 'confirmed';
+				row.confirmedAt = tnow();
+				row.createdBy = link.anonymous && !sourceMember ? null : link.createdBy;
+				row.linkStatus = link.status;
+				if (!row.targetPeriodId && row.targetPlanId) {
+					const targetPlan = target.plans.find((plan) => plan.id === row.targetPlanId);
+					row.targetPeriodId = financePeriodContaining(targetPlan, row.dueOn)?.id ?? null;
+				}
+				return financeContributionRow(row);
+			},
+
+			async financeContributionSkip(id) {
+				requireFinanceWrite('finance:contribution.write');
+				const { row, sourceMember, targetMember } = financeContributionForActor(id);
+				if (!sourceMember || !targetMember) throw new AdminApiError(404, 'not found');
+				if (row.status !== 'planned')
+					throw new AdminApiError(409, 'the contribution is already settled');
+				row.status = 'skipped';
+				return financeContributionRow(row);
+			},
+
+			async financeOverview(workspaceID) {
+				const workspace = financeForActor(workspaceID);
+				requireFinanceRead(workspace);
+				const month = today2(workspace).slice(0, 7);
+				const contributions = financeContributions.filter(
+					(row) =>
+						row.purpose === 'workspace_contribution' &&
+						row.targetWorkspaceId === workspaceID &&
+						row.dueOn.startsWith(month)
+				);
+				const plans = workspace.plans
+					.filter((plan) => plan.status === 'active')
+					.map((plan) => {
+						// Confirmed history survives unlink/pause: count every
+						// contribution targeting the plan, whatever the link's
+						// current lifecycle status.
+						const rows = financeContributions.filter((row) => row.targetPlanId === plan.id);
+						return {
+							planId: plan.id,
+							name: plan.name,
+							currency: plan.currency,
+							fundedMinor: rows
+								.filter((row) => row.status === 'confirmed')
+								.reduce((sum, row) => sum + row.amountMinor, 0),
+							expectedMinor: rows
+								.filter((row) => row.status !== 'skipped')
+								.reduce((sum, row) => sum + row.amountMinor, 0)
+						};
+					});
+				return {
+					workspaceId: workspace.id,
+					workspaceName: workspace.name,
+					currency: workspace.defaultCurrency,
+					timezone: workspace.timezone,
+					month,
+					expectedMinor: contributions
+						.filter((row) => row.status !== 'skipped')
+						.reduce((sum, row) => sum + row.amountMinor, 0),
+					actualMinor: contributions
+						.filter((row) => row.status === 'confirmed')
+						.reduce((sum, row) => sum + row.amountMinor, 0),
+					activeLinks: financeLinks.filter(
+						(row) =>
+							row.purpose === 'workspace_contribution' &&
+							row.targetWorkspaceId === workspaceID &&
+							row.status === 'active'
+					).length,
+					plans
+				};
 			},
 
 			// ---- the bell (reads/marks only; the send door is not a portal verb) ----

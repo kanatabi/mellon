@@ -22,6 +22,7 @@
 	import Confirm from '#lib/components/Confirm.svelte';
 	import AccountsLedger from '#lib/components/finance/AccountsLedger.svelte';
 	import ExpensesBasket from '#lib/components/finance/ExpensesBasket.svelte';
+	import Contributions from '#lib/components/finance/Contributions.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import type { PageData } from './$types';
 
@@ -1431,6 +1432,12 @@
 					{/if}
 				</div>
 
+				<Contributions
+					workspace={selected}
+					workspaces={data.workspaces}
+					plan={selectedPlan}
+					period={selectedPeriod}
+				/>
 				<AccountsLedger workspace={selected} />
 				<ExpensesBasket workspace={selected} />
 			{:else}

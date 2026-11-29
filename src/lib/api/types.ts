@@ -912,6 +912,23 @@ export interface AdminApi {
 	): Promise<FinanceExpense>;
 	financeExpenseDelete(id: string, expectedVersion?: number): Promise<void>;
 
+	// ---- finance M5: savings links and contributions ----
+	financeLinks(planId: string): Promise<FinanceLink[]>;
+	financeLinkCreate(planId: string, input: FinanceLinkCreate): Promise<FinanceLink>;
+	financeLinkUpdate(
+		id: string,
+		patch: FinanceLinkPatch,
+		expectedVersion?: number
+	): Promise<FinanceLink>;
+	financeLinkUnlink(id: string): Promise<FinanceLink>;
+	financeContributions(
+		workspaceId: string,
+		query?: FinanceContributionQuery
+	): Promise<FinanceContributionPage>;
+	financeContributionConfirm(id: string): Promise<FinanceContribution>;
+	financeContributionSkip(id: string): Promise<FinanceContribution>;
+	financeOverview(workspaceId: string): Promise<FinanceOverview>;
+
 	// ---- the notifications bell (lumen internal/notifications, M2 wire) ----
 	// Reads/marks only. The SEND door is app-to-app (ONE shared in-cluster
 	// token) and deliberately not part of the portal's contract.
@@ -984,6 +1001,9 @@ export interface FinanceBudget {
 	allocatedMinor: number;
 	unallocatedMinor: number;
 	spentMinor: number;
+	plannedSavingsMinor: number;
+	fundedMinor: number;
+	savingsExpectedMinor: number;
 }
 
 export interface FinancePlanCreate {
@@ -1207,4 +1227,127 @@ export interface FinanceExpenseQuery {
 export interface FinanceExpenseResult {
 	expense: FinanceExpense;
 	replayed: boolean;
+}
+
+// ---- finance M5: savings links and contributions ----
+
+export type FinanceLinkPurpose = 'plan_funding' | 'workspace_contribution';
+export type FinanceLinkCadence =
+	'one_off' | 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
+export type FinanceLinkMode = 'envelope' | 'transfer';
+export type FinanceLinkStatus = 'active' | 'paused' | 'completed' | 'unlinked';
+export type FinanceContributionStatus = 'planned' | 'confirmed' | 'skipped';
+
+export interface FinanceLink {
+	id: string;
+	purpose: FinanceLinkPurpose;
+	sourcePlanId: string;
+	sourcePlanName: string;
+	sourceWorkspaceId: string;
+	sourceWorkspaceName: string;
+	targetPlanId: string | null;
+	targetPlanName: string | null;
+	targetWorkspaceId: string;
+	targetWorkspaceName: string;
+	sourceAccountId: string | null;
+	sourceAccountName: string | null;
+	targetAccountId: string | null;
+	targetAccountName: string | null;
+	amountMinor: number;
+	currency: string;
+	cadence: FinanceLinkCadence;
+	mode: FinanceLinkMode;
+	anonymous: boolean;
+	autoConfirm: boolean;
+	startsOn: string;
+	endsOn: string | null;
+	status: FinanceLinkStatus;
+	version: number;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface FinanceLinkCreate {
+	purpose: FinanceLinkPurpose;
+	targetPlanId?: string;
+	targetWorkspaceId?: string;
+	sourceAccountId?: string;
+	targetAccountId?: string;
+	amountMinor: number;
+	cadence: FinanceLinkCadence;
+	mode: FinanceLinkMode;
+	anonymous?: boolean;
+	autoConfirm?: boolean;
+	startsOn: string;
+	endsOn?: string;
+}
+
+export interface FinanceLinkPatch {
+	amountMinor?: number;
+	anonymous?: boolean;
+	autoConfirm?: boolean;
+	status?: Exclude<FinanceLinkStatus, 'unlinked'>;
+}
+
+export interface FinanceContribution {
+	id: string;
+	linkId: string;
+	purpose: FinanceLinkPurpose;
+	sourcePlanId: string;
+	sourcePlanName: string;
+	sourceWorkspaceId: string;
+	sourceWorkspaceName: string;
+	targetPlanId: string | null;
+	targetPlanName: string | null;
+	targetWorkspaceId: string;
+	targetWorkspaceName: string;
+	sourcePeriodId: string;
+	targetPeriodId: string | null;
+	dueOn: string;
+	amountMinor: number;
+	currency: string;
+	status: FinanceContributionStatus;
+	confirmedAt: string | null;
+	createdBy: string | null;
+	anonymous: boolean;
+	mode: FinanceLinkMode;
+	cadence: FinanceLinkCadence;
+	linkStatus: FinanceLinkStatus;
+}
+
+export interface FinanceContributionPage {
+	contributions: FinanceContribution[];
+	nextCursor: string;
+}
+
+export interface FinanceContributionQuery {
+	planId?: string;
+	linkId?: string;
+	status?: FinanceContributionStatus;
+	periodId?: string;
+	from?: string;
+	to?: string;
+	role?: 'source' | 'target' | 'all';
+	cursor?: string;
+	limit?: number;
+}
+
+export interface FinancePlanProgress {
+	planId: string;
+	name: string;
+	currency: string;
+	fundedMinor: number;
+	expectedMinor: number;
+}
+
+export interface FinanceOverview {
+	workspaceId: string;
+	workspaceName: string;
+	currency: string;
+	timezone: string;
+	month: string;
+	expectedMinor: number;
+	actualMinor: number;
+	activeLinks: number;
+	plans: FinancePlanProgress[];
 }

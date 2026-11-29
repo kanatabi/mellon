@@ -761,7 +761,18 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   and date, item rows with category chips, quantity, unit price and a computed
   total, Save basket, a recent list with plan/account/item counts, and delete
   behind the house Confirm. A one-item basket is the individual-expense path;
-  replay is 200 and the list refreshes after each write. **M3 UI**: an accounts/ledger block under the plan surface — asset and
+  replay is 200 and the list refreshes after each write. **M5 UI**: a
+  commitments block under the plan budget — funded/expected progress,
+  source-plan links with pause/resume, inline amount save and unlink behind
+  Confirm, a create dialog (purpose, target workspace, target plan for plan
+  funding, envelope/transfer, amount, cadence, dates, anonymous,
+  auto-confirm, asset-and-currency-filtered source/target account pickers),
+  and the selected period's contributions with Confirm/Skip and Load more
+  over the keyset cursor. A workspace-contributions strip always shows the
+  current month's expected vs actual and active-link count. Write controls
+  follow `contributionWrite`; cross-workspace target options come from the
+  caller's workspace memberships, and target-picker failures render inline.
+  **M3 UI**: an accounts/ledger block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
   with account chips and a date, and the recent signed ledger. Account setup

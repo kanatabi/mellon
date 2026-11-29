@@ -937,8 +937,27 @@ describe('finance twin (M1)', () => {
 	function twin(start = T0) {
 		let clock = start;
 		const api = createMockApi({ now: () => clock });
-		return { api, advance: (ms: number) => (clock += ms) };
+		return {
+			api,
+			advance: (ms: number) => (clock += ms),
+			now: () => clock
+		};
 	}
+	/** Today-relative fixture dates keep the twin deterministic without
+	 *  pinning the suite to a calendar year. */
+	const dayKey = (offsetDays: number, at = T0) => {
+		const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(at));
+		return new Date(Date.parse(`${day}T00:00:00Z`) + offsetDays * 86_400_000)
+			.toISOString()
+			.slice(0, 10);
+	};
+	const todayInJakarta = () => dayKey(0);
+	const monthStart = (offsetMonths: number, at = T0) => {
+		const today = new Date(`${dayKey(0, at)}T00:00:00Z`);
+		return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offsetMonths, 1))
+			.toISOString()
+			.slice(0, 10);
+	};
 
 	it('workspace lifecycle: create, invite, accept, roles, version, archive', async () => {
 		const { api } = twin();
@@ -1225,6 +1244,1075 @@ describe('finance twin (M1)', () => {
 		expect(account.balanceMinor).toBe(1000);
 		expect(walletRow.balanceMinor).toBe(500);
 		expect((await api.financeExpenses(workspace.id)).expenses).toHaveLength(0);
+	});
+
+	it('contribution twin: plan funding, confirm and overview', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const familyPlan = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const operating = await api.financeAccountCreate(family.id, {
+			name: 'Family operating',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: familyPlan.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: today
+		});
+		expect(link).toMatchObject({ status: 'active', amountMinor: 100_000, mode: 'transfer' });
+		const page = await api.financeContributions(personal.id, { planId: plan.id });
+		const due = page.contributions.find((row) => row.dueOn === today);
+		expect(due).toMatchObject({ status: 'planned', amountMinor: 100_000 });
+		const confirmed = await api.financeContributionConfirm(due!.id);
+		expect(confirmed).toMatchObject({ status: 'confirmed' });
+		const accounts = await api.financeAccounts(personal.id);
+		expect(accounts.find((row) => row.id === bank.id)!.balanceMinor).toBe(900_000);
+		const familyAccounts = await api.financeAccounts(family.id);
+		expect(familyAccounts.find((row) => row.id === savings.id)!.balanceMinor).toBe(100_000);
+		const sourceBudget = await api.financeBudget(due!.sourcePeriodId);
+		expect(sourceBudget.plannedSavingsMinor).toBe(100_000);
+		expect(due!.targetPeriodId).toBeTruthy();
+		const targetBudget = await api.financeBudget(due!.targetPeriodId!);
+		expect(targetBudget.fundedMinor).toBe(100_000);
+		expect(targetBudget.savingsExpectedMinor).toBe(100_000);
+		const overview = await api.financeOverview(family.id);
+		expect(overview.plans.find((row) => row.planId === familyPlan.id)).toMatchObject({
+			fundedMinor: 100_000,
+			expectedMinor: 100_000
+		});
+		const familyPage = await api.financeContributions(family.id, { planId: familyPlan.id });
+		expect(familyPage.contributions.some((row) => row.id === confirmed.id)).toBe(true);
+		// Workspace contribution: expected vs actual on the target overview.
+		const workspaceLink = await api.financeLinkCreate(plan.id, {
+			purpose: 'workspace_contribution',
+			targetWorkspaceId: family.id,
+			sourceAccountId: bank.id,
+			targetAccountId: operating.id,
+			amountMinor: 20_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: today
+		});
+		const incoming = await api.financeContributions(family.id, { linkId: workspaceLink.id });
+		expect(incoming.contributions).toHaveLength(1);
+		await api.financeContributionConfirm(incoming.contributions[0].id);
+		const afterWorkspace = await api.financeOverview(family.id);
+		expect(afterWorkspace).toMatchObject({
+			expectedMinor: 20_000,
+			actualMinor: 20_000,
+			activeLinks: 1
+		});
+		// Anonymous hides the contributor from a target-only member.
+		await api.createUser('bob', ['finance:read', 'finance:contribution.read']);
+		const bob = api.as('bob');
+		const invite = await api.financeInviteCreate(family.id, 'bob', 'member');
+		await bob.financeInviteAccept(invite.id);
+		const anonymousLink = await api.financeLinkCreate(plan.id, {
+			purpose: 'workspace_contribution',
+			targetWorkspaceId: family.id,
+			sourceAccountId: bank.id,
+			targetAccountId: operating.id,
+			amountMinor: 10_000,
+			cadence: 'one_off',
+			mode: 'transfer',
+			startsOn: today,
+			anonymous: true
+		});
+		const bobPage = await bob.financeContributions(family.id, { linkId: anonymousLink.id });
+		expect(bobPage.contributions[0]).toMatchObject({ anonymous: true, createdBy: null });
+		const alicePage = await api.financeContributions(family.id, { linkId: anonymousLink.id });
+		expect(alicePage.contributions[0].createdBy).toBeTruthy();
+	});
+
+	it('budget twin: planned savings allocate and skip releases the reservation', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(workspace.id, {
+			name: 'Savings goal',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(workspace.id, {
+			name: 'Savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: today
+		});
+		const current = (await api.financePeriods(plan.id)).find(
+			(row) => row.startsOn <= today && row.endsOn >= today
+		)!;
+		const category = await api.financeCategoryCreate(plan.id, { name: 'Living', recurring: true });
+		await api.financeBudgetLineCreate(current.id, {
+			kind: 'expense',
+			categoryId: category.id,
+			amountMinor: 200_000
+		});
+		await api.financePlannedIncomeUpdate(current.id, 1_000_000, current.version);
+		// TECH_SPEC §5.8: allocated = lines + planned savings.
+		expect(await api.financeBudget(current.id)).toMatchObject({
+			plannedIncomeMinor: 1_000_000,
+			plannedSavingsMinor: 100_000,
+			allocatedMinor: 300_000,
+			unallocatedMinor: 700_000
+		});
+		const due = (
+			await api.financeContributions(workspace.id, { linkId: link.id })
+		).contributions.find((row) => row.dueOn === today)!;
+		await api.financeContributionSkip(due.id);
+		// Skip releases the reservation; confirmed rows are the only ones left.
+		expect(await api.financeBudget(current.id)).toMatchObject({
+			plannedSavingsMinor: 0,
+			allocatedMinor: 200_000,
+			unallocatedMinor: 800_000
+		});
+	});
+
+	it('contribution pagination: keyset cursor pages each row exactly once', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(workspace.id, {
+			name: 'Savings goal',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(workspace.id, {
+			name: 'Savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 50_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: monthStart(-2)
+		});
+		// A one-off row shares dueOn with the monthly row: the (dueOn, id)
+		// tie-breaker must still page each row exactly once.
+		await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 25_000,
+			cadence: 'one_off',
+			mode: 'transfer',
+			startsOn: monthStart(0)
+		});
+		const all = await api.financeContributions(workspace.id, { planId: plan.id, limit: 200 });
+		expect(all.contributions).toHaveLength(4);
+		expect(all.nextCursor).toBe('');
+		const seen: string[] = [];
+		let cursor = '';
+		let pages = 0;
+		do {
+			const page = await api.financeContributions(workspace.id, {
+				planId: plan.id,
+				limit: 1,
+				cursor: cursor || undefined
+			});
+			pages++;
+			expect(page.contributions.length).toBeLessThanOrEqual(1);
+			seen.push(...page.contributions.map((row) => row.id));
+			cursor = page.nextCursor;
+		} while (cursor && pages < 10);
+		expect(pages).toBe(4);
+		expect(seen).toEqual(all.contributions.map((row) => row.id));
+		expect(new Set(seen).size).toBe(seen.length);
+		await expect(
+			api.financeContributions(workspace.id, { planId: plan.id, limit: 1, cursor: 'not-a-cursor' })
+		).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('link lifecycle: pause/unlink cancel only future planned rows, confirmed history stays', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'weekly',
+			mode: 'transfer',
+			startsOn: dayKey(-21)
+		});
+		// Generate the next envelope so future planned rows exist.
+		await api.financeEnsurePeriods(plan.id, dayKey(40));
+		const refreshed = await api.financeLinkUpdate(link.id, {}, link.version);
+		const all = await api.financeContributions(personal.id, { linkId: link.id, limit: 200 });
+		const future = all.contributions.filter((row) => row.dueOn > today);
+		const past = all.contributions.filter((row) => row.dueOn < today);
+		expect(future.length).toBeGreaterThan(0);
+		expect(past.length).toBeGreaterThan(0);
+		const confirmed = await api.financeContributionConfirm(past[0].id);
+		const paused = await api.financeLinkUpdate(link.id, { status: 'paused' }, refreshed.version);
+		expect(paused.status).toBe('paused');
+		const afterPause = await api.financeContributions(personal.id, { linkId: link.id, limit: 200 });
+		expect(afterPause.contributions.some((row) => row.dueOn > today)).toBe(false);
+		expect(afterPause.contributions.some((row) => row.id === confirmed.id)).toBe(true);
+		expect(afterPause.contributions.some((row) => row.dueOn < today)).toBe(true);
+		expect(afterPause.contributions.find((row) => row.id === confirmed.id)!.linkStatus).toBe(
+			'paused'
+		);
+		const resumed = await api.financeLinkUpdate(link.id, { status: 'active' }, paused.version);
+		const afterResume = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(afterResume.contributions.filter((row) => row.dueOn > today).length).toBe(future.length);
+		await api.financeLinkUnlink(resumed.id);
+		const afterUnlink = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(afterUnlink.contributions.some((row) => row.dueOn > today)).toBe(false);
+		expect(afterUnlink.contributions.some((row) => row.id === confirmed.id)).toBe(true);
+		expect(afterUnlink.contributions.every((row) => row.linkStatus === 'unlinked')).toBe(true);
+		const progress = (await api.financeOverview(family.id)).plans.find(
+			(row) => row.planId === target.id
+		)!;
+		const retained = afterUnlink.contributions.filter((row) => row.status !== 'skipped');
+		expect(progress).toMatchObject({
+			fundedMinor: confirmed.amountMinor,
+			expectedMinor: retained.length * confirmed.amountMinor
+		});
+	});
+
+	it('contribution twin: past-due rows stay confirmable after pause and unlink', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'weekly',
+			mode: 'transfer',
+			startsOn: dayKey(-28)
+		});
+		await api.financeEnsurePeriods(plan.id, dayKey(40));
+		const before = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(before.contributions.some((row) => row.dueOn > today)).toBe(true);
+		const past = before.contributions.filter(
+			(row) => row.status === 'planned' && row.dueOn <= today
+		);
+		expect(past.length).toBeGreaterThanOrEqual(2);
+
+		const paused = await api.financeLinkUpdate(link.id, { status: 'paused' }, link.version);
+		const afterPause = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(afterPause.contributions.some((row) => row.dueOn > today)).toBe(false);
+		const first = await api.financeContributionConfirm(past[0].id);
+		expect(first).toMatchObject({ status: 'confirmed', linkStatus: 'paused' });
+
+		const resumed = await api.financeLinkUpdate(link.id, { status: 'active' }, paused.version);
+		const resumedRows = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		const second = resumedRows.contributions.find(
+			(row) => row.status === 'planned' && row.dueOn <= today
+		);
+		expect(second).toBeTruthy();
+		await api.financeLinkUnlink(resumed.id);
+		const afterUnlink = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(afterUnlink.contributions.find((row) => row.id === second!.id)?.linkStatus).toBe(
+			'unlinked'
+		);
+		const confirmed = await api.financeContributionConfirm(second!.id);
+		expect(confirmed).toMatchObject({ status: 'confirmed', linkStatus: 'unlinked' });
+	});
+
+	it('contribution twin: lost target access pauses planned links and keeps past-due rows', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'weekly',
+			mode: 'transfer',
+			startsOn: dayKey(-28)
+		});
+		await api.financeEnsurePeriods(plan.id, dayKey(40));
+		const before = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(before.contributions.some((row) => row.dueOn > today)).toBe(true);
+		const past = before.contributions.filter(
+			(row) => row.status === 'planned' && row.dueOn <= today
+		);
+		expect(past.length).toBeGreaterThanOrEqual(2);
+		const settled = await api.financeContributionConfirm(past[0].id);
+
+		await api.createUser('bob', ['finance:workspace.manage']);
+		const bob = api.as('bob');
+		const invite = await api.financeInviteCreate(family.id, 'bob', 'admin');
+		await bob.financeInviteAccept(invite.id);
+		await bob.financeMemberRemove(family.id, 'twin-admin');
+
+		// A settled row only answers 404: a stale member must not pause history.
+		await expect(api.financeContributionConfirm(settled.id)).rejects.toMatchObject({
+			status: 404
+		});
+		let links = await api.financeLinks(plan.id);
+		expect(links.find((row) => row.id === link.id)).toMatchObject({
+			status: 'active',
+			version: link.version
+		});
+
+		// A still-planned row on the active link pauses it; future planned rows
+		// are deleted and every surviving row reflects the new link status.
+		await expect(api.financeContributionConfirm(past[1].id)).rejects.toMatchObject({
+			status: 404
+		});
+		links = await api.financeLinks(plan.id);
+		expect(links.find((row) => row.id === link.id)).toMatchObject({
+			status: 'paused',
+			version: link.version + 1
+		});
+		const after = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(after.contributions.some((row) => row.dueOn > today)).toBe(false);
+		expect(after.contributions.every((row) => row.linkStatus === 'paused')).toBe(true);
+		expect(after.contributions.some((row) => row.id === settled.id)).toBe(true);
+		expect(after.contributions.some((row) => row.id === past[1].id)).toBe(true);
+	});
+
+	it('contribution twin: target periods backfill when the target plan is ensured', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: today
+		});
+		const through = dayKey(70);
+		await api.financeEnsurePeriods(plan.id, through);
+		const before = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(before.contributions.length).toBeGreaterThan(2);
+		expect(before.contributions.some((row) => row.targetPeriodId === null)).toBe(true);
+
+		await api.financeEnsurePeriods(target.id, through);
+		const after = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(after.contributions.every((row) => row.targetPeriodId !== null)).toBe(true);
+		const periods = await api.financePeriods(target.id);
+		for (const row of after.contributions) {
+			const period = periods.find((candidate) => candidate.id === row.targetPeriodId);
+			expect(period).toBeTruthy();
+			expect(period!.startsOn <= row.dueOn && period!.endsOn >= row.dueOn).toBe(true);
+		}
+	});
+
+	it('contribution twin: resume ensures missing periods before generating rows', async () => {
+		const { api, advance, now } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(0)
+		});
+		const target = await api.financePlanCreate(personal.id, {
+			name: 'Savings goal',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-1),
+			endsOn: dayKey(400)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(personal.id, {
+			name: 'Savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 50_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: todayInJakarta()
+		});
+		const paused = await api.financeLinkUpdate(link.id, { status: 'paused' }, link.version);
+		expect(await api.financePeriods(plan.id)).toHaveLength(1);
+
+		advance(70 * 86_400_000);
+		const laterToday = dayKey(0, now());
+		expect(await api.financePeriods(plan.id)).toHaveLength(1);
+		await api.financeLinkUpdate(link.id, { status: 'active' }, paused.version);
+
+		const periods = await api.financePeriods(plan.id);
+		expect(periods.length).toBeGreaterThan(1);
+		expect(periods.some((row) => row.startsOn <= laterToday && row.endsOn >= laterToday)).toBe(
+			true
+		);
+		const rows = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(rows.contributions.length).toBeGreaterThan(1);
+		expect(rows.contributions.some((row) => row.dueOn > laterToday)).toBe(true);
+	});
+
+	it('contribution twin: archiving a target plan pauses links and rejects new ones', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'weekly',
+			mode: 'transfer',
+			startsOn: dayKey(-28)
+		});
+		await api.financeEnsurePeriods(plan.id, dayKey(40));
+		const before = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(before.contributions.some((row) => row.dueOn > today)).toBe(true);
+
+		await api.financePlanArchive(target.id);
+		const links = await api.financeLinks(plan.id);
+		expect(links.find((row) => row.id === link.id)).toMatchObject({
+			status: 'paused',
+			version: link.version + 1
+		});
+		const after = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(after.contributions.some((row) => row.dueOn > today)).toBe(false);
+		expect(after.contributions.every((row) => row.linkStatus === 'paused')).toBe(true);
+
+		await expect(
+			api.financeLinkCreate(plan.id, {
+				purpose: 'plan_funding',
+				targetPlanId: target.id,
+				sourceAccountId: bank.id,
+				targetAccountId: savings.id,
+				amountMinor: 100_000,
+				cadence: 'monthly',
+				mode: 'transfer',
+				startsOn: today
+			})
+		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('contribution twin: archived target plan refuses past-due settlement', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'weekly',
+			mode: 'transfer',
+			startsOn: dayKey(-28)
+		});
+		await api.financeEnsurePeriods(plan.id, dayKey(40));
+		const before = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		const past = before.contributions.filter(
+			(row) => row.status === 'planned' && row.dueOn <= today
+		);
+		expect(past.length).toBeGreaterThan(0);
+
+		await api.financePlanArchive(target.id);
+		const archivedLink = (await api.financeLinks(plan.id)).find((row) => row.id === link.id)!;
+		expect(archivedLink.status).toBe('paused');
+
+		await expect(api.financeContributionConfirm(past[0].id)).rejects.toMatchObject({
+			status: 409,
+			message: 'the target plan is archived'
+		});
+		const after = await api.financeContributions(personal.id, {
+			linkId: link.id,
+			limit: 200
+		});
+		expect(after.contributions.find((row) => row.id === past[0].id)).toMatchObject({
+			status: 'planned'
+		});
+		expect((await api.financeLinks(plan.id)).find((row) => row.id === link.id)).toMatchObject({
+			status: 'paused',
+			version: archivedLink.version
+		});
+		const personalAccounts = await api.financeAccounts(personal.id);
+		const familyAccounts = await api.financeAccounts(family.id);
+		expect(personalAccounts.find((row) => row.id === bank.id)!.balanceMinor).toBe(1_000_000);
+		expect(familyAccounts.find((row) => row.id === savings.id)!.balanceMinor).toBe(0);
+		expect((await api.financeLedger(personal.id, { kind: 'transfer' })).entries).toHaveLength(0);
+	});
+
+	it('contribution twin: reactivating a link after target-plan archive is rejected', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: todayInJakarta()
+		});
+		await api.financePlanArchive(target.id);
+		const paused = (await api.financeLinks(plan.id)).find((row) => row.id === link.id)!;
+		expect(paused.status).toBe('paused');
+
+		await expect(
+			api.financeLinkUpdate(link.id, { status: 'active' }, paused.version)
+		).rejects.toMatchObject({
+			status: 409,
+			message: "the link's plan or workspace is archived"
+		});
+		expect((await api.financeLinks(plan.id)).find((row) => row.id === link.id)).toMatchObject({
+			status: 'paused',
+			version: paused.version
+		});
+	});
+
+	it('overview keeps confirmed plan-funding history after unlink', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const target = await api.financePlanCreate(family.id, {
+			name: 'Family Vacation',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(family.id, {
+			name: 'Family savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 75_000,
+			cadence: 'one_off',
+			mode: 'transfer',
+			startsOn: today
+		});
+		const due = (await api.financeContributions(personal.id, { linkId: link.id })).contributions[0];
+		await api.financeContributionConfirm(due.id);
+		const before = (await api.financeOverview(family.id)).plans.find(
+			(row) => row.planId === target.id
+		)!;
+		expect(before).toMatchObject({ fundedMinor: 75_000, expectedMinor: 75_000 });
+		await api.financeLinkUnlink(link.id);
+		const after = (await api.financeOverview(family.id)).plans.find(
+			(row) => row.planId === target.id
+		)!;
+		// The link is gone, but confirmed history still counts.
+		expect(after).toMatchObject({ fundedMinor: 75_000, expectedMinor: 75_000 });
+	});
+
+	it('link update: amount is CAS-guarded and rewrites planned rows', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const plan = await api.financePlanCreate(workspace.id, {
+			name: 'Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-1)
+		});
+		const target = await api.financePlanCreate(workspace.id, {
+			name: 'Savings goal',
+			scheduleType: 'fixed',
+			startsOn: monthStart(-3),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(workspace.id, {
+			name: 'Savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'plan_funding',
+			targetPlanId: target.id,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 100_000,
+			cadence: 'monthly',
+			mode: 'transfer',
+			startsOn: todayInJakarta()
+		});
+		await expect(api.financeLinkUpdate(link.id, { amountMinor: 150_000 })).rejects.toMatchObject({
+			status: 428
+		});
+		const updated = await api.financeLinkUpdate(link.id, { amountMinor: 150_000 }, link.version);
+		expect(updated).toMatchObject({ amountMinor: 150_000, version: link.version + 1 });
+		await expect(
+			api.financeLinkUpdate(link.id, { amountMinor: 200_000 }, link.version)
+		).rejects.toMatchObject({ status: 409, details: { currentVersion: updated.version } });
+		const rows = await api.financeContributions(workspace.id, { linkId: link.id });
+		expect(rows.contributions.every((row) => row.amountMinor === 150_000)).toBe(true);
+		await expect(
+			api.financeLinkUpdate(link.id, { amountMinor: 0 }, updated.version)
+		).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('link create validation: source/target plan windows and asset accounts', async () => {
+		const { api } = twin();
+		const workspace = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const source = await api.financePlanCreate(workspace.id, {
+			name: 'Source year',
+			scheduleType: 'fixed',
+			startsOn: dayKey(-60),
+			endsOn: dayKey(60)
+		});
+		const ended = await api.financePlanCreate(workspace.id, {
+			name: 'Ended target',
+			scheduleType: 'fixed',
+			startsOn: dayKey(-60),
+			endsOn: dayKey(-1)
+		});
+		const target = await api.financePlanCreate(workspace.id, {
+			name: 'Open target',
+			scheduleType: 'fixed',
+			startsOn: dayKey(-60),
+			endsOn: dayKey(365)
+		});
+		const bank = await api.financeAccountCreate(workspace.id, {
+			name: 'Bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const savings = await api.financeAccountCreate(workspace.id, {
+			name: 'Savings',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const card = await api.financeAccountCreate(workspace.id, {
+			name: 'Card',
+			type: 'credit_card',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		const base = {
+			purpose: 'plan_funding' as const,
+			sourceAccountId: bank.id,
+			targetAccountId: savings.id,
+			amountMinor: 10_000,
+			cadence: 'monthly' as const,
+			mode: 'transfer' as const,
+			startsOn: today
+		};
+		await expect(
+			api.financeLinkCreate(source.id, { ...base, targetPlanId: ended.id })
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeLinkCreate(source.id, {
+				...base,
+				targetPlanId: target.id,
+				startsOn: dayKey(-61)
+			})
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeLinkCreate(source.id, {
+				...base,
+				targetPlanId: target.id,
+				startsOn: dayKey(61)
+			})
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeLinkCreate(source.id, { ...base, targetPlanId: target.id, endsOn: dayKey(-1) })
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeLinkCreate(source.id, { ...base, targetPlanId: target.id, startsOn: 'not-a-date' })
+		).rejects.toMatchObject({ status: 400 });
+		await expect(api.financeLinkCreate(source.id, { ...base })).rejects.toMatchObject({
+			status: 400
+		});
+		await expect(
+			api.financeLinkCreate(source.id, {
+				...base,
+				targetPlanId: 'twin-fin-plan-missing'
+			})
+		).rejects.toMatchObject({ status: 404 });
+		await expect(
+			api.financeLinkCreate(source.id, {
+				...base,
+				targetPlanId: target.id,
+				sourceAccountId: card.id
+			})
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			api.financeLinkCreate(source.id, {
+				...base,
+				targetPlanId: target.id,
+				targetAccountId: undefined
+			})
+		).rejects.toMatchObject({ status: 400 });
+		const valid = await api.financeLinkCreate(source.id, { ...base, targetPlanId: target.id });
+		expect(valid).toMatchObject({ status: 'active', targetPlanId: target.id });
+	});
+
+	it('workspace contribution: anonymous target view and ledger identity', async () => {
+		const { api } = twin();
+		const personal = await api.financeWorkspaceCreate({ name: 'Personal' });
+		const family = await api.financeWorkspaceCreate({ name: 'Family' });
+		const plan = await api.financePlanCreate(personal.id, {
+			name: 'Personal Monthly',
+			scheduleType: 'recurring',
+			recurrence: 'monthly',
+			startsOn: monthStart(-2)
+		});
+		const bank = await api.financeAccountCreate(personal.id, {
+			name: 'Personal bank',
+			type: 'bank',
+			openingBalanceMinor: 1_000_000
+		});
+		const operating = await api.financeAccountCreate(family.id, {
+			name: 'Family operating',
+			type: 'bank',
+			openingBalanceMinor: 0
+		});
+		const today = todayInJakarta();
+		await expect(
+			api.financeLinkCreate(plan.id, {
+				purpose: 'workspace_contribution',
+				targetWorkspaceId: family.id,
+				sourceAccountId: bank.id,
+				targetAccountId: operating.id,
+				amountMinor: 30_000,
+				cadence: 'one_off',
+				mode: 'envelope',
+				startsOn: today
+			})
+		).rejects.toMatchObject({ status: 400 });
+		const link = await api.financeLinkCreate(plan.id, {
+			purpose: 'workspace_contribution',
+			targetWorkspaceId: family.id,
+			sourceAccountId: bank.id,
+			targetAccountId: operating.id,
+			amountMinor: 30_000,
+			cadence: 'one_off',
+			mode: 'transfer',
+			startsOn: today,
+			anonymous: true
+		});
+		await api.createUser('bob', ['finance:read', 'finance:contribution.read']);
+		const bob = api.as('bob');
+		const invite = await api.financeInviteCreate(family.id, 'bob', 'member');
+		await bob.financeInviteAccept(invite.id);
+		const sourceView = (await api.financeContributions(personal.id, { linkId: link.id }))
+			.contributions[0];
+		expect(sourceView.createdBy).toBeTruthy();
+		const targetView = (await bob.financeContributions(family.id, { linkId: link.id }))
+			.contributions[0];
+		expect(targetView).toMatchObject({ anonymous: true, createdBy: null });
+		const confirmed = await api.financeContributionConfirm(targetView.id);
+		expect(confirmed.status).toBe('confirmed');
+		const sourceEntry = (await api.financeLedger(personal.id, { kind: 'transfer' })).entries.find(
+			(row) => row.contributionId === confirmed.id
+		)!;
+		const targetEntry = (await api.financeLedger(family.id, { kind: 'transfer' })).entries.find(
+			(row) => row.contributionId === confirmed.id
+		)!;
+		expect(sourceEntry.createdBy).toBeTruthy();
+		expect(targetEntry.createdBy).toBeNull();
+		expect(sourceEntry.amountMinor).toBe(-30_000);
+		expect(targetEntry.amountMinor).toBe(30_000);
+		const accounts = await api.financeAccounts(personal.id);
+		expect(accounts.find((row) => row.id === bank.id)!.balanceMinor).toBe(970_000);
+		const familyAccounts = await api.financeAccounts(family.id);
+		expect(familyAccounts.find((row) => row.id === operating.id)!.balanceMinor).toBe(30_000);
+		const overview = await api.financeOverview(family.id);
+		expect(overview).toMatchObject({ expectedMinor: 30_000, actualMinor: 30_000, activeLinks: 1 });
 	});
 
 	it('a plan-only reader sees the workspace but not the roster', async () => {
