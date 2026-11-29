@@ -53,9 +53,19 @@ describe('finance desktop views', () => {
 			'expenses'
 		);
 		expect(
-			visibleFinanceViews({ ...all, workspaceRead: false, workspaceManage: false }).map(
-				(row) => row.id
-			)
+			visibleFinanceViews({
+				...all,
+				expenseRead: false,
+				workspaceRead: false,
+				workspaceManage: false
+			}).map((row) => row.id)
 		).not.toContain('settings');
+		expect(
+			visibleFinanceViews({
+				...all,
+				workspaceRead: false,
+				workspaceManage: false
+			}).map((row) => row.id)
+		).toContain('settings');
 	});
 });

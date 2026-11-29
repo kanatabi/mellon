@@ -791,20 +791,20 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   a desktop shell — workspace selector and finance sub-sidebar (Overview/
   Budget/Expenses/Analysis/Settings, `?view=`), a breadcrumb + 30px view title
   header with plan/period selects and New plan/Add expense actions, and
-  permission-gated views. Overview composes workspace analysis and workspace
-  contributions; Budget holds plans/periods/budget/categories and commitments;
-  Expenses holds the basket and accounts/ledger; Analysis holds plan analysis;
-  Settings holds the workspace card, roster/invites/archive and accounts. One
-  workspace selector only; plan/period are separate; portal shape and mono
-  money grammar hold. **M8 UI**: a generic `AppTabBar` (fixed bottom,
-  safe-area padding, 10px labels, brand active, 48px FAB for a
-  readable+writable Add expense), hidden at `lg`; the finance header gains a
-  mobile workspace selector and a 24px title while desktop keeps the
-  sub-sidebar/30px title. Views reuse the same cards; the basket form becomes
-  a mobile-only portal Sheet (X/backdrop/Escape; hidden on desktop) opened
-  one-shot by New basket or the header/FAB Add expense; the page consumes the
-  request so remounts/resizes cannot replay it. Cards stack and the section
-  reserves tab-bar space; the desktop shell is unchanged. **M3 UI**: an accounts/ledger
+  permission-gated views. **M10 UI**: Overview composes workspace analysis and
+  workspace contributions; Budget holds plans/periods/budget allocations,
+  sub-item allocations and commitments; Expenses is list-only (edit/delete);
+  Analysis holds plan analysis; Settings holds the workspace card,
+  roster/invites/archive and Accounts/Ledger tabs. Plan create/settings live
+  in `PlanDialog`; expense create/edit lives in `ExpenseDialog` (desktop
+  dialog, mobile bottom Sheet) opened by New expense or the header/FAB
+  action. The workspace selector is the themed Select at both breakpoints;
+  one selector only; plan/period are separate; portal shape and mono money
+  grammar hold. **M8 UI**: a generic `AppTabBar` (fixed bottom, safe-area
+  padding, 10px labels, brand active, 48px FAB for a readable+writable Add
+  expense), hidden at `lg`; the finance header gains a mobile workspace
+  selector and a 24px title while desktop keeps the sub-sidebar/30px title.
+  Cards stack and the section reserves tab-bar space. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
