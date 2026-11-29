@@ -5,6 +5,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
+	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
 	interface Props {
 		workspace: FinanceWorkspace;
@@ -81,12 +82,14 @@
 		deleteBusy = true;
 		try {
 			await client.financeExpenseDelete(deleteTarget.id, deleteTarget.version);
+			bumpFinanceRevision();
 			deleteTarget = null;
 			await load(workspace.id, revision, ++generation);
 			flash({ kind: 'ok', title: 'Expense deleted' });
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
 				deleteTarget = null;
+				bumpFinanceRevision();
 				await load(workspace.id, revision, ++generation);
 				flash({ kind: 'danger', title: 'Expense changed — reloaded' });
 			} else {

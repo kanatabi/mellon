@@ -7,6 +7,7 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
+	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import type {
 		FinanceCategory,
 		FinanceCopyMode,
@@ -375,6 +376,7 @@
 	async function refreshPlan(planID: string): Promise<boolean> {
 		try {
 			applyPlan(await client.financePlanGet(planID));
+			bumpFinanceRevision();
 			return true;
 		} catch {
 			return false;
@@ -418,6 +420,7 @@
 			incomeDraft = fresh.plannedIncomeMinor;
 			incomeVersion = fresh.version;
 			incomeBaseline = fresh.plannedIncomeMinor;
+			bumpFinanceRevision();
 			incomeSaved = false;
 			return true;
 		} catch {

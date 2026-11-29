@@ -10,6 +10,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
+	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
 	interface Props {
 		workspace: FinanceWorkspace;
@@ -97,6 +98,7 @@
 
 	async function reload() {
 		await load(workspace.id, ++generation);
+		bumpFinanceRevision();
 	}
 
 	async function createAccount() {

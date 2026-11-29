@@ -804,7 +804,16 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   padding, 10px labels, brand active, 48px FAB for a readable+writable Add
   expense), hidden at `lg`; the finance header gains a mobile workspace
   selector and a 24px title while desktop keeps the sub-sidebar/30px title.
-  Cards stack and the section reserves tab-bar space. **M3 UI**: an accounts/ledger
+  Cards stack and the section reserves tab-bar space. **M11 visuals:** Overview
+  and Analysis use custom SVG rings and 4px bars (no chart library) — the
+  plan budget ring with pace, cash-vs-debt, the plan funding target with
+  milestone copy/dots, workspace savings and per-plan spend bars, and
+  category spend bars. `ProgressRing`/`ProgressBar` animate stroke offset and
+  width over 700ms and disable motion under `prefers-reduced-motion`. A
+  module-scope finance revision epoch makes both surfaces refetch after every
+  successful budget/sub-item/expense/account/contribution/plan mutation. A
+  failed funding-overview read renders an explicit unavailable state (never a
+  fabricated 0%), and per-analysis errors clear on a successful refetch. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder

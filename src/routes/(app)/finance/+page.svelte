@@ -40,6 +40,7 @@
 	import AppTabBar from '#lib/components/AppTabBar.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
+	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import {
 		FINANCE_VIEWS,
 		parseFinanceView,
@@ -585,6 +586,7 @@
 		planBusy = true;
 		try {
 			await client.financeEnsurePeriods(planId);
+			bumpFinanceRevision();
 			await loadPeriods(planId, periodsGen);
 		} catch (e) {
 			flash({ kind: 'danger', title: 'Could not generate periods', description: errorText(e) });
@@ -602,6 +604,7 @@
 		savingLineId = lineID;
 		try {
 			await client.financeBudgetLineUpdate(lineID, amount, line.recurring, line.version);
+			bumpFinanceRevision();
 			await loadBudget(periodID, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
@@ -610,6 +613,7 @@
 				// other unsaved rows stay.
 				delete lineAmounts[lineID];
 				lineAmounts = { ...lineAmounts };
+				bumpFinanceRevision();
 				await loadBudget(periodID, budgetGen);
 				flash({ kind: 'danger', title: 'Line changed — reloaded' });
 			} else {
@@ -628,12 +632,14 @@
 				name: subItemName.trim(),
 				amountMinor: subItemAmount
 			});
+			bumpFinanceRevision();
 			subItemName = '';
 			subItemAmount = 0;
 			subItemLine = null;
 			await loadBudget(periodId, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
+				bumpFinanceRevision();
 				await loadBudget(periodId, budgetGen);
 				flash({ kind: 'danger', title: 'Sub-item changed — reloaded' });
 			} else {
@@ -650,11 +656,13 @@
 		savingSubItemId = id;
 		try {
 			await client.financeBudgetSubItemUpdate(id, amount, currentVersion);
+			bumpFinanceRevision();
 			await loadBudget(periodId, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
 				delete subItemAmounts[id];
 				subItemAmounts = { ...subItemAmounts };
+				bumpFinanceRevision();
 				await loadBudget(periodId, budgetGen);
 				flash({ kind: 'danger', title: 'Sub-item changed — reloaded' });
 			} else {
@@ -670,9 +678,11 @@
 		savingSubItemId = id;
 		try {
 			await client.financeBudgetSubItemDelete(id, version);
+			bumpFinanceRevision();
 			await loadBudget(periodId, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
+				bumpFinanceRevision();
 				await loadBudget(periodId, budgetGen);
 				flash({ kind: 'danger', title: 'Sub-item changed — reloaded' });
 			} else {
@@ -695,9 +705,11 @@
 				categoryId: category.id,
 				amountMinor: 0
 			});
+			bumpFinanceRevision();
 			await loadBudget(periodId, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
+				bumpFinanceRevision();
 				await loadBudget(periodId, budgetGen);
 				flash({ kind: 'danger', title: 'Line already exists — reloaded' });
 			} else {
@@ -714,9 +726,11 @@
 		savingLineId = lineID;
 		try {
 			await client.financeBudgetLineDelete(lineID, line.version);
+			bumpFinanceRevision();
 			await loadBudget(periodID, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
+				bumpFinanceRevision();
 				await loadBudget(periodID, budgetGen);
 				flash({ kind: 'danger', title: 'Line changed — reloaded' });
 			} else {
@@ -732,6 +746,7 @@
 		planBusy = true;
 		try {
 			const result = await client.financeCopyLastPeriod(periodId);
+			bumpFinanceRevision();
 			await loadBudget(periodId, budgetGen);
 			flash({ kind: 'ok', title: `Copied ${result.created} line(s), skipped ${result.skipped}` });
 		} catch (e) {
@@ -1527,6 +1542,7 @@
 			plan={planDialogEdit ? selectedPlan : null}
 			period={selectedPeriod}
 			onSaved={(saved) => {
+				bumpFinanceRevision();
 				if (!selected) return;
 				void (async () => {
 					await loadPlans(selected.id, ++plansGen);
@@ -1546,6 +1562,7 @@
 			expense={editingExpense}
 			onSaved={() => {
 				expenseRevision++;
+				bumpFinanceRevision();
 			}}
 			onClose={() => {
 				expenseDialogOpen = false;

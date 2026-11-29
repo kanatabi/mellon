@@ -18,6 +18,7 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
+	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
 	interface Props {
 		workspace: FinanceWorkspace;
@@ -311,6 +312,7 @@
 				autoConfirm
 			};
 			await client.financeLinkCreate(plan.id, input);
+			bumpFinanceRevision();
 			formOpen = false;
 			await load(workspace.id, plan.id, period?.id, ++generation);
 			flash({ kind: 'ok', title: 'Commitment created' });
@@ -327,6 +329,7 @@
 		busyId = link.id;
 		try {
 			await client.financeLinkUpdate(link.id, { amountMinor: next }, link.version);
+			bumpFinanceRevision();
 			await load(workspace.id, plan?.id ?? null, period?.id, ++generation);
 			flash({ kind: 'ok', title: 'Commitment updated' });
 		} catch (e) {
@@ -344,6 +347,7 @@
 		busyId = link.id;
 		try {
 			await client.financeLinkUpdate(link.id, { status }, link.version);
+			bumpFinanceRevision();
 			await load(workspace.id, plan?.id ?? null, period?.id, ++generation);
 		} catch (e) {
 			flash({
@@ -360,6 +364,7 @@
 		if (!unlinkTarget) return;
 		try {
 			await client.financeLinkUnlink(unlinkTarget.id);
+			bumpFinanceRevision();
 			unlinkTarget = null;
 			await load(workspace.id, plan?.id ?? null, period?.id, ++generation);
 			flash({ kind: 'ok', title: 'Commitment unlinked' });
@@ -377,6 +382,7 @@
 		try {
 			if (action === 'confirm') await client.financeContributionConfirm(contribution.id);
 			else await client.financeContributionSkip(contribution.id);
+			bumpFinanceRevision();
 			await load(workspace.id, plan?.id ?? null, period?.id, ++generation);
 			flash({
 				kind: 'ok',

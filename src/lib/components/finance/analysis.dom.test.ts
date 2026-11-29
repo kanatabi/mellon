@@ -11,10 +11,12 @@ import type {
 	FinanceWorkspaceAnalysis
 } from '#lib/api/types.ts';
 import Analysis from './Analysis.svelte';
+import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
 const api = vi.hoisted(() => ({
 	financePlanAnalysis: vi.fn(),
-	financeWorkspaceAnalysis: vi.fn()
+	financeWorkspaceAnalysis: vi.fn(),
+	financeOverview: vi.fn()
 }));
 
 vi.mock('#lib/api/client.ts', () => ({
@@ -162,8 +164,20 @@ function workspaceAnalysis(): FinanceWorkspaceAnalysis {
 beforeEach(() => {
 	api.financePlanAnalysis.mockReset();
 	api.financeWorkspaceAnalysis.mockReset();
+	api.financeOverview.mockReset();
 	api.financePlanAnalysis.mockResolvedValue(planAnalysis());
 	api.financeWorkspaceAnalysis.mockResolvedValue(workspaceAnalysis());
+	api.financeOverview.mockResolvedValue({
+		workspaceId: 'ws-1',
+		workspaceName: 'Family',
+		currency: 'IDR',
+		timezone: 'Asia/Jakarta',
+		month,
+		expectedMinor: 0,
+		actualMinor: 0,
+		activeLinks: 0,
+		plans: []
+	});
 });
 
 describe('the finance analysis block', () => {
@@ -174,6 +188,7 @@ describe('the finance analysis block', () => {
 		await tick();
 		expect(api.financePlanAnalysis).not.toHaveBeenCalled();
 		expect(api.financeWorkspaceAnalysis).not.toHaveBeenCalled();
+		expect(api.financeOverview).not.toHaveBeenCalled();
 		expect(c.container.textContent?.trim()).toBe('');
 	});
 
@@ -207,6 +222,174 @@ describe('the finance analysis block', () => {
 		render(Analysis, { props: { workspace: workspace(true), plan, period } });
 		await waitFor(() => expect(screen.getByText('Workspace savings funded')).toBeTruthy());
 		expect(screen.getByText(/50% funded/)).toBeTruthy();
+	});
+
+	it('draws the plan target as an animated funding ring', async () => {
+		const targetPlan = { ...plan, targetMinor: 1_000_000, targetDate: '2027-06-30' };
+		api.financeOverview.mockResolvedValue({
+			workspaceId: 'ws-1',
+			workspaceName: 'Family',
+			currency: 'IDR',
+			timezone: 'Asia/Jakarta',
+			month,
+			expectedMinor: 0,
+			actualMinor: 0,
+			activeLinks: 1,
+			plans: [
+				{
+					planId: plan.id,
+					name: plan.name,
+					currency: 'IDR',
+					fundedMinor: 400_000,
+					expectedMinor: 1_000_000
+				}
+			]
+		});
+		render(Analysis, {
+			props: { workspace: workspace(true), plan: targetPlan, period }
+		});
+		await waitFor(() => expect(screen.getByText('Funding target')).toBeTruthy());
+		expect(screen.getByText('Momentum building')).toBeTruthy();
+		expect(screen.getByText(/400\.000 \/ 1\.000\.000/)).toBeTruthy();
+		const ring = screen.getByRole('img', { name: 'Momentum building: 40%' });
+		expect(ring.querySelector('circle[pathLength="100"]')).toBeTruthy();
+	});
+
+	it('shows loading, not a fake 0%, while target progress is pending', async () => {
+		const targetPlan = { ...plan, targetMinor: 1_000_000, targetDate: '2027-06-30' };
+		let resolveOverview!: (value: unknown) => void;
+		api.financeOverview.mockReturnValue(
+			new Promise((resolve) => {
+				resolveOverview = resolve;
+			})
+		);
+		render(Analysis, { props: { workspace: workspace(true), plan: targetPlan, period } });
+		await waitFor(() => expect(screen.getByText(/Loading funding progress/)).toBeTruthy());
+		expect(screen.queryByText('First milestone ahead')).toBeNull();
+		expect(screen.queryByText(/0 \/ 1\.000\.000/)).toBeNull();
+		resolveOverview({
+			workspaceId: 'ws-1',
+			workspaceName: 'Family',
+			currency: 'IDR',
+			timezone: 'Asia/Jakarta',
+			month,
+			expectedMinor: 0,
+			actualMinor: 0,
+			activeLinks: 1,
+			plans: [
+				{
+					planId: plan.id,
+					name: plan.name,
+					currency: 'IDR',
+					fundedMinor: 250_000,
+					expectedMinor: 1_000_000
+				}
+			]
+		});
+		await waitFor(() => expect(screen.getByText('Momentum building')).toBeTruthy());
+	});
+
+	it('shows an explicit error instead of a fabricated 0% target', async () => {
+		const targetPlan = { ...plan, targetMinor: 1_000_000, targetDate: '2027-06-30' };
+		api.financeOverview.mockRejectedValue(new Error('overview exploded'));
+		render(Analysis, { props: { workspace: workspace(true), plan: targetPlan, period } });
+		await waitFor(() => expect(screen.getByText(/Funding progress unavailable/)).toBeTruthy());
+		expect(screen.getByText(/overview exploded/)).toBeTruthy();
+		expect(screen.queryByText('Momentum building')).toBeNull();
+	});
+
+	it('replaces a good target ring with the error when a refetch fails', async () => {
+		const targetPlan = { ...plan, targetMinor: 1_000_000, targetDate: '2027-06-30' };
+		api.financeOverview.mockResolvedValue({
+			workspaceId: 'ws-1',
+			workspaceName: 'Family',
+			currency: 'IDR',
+			timezone: 'Asia/Jakarta',
+			month,
+			expectedMinor: 0,
+			actualMinor: 0,
+			activeLinks: 1,
+			plans: [
+				{
+					planId: plan.id,
+					name: plan.name,
+					currency: 'IDR',
+					fundedMinor: 400_000,
+					expectedMinor: 1_000_000
+				}
+			]
+		});
+		render(Analysis, { props: { workspace: workspace(true), plan: targetPlan, period } });
+		await waitFor(() => expect(screen.getByText('Momentum building')).toBeTruthy());
+		api.financeOverview.mockRejectedValue(new Error('refresh down'));
+		bumpFinanceRevision();
+		await waitFor(() => expect(screen.getByText(/Funding progress unavailable/)).toBeTruthy());
+		expect(screen.getByText(/refresh down/)).toBeTruthy();
+		expect(screen.queryByText('Momentum building')).toBeNull();
+	});
+
+	it('clears a stale error when the refetch succeeds', async () => {
+		api.financePlanAnalysis.mockRejectedValueOnce(new Error('transient plan'));
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByText(/transient plan/)).toBeTruthy());
+		api.financePlanAnalysis.mockResolvedValue(planAnalysis());
+		bumpFinanceRevision();
+		await waitFor(() => expect(screen.queryByText(/Plan analysis unavailable/)).toBeNull());
+		expect(screen.getByText('Expense budget')).toBeTruthy();
+	});
+
+	it('refetches the charts when the finance revision bumps', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(api.financePlanAnalysis).toHaveBeenCalledTimes(1));
+		bumpFinanceRevision();
+		await waitFor(() => expect(api.financePlanAnalysis).toHaveBeenCalledTimes(2));
+	});
+
+	it('renders an animated category bar with the spend label', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByText('Category budget vs actual')).toBeTruthy());
+		const bar = screen.getByRole('img', { name: 'Groceries spend: 25%' });
+		const fill = bar.firstElementChild as HTMLElement;
+		expect(fill.className).toContain('bg-brand');
+		expect(fill.style.width).toBe('25%');
+	});
+
+	it('prints raw over-100 copy while clamping the bar geometry', async () => {
+		const analysis = planAnalysis();
+		analysis.categories = [
+			{
+				categoryId: 'cat-over',
+				name: 'Over',
+				budgetMinor: 100_000,
+				spentMinor: 150_000,
+				remainingMinor: -50_000,
+				unbudgeted: false
+			},
+			{
+				categoryId: 'cat-none',
+				name: 'Unbudgeted',
+				budgetMinor: 0,
+				spentMinor: 50_000,
+				remainingMinor: -50_000,
+				unbudgeted: true
+			}
+		];
+		api.financePlanAnalysis.mockResolvedValue(analysis);
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByText('150% used')).toBeTruthy());
+		expect(screen.getByText('no budget')).toBeTruthy();
+		const bar = screen.getByRole('img', { name: 'Over spend: 150%' });
+		const fill = bar.firstElementChild as HTMLElement;
+		expect(fill.style.width).toBe('100%');
+	});
+
+	it('keeps the plan-flow rows beside the budget ring', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByText('Planned income')).toBeTruthy());
+		expect(screen.getByText('Allocated')).toBeTruthy();
+		expect(screen.getByText('Unallocated')).toBeTruthy();
+		expect(screen.getByText('Planned savings')).toBeTruthy();
+		expect(screen.getByText('Debt commitments')).toBeTruthy();
 	});
 
 	it('flags a truncated schedule beside the loan row', async () => {

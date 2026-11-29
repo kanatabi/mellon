@@ -1,13 +1,26 @@
 <script lang="ts">
-	import { BarChart3, Landmark, Scale, Wallet } from 'lucide-svelte';
+	import {
+		BarChart3,
+		Landmark,
+		ReceiptText,
+		Scale,
+		Target,
+		TrendingDown,
+		TrendingUp,
+		Wallet
+	} from 'lucide-svelte';
 	import { client, errorText } from '#lib/api/client.ts';
 	import type {
 		FinancePeriod,
 		FinancePlan,
 		FinancePlanAnalysis,
+		FinancePlanProgress,
 		FinanceWorkspace,
 		FinanceWorkspaceAnalysis
 	} from '#lib/api/types.ts';
+	import { financeRevision } from '#lib/finance/revision.svelte.ts';
+	import ProgressBar from './visuals/ProgressBar.svelte';
+	import ProgressRing from './visuals/ProgressRing.svelte';
 
 	interface Props {
 		workspace: FinanceWorkspace;
@@ -19,16 +32,30 @@
 
 	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
 	const pct = (part: number, whole: number) => {
-		if (whole <= 0) return 0;
-		return Math.min(100, Math.round((part / whole) * 100));
+		if (whole <= 0) return part > 0 ? 100 : 0;
+		return Math.round((part / whole) * 100);
+	};
+	const tone = (used: number, whole: number): 'brand' | 'amber' | 'danger' => {
+		if (whole <= 0) return used > 0 ? 'danger' : 'brand';
+		const ratio = used / whole;
+		if (ratio > 1) return 'danger';
+		if (ratio >= 0.8) return 'amber';
+		return 'brand';
 	};
 
 	let planAnalysis = $state<FinancePlanAnalysis | null>(null);
 	let workspaceAnalysis = $state<FinanceWorkspaceAnalysis | null>(null);
+	let planProgress = $state<FinancePlanProgress | null>(null);
+	let progressError = $state<string | null>(null);
 	let planError = $state<string | null>(null);
 	let workspaceError = $state<string | null>(null);
 	let loading = $state(true);
 	let generation = 0;
+	let dataKey = '';
+	let progressGen = 0;
+	let progressBase = '';
+	let progressRequest = '';
+	let progressLoaded = $state(false);
 
 	// Analysis has its own read scope (broad finance:read OR
 	// finance:analysis.read). The page mounts this block regardless; an
@@ -36,201 +63,411 @@
 	const canRead = $derived(workspace.permissions.analysisRead);
 
 	$effect(() => {
+		// Reading the epoch is the subscription: every successful finance
+		// mutation bumps it and refetches these charts in place.
+		financeRevision();
 		const allowed = workspace.permissions.analysisRead;
 		const workspaceID = workspace.id;
 		const planID = plan?.id ?? null;
 		const periodID = period?.id;
+		const key = `${workspaceID}:${planID ?? 'workspace'}:${periodID ?? 'none'}:${allowed}`;
+		const same = key === dataKey;
+		dataKey = key;
 		const gen = ++generation;
-		planAnalysis = null;
-		workspaceAnalysis = null;
-		planError = null;
-		workspaceError = null;
+		if (!same) {
+			planAnalysis = null;
+			workspaceAnalysis = null;
+			planError = null;
+			workspaceError = null;
+		}
+		loading = true;
 		if (!allowed) {
 			loading = false;
 			return;
 		}
-		loading = true;
-		void load(workspaceID, planID, periodID, gen);
+		void loadAnalyses(workspaceID, planID, periodID, gen);
 	});
 
-	async function load(
+	async function loadAnalyses(
 		workspaceID: string,
 		planID: string | null,
 		periodID: string | undefined,
 		gen: number
 	) {
-		// The two analyses fail independently: a plan-analysis 403/404 must
-		// not discard a workspace rollup that succeeded, and vice versa.
-		const [planResult, workspaceResult] = await Promise.allSettled([
-			planID ? client.financePlanAnalysis(planID, periodID) : Promise.resolve(null),
-			client.financeWorkspaceAnalysis(workspaceID)
-		]);
-		if (gen !== generation) return;
-		if (planResult.status === 'fulfilled') planAnalysis = planResult.value;
-		else planError = errorText(planResult.reason);
-		if (workspaceResult.status === 'fulfilled') workspaceAnalysis = workspaceResult.value;
-		else workspaceError = errorText(workspaceResult.reason);
-		loading = false;
+		// Apply each analysis as it lands: a slow plan read must not hide a
+		// workspace rollup that already succeeded (and vice versa).
+		let pending = 2;
+		const finish = () => {
+			pending -= 1;
+			if (pending === 0 && gen === generation) loading = false;
+		};
+		if (planID) {
+			void client
+				.financePlanAnalysis(planID, periodID)
+				.then((value) => {
+					if (gen !== generation) return;
+					planAnalysis = value;
+					planError = null;
+				})
+				.catch((reason) => {
+					if (gen !== generation) return;
+					planError = errorText(reason);
+				})
+				.finally(finish);
+		} else {
+			planAnalysis = null;
+			planError = null;
+			finish();
+		}
+		void client
+			.financeWorkspaceAnalysis(workspaceID)
+			.then((value) => {
+				if (gen !== generation) return;
+				workspaceAnalysis = value;
+				workspaceError = null;
+			})
+			.catch((reason) => {
+				if (gen !== generation) return;
+				workspaceError = errorText(reason);
+			})
+			.finally(finish);
 	}
+
+	// Target progress is its own fetch: adding/clearing a target must start a
+	// request even though the plan/period key did not change, and its latency
+	// must not hold the analysis cards hostage.
+	$effect(() => {
+		const revision = financeRevision();
+		const allowed = workspace.permissions.analysisRead;
+		const planID = plan?.id ?? null;
+		const target = plan?.targetMinor ?? null;
+		const base = `${workspace.id}:${planID ?? ''}:${target ?? ''}:${allowed}`;
+		if (!allowed || !planID || target === null || target <= 0) {
+			progressBase = '';
+			progressRequest = '';
+			++progressGen;
+			planProgress = null;
+			progressError = null;
+			progressLoaded = false;
+			return;
+		}
+		const request = `${base}:${revision}`;
+		if (request === progressRequest) return;
+		const structureChanged = base !== progressBase;
+		progressBase = base;
+		progressRequest = request;
+		if (structureChanged) planProgress = null;
+		progressLoaded = false;
+		progressError = null;
+		const gen = ++progressGen;
+		void client
+			.financeOverview(workspace.id)
+			.then((overview) => {
+				if (gen !== progressGen) return;
+				planProgress = overview.plans.find((row) => row.planId === planID) ?? null;
+				progressError = null;
+				progressLoaded = true;
+			})
+			.catch((reason) => {
+				if (gen !== progressGen) return;
+				planProgress = null;
+				progressError = errorText(reason);
+				progressLoaded = true;
+			});
+	});
+
+	const budgetPct = $derived(
+		planAnalysis ? pct(planAnalysis.accrual.spentMinor, planAnalysis.accrual.expenseBudgetMinor) : 0
+	);
+	const budgetTone = $derived(
+		planAnalysis
+			? tone(planAnalysis.accrual.spentMinor, planAnalysis.accrual.expenseBudgetMinor)
+			: 'brand'
+	);
+	const budgetRemaining = $derived(
+		planAnalysis ? planAnalysis.accrual.expenseBudgetMinor - planAnalysis.accrual.spentMinor : 0
+	);
+	const fundingTarget = $derived(plan?.targetMinor ?? 0);
+	const hasTarget = $derived(fundingTarget > 0);
+	const fundedMinor = $derived(
+		hasTarget ? (planProgress?.fundedMinor ?? 0) : (planAnalysis?.savings.fundedMinor ?? 0)
+	);
+	const expectedMinor = $derived(
+		hasTarget ? fundingTarget : (planAnalysis?.savings.expectedMinor ?? 0)
+	);
+	const fundingPct = $derived(
+		hasTarget
+			? expectedMinor > 0
+				? Math.max(0, Math.round((fundedMinor / expectedMinor) * 100))
+				: 0
+			: (planAnalysis?.savings.progressPercent ?? 0)
+	);
+	const fundingTone = $derived(fundingPct >= 100 ? 'teal' : fundingPct >= 50 ? 'brand' : 'amber');
+	const fundingCopy = $derived.by(() => {
+		if (!hasTarget) return 'Savings funded';
+		if (progressLoaded && !progressError && !planProgress) return 'No confirmed contributions';
+		if (fundingPct >= 100) return 'Target reached';
+		if (fundingPct >= 75) return 'Final stretch';
+		if (fundingPct >= 50) return 'Halfway there';
+		if (fundingPct >= 25) return 'Momentum building';
+		return 'First milestone ahead';
+	});
+	const fundingPending = $derived(hasTarget && !progressLoaded && !progressError);
+	const fundingUnavailable = $derived(hasTarget && progressLoaded && progressError !== null);
+	const targetDays = $derived.by(() => {
+		if (!plan?.targetDate) return null;
+		const target = new Date(`${plan.targetDate}T00:00:00`);
+		if (Number.isNaN(target.getTime())) return null;
+		return Math.ceil((target.getTime() - Date.now()) / 86_400_000);
+	});
+	const debtMinor = $derived(planAnalysis?.cash.debtDueMinor ?? 0);
+	const cashMinor = $derived(planAnalysis?.cash.cashAvailableMinor ?? 0);
+	const debtShare = $derived(
+		cashMinor + debtMinor > 0 ? Math.round((debtMinor / (cashMinor + debtMinor)) * 100) : 0
+	);
+	const workspaceBudget = $derived(
+		(workspaceAnalysis?.plans ?? []).reduce((sum, row) => sum + row.expenseBudgetMinor, 0)
+	);
+	const workspaceSpent = $derived(
+		(workspaceAnalysis?.plans ?? []).reduce((sum, row) => sum + row.spentMinor, 0)
+	);
+	const workspacePct = $derived(pct(workspaceSpent, workspaceBudget));
+	const workspaceTone = $derived(tone(workspaceSpent, workspaceBudget));
 </script>
 
 {#if canRead}
 	<div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-		<div class="flex items-center gap-1.5">
-			<BarChart3 size={14} class="text-muted-foreground" />
-			<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Analysis</h3>
+		<div class="flex items-center justify-between gap-2">
+			<div class="flex items-center gap-1.5">
+				<BarChart3 size={14} class="text-muted-foreground" />
+				<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Analysis</h3>
+			</div>
+			{#if loading}<span class="text-[10px] text-muted-foreground">Refreshing…</span>{/if}
 		</div>
-
-		{#if loading}
-			<p class="text-xs text-muted-foreground">Loading analysis…</p>
-		{/if}
 
 		{#if planError}
 			<p class="text-xs text-danger">Plan analysis unavailable · {planError}</p>
 		{/if}
 
 		{#if planAnalysis}
-			<div class="grid gap-3 lg:grid-cols-2">
-				<section class="flex flex-col gap-2 rounded-md border border-border p-3">
-					<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-						<Scale size={12} /> Accrual · {planAnalysis.period.startsOn} → {planAnalysis.period
-							.endsOn}
+			<div class="grid gap-3 xl:grid-cols-3">
+				<section class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-4">
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+							<Scale size={12} /> Accrual · {planAnalysis.period.startsOn} → {planAnalysis.period
+								.endsOn}
+						</div>
+						<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px]">
+							{budgetPct}% used
+						</span>
 					</div>
-					<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-						<span class="text-muted-foreground">Planned income</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.accrual.plannedIncomeMinor)}</span
+					<div class="flex items-center gap-4">
+						<ProgressRing
+							value={budgetPct}
+							label={`Budget used: ${budgetPct}%`}
+							tone={budgetTone}
+							size={92}
+							stroke={4.5}
 						>
-						<span class="text-muted-foreground">Expense budget</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.accrual.expenseBudgetMinor)}</span
-						>
-						<span class="text-muted-foreground">Spent</span>
-						<span class="text-right font-mono">{format(planAnalysis.accrual.spentMinor)}</span>
-						<span class="text-muted-foreground">Budget remaining</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.accrual.budgetRemainingMinor)}</span
-						>
-						<span class="text-muted-foreground">Allocated</span>
-						<span class="text-right font-mono">{format(planAnalysis.accrual.allocatedMinor)}</span>
-						<span class="text-muted-foreground">Unallocated</span>
-						<span class="text-right font-mono">{format(planAnalysis.accrual.unallocatedMinor)}</span
-						>
-						<span class="text-muted-foreground">Planned savings</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.accrual.plannedSavingsMinor)}</span
-						>
-						<span class="text-muted-foreground">Debt commitments</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.accrual.debtCommitmentsMinor)}</span
-						>
+							<span class="font-mono text-lg font-semibold">{budgetPct}%</span>
+							<span class="mt-0.5 block text-[8px] tracking-wider text-muted-foreground uppercase"
+								>used</span
+							>
+						</ProgressRing>
+						<dl class="grid min-w-0 flex-1 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+							<dt class="text-muted-foreground">Expense budget</dt>
+							<dd class="text-right font-mono">
+								{format(planAnalysis.accrual.expenseBudgetMinor)}
+							</dd>
+							<dt class="text-muted-foreground">Spent</dt>
+							<dd class="text-right font-mono">{format(planAnalysis.accrual.spentMinor)}</dd>
+							<dt class="text-muted-foreground">Remaining</dt>
+							<dd class="text-right font-mono" class:text-danger={budgetRemaining < 0}>
+								{format(Math.abs(budgetRemaining))}{budgetRemaining < 0 ? ' over' : ''}
+							</dd>
+						</dl>
 					</div>
-					<svg
-						viewBox="0 0 100 6"
-						class="h-2 w-full overflow-hidden rounded-sm"
-						role="img"
-						aria-label="Budget spent"
-					>
-						<rect width="100" height="6" class="fill-border" />
-						<rect
-							width={pct(planAnalysis.accrual.spentMinor, planAnalysis.accrual.expenseBudgetMinor)}
-							height="6"
-							class="fill-brand"
-						/>
-					</svg>
+					<ProgressBar
+						value={budgetPct}
+						label={`Budget spent: ${budgetPct}%`}
+						tone={budgetTone}
+						height={5}
+					/>
 					<div
 						class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground"
 					>
-						<span>
-							Day {planAnalysis.pace.dayOfPeriod}/{planAnalysis.pace.daysInPeriod} · expected spend {format(
-								planAnalysis.pace.expectedSpentMinor
-							)}
-						</span>
+						<span>Day {planAnalysis.pace.dayOfPeriod}/{planAnalysis.pace.daysInPeriod}</span>
 						<span
-							class="text-muted-foreground"
+							class="inline-flex items-center gap-1"
 							class:text-danger={planAnalysis.pace.varianceMinor > 0}
 						>
-							{planAnalysis.pace.varianceMinor > 0 ? 'ahead' : 'under'} by
-							{format(Math.abs(planAnalysis.pace.varianceMinor))}
+							{#if planAnalysis.pace.varianceMinor > 0}
+								<TrendingUp size={11} /> ahead by {format(planAnalysis.pace.varianceMinor)}
+							{:else}
+								<TrendingDown size={11} /> under by {format(
+									Math.abs(planAnalysis.pace.varianceMinor)
+								)}
+							{/if}
 						</span>
 					</div>
-				</section>
-
-				<section class="flex flex-col gap-2 rounded-md border border-border p-3">
-					<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-						<Wallet size={12} /> Cash · {workspace.name}
-					</div>
-					<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-						<span class="text-muted-foreground">Cash available</span>
-						<span class="text-right font-mono">{format(planAnalysis.cash.cashAvailableMinor)}</span>
-						<span class="text-muted-foreground">Card due</span>
-						<span class="text-right font-mono">{format(planAnalysis.cash.cardDueMinor)}</span>
-						<span class="text-muted-foreground">Loan due</span>
-						<span class="text-right font-mono">{format(planAnalysis.cash.loanDueMinor)}</span>
-						<span class="text-muted-foreground">Debt due</span>
-						<span class="text-right font-mono">{format(planAnalysis.cash.debtDueMinor)}</span>
-						<span class="font-medium">Cash after debt</span>
-						<span class="text-right font-mono font-medium"
-							>{format(planAnalysis.cash.cashAfterDebtMinor)}</span
-						>
-					</div>
-					<div
-						class="grid grid-cols-2 gap-2 border-t border-border pt-2 text-[10px] text-muted-foreground"
+					<dl
+						class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-border pt-2 text-[10px] text-muted-foreground"
 					>
-						<span>Earned income</span>
-						<span class="text-right font-mono">{format(planAnalysis.income.earnedMinor)}</span>
-						<span>Member contributions</span>
-						<span class="text-right font-mono"
-							>{format(planAnalysis.income.memberContributionsMinor)}</span
-						>
+						<dt>Planned income</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.accrual.plannedIncomeMinor)}</dd>
+						<dt>Allocated</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.accrual.allocatedMinor)}</dd>
+						<dt>Unallocated</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.accrual.unallocatedMinor)}</dd>
+						<dt>Planned savings</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.accrual.plannedSavingsMinor)}</dd>
+						<dt>Debt commitments</dt>
+						<dd class="text-right font-mono">
+							{format(planAnalysis.accrual.debtCommitmentsMinor)}
+						</dd>
+					</dl>
+				</section>
+
+				<section class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-4">
+					<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+						<Wallet size={12} /> Cash & debt · {workspace.name}
 					</div>
+					<div class="grid grid-cols-2 gap-3">
+						<div class="rounded-md border border-border bg-card px-3 py-2">
+							<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+								Cash available
+							</p>
+							<p class="mt-1 font-mono text-sm">{format(cashMinor)}</p>
+						</div>
+						<div class="rounded-md border border-border bg-card px-3 py-2">
+							<p class="text-[10px] tracking-wide text-muted-foreground uppercase">Debt due</p>
+							<p class="mt-1 font-mono text-sm" class:text-danger={debtMinor > 0}>
+								{format(debtMinor)}
+							</p>
+						</div>
+					</div>
+					<ProgressBar
+						value={debtShare}
+						label={`Debt share of cash plus debt: ${debtShare}%`}
+						tone={debtMinor > cashMinor ? 'danger' : 'teal'}
+						height={5}
+					/>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+						<dt class="text-muted-foreground">Card due</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.cash.cardDueMinor)}</dd>
+						<dt class="text-muted-foreground">Loan due</dt>
+						<dd class="text-right font-mono">{format(planAnalysis.cash.loanDueMinor)}</dd>
+						<dt class="font-medium">Cash after debt</dt>
+						<dd class="text-right font-mono font-medium">
+							{format(planAnalysis.cash.cashAfterDebtMinor)}
+						</dd>
+					</dl>
+					<p class="text-[10px] text-muted-foreground">
+						Earned {format(planAnalysis.income.earnedMinor)} · contributions
+						{format(planAnalysis.income.memberContributionsMinor)}
+					</p>
+				</section>
+
+				<section class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-4">
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+							<Target size={12} />
+							{hasTarget ? 'Funding target' : 'Savings'}
+						</div>
+						{#if hasTarget && plan?.targetDate}
+							<span class="text-[10px] text-muted-foreground">
+								{plan.targetDate}{#if targetDays !== null}
+									· {targetDays >= 0
+										? `${targetDays} days left`
+										: `${Math.abs(targetDays)} days past`}{/if}
+							</span>
+						{/if}
+					</div>
+					{#if fundingPending}
+						<p class="text-xs text-muted-foreground">Loading funding progress…</p>
+					{:else if fundingUnavailable}
+						<p class="text-xs text-danger">Funding progress unavailable · {progressError}</p>
+					{:else}
+						<div class="flex items-center gap-4">
+							<ProgressRing
+								value={fundingPct}
+								label={`${fundingCopy}: ${fundingPct}%`}
+								tone={fundingTone}
+								size={92}
+								stroke={4.5}
+							>
+								<span class="font-mono text-lg font-semibold">{fundingPct}%</span>
+								<span class="mt-0.5 block text-[8px] tracking-wider text-muted-foreground uppercase"
+									>{hasTarget ? 'funded' : 'of expected'}</span
+								>
+							</ProgressRing>
+							<div class="min-w-0 flex-1">
+								<p class="text-sm font-medium">{fundingCopy}</p>
+								<p class="mt-1 font-mono text-xs">
+									{format(fundedMinor)} / {format(expectedMinor)}
+								</p>
+								{#if hasTarget}
+									<p class="mt-1 text-[10px] text-muted-foreground">
+										Confirmed contributions · all periods
+									</p>
+								{:else}
+									<p class="mt-1 text-[10px] text-muted-foreground">
+										Savings funded · {planAnalysis.savings.progressPercent}% funded
+									</p>
+								{/if}
+							</div>
+						</div>
+						{#if hasTarget}
+							<div class="flex items-center gap-1.5" aria-hidden="true">
+								{#each [25, 50, 75, 100] as milestone (milestone)}
+									<span
+										class="h-1 flex-1 rounded-sm {fundingPct >= milestone
+											? 'bg-accent-teal'
+											: 'bg-border'}"
+									></span>
+								{/each}
+							</div>
+						{/if}
+					{/if}
 				</section>
 			</div>
 
-			<div
-				class="flex flex-wrap items-center justify-between gap-1 rounded-md border border-border px-2.5 py-1.5 text-[11px]"
-			>
-				<span class="text-muted-foreground">Savings funded</span>
-				<span class="font-mono">
-					{format(planAnalysis.savings.fundedMinor)} / {format(planAnalysis.savings.expectedMinor)}
-					· {planAnalysis.savings.progressPercent}% funded
-				</span>
-			</div>
-
-			<section class="flex flex-col gap-1.5">
+			<section class="flex flex-col gap-2">
 				<div
 					class="flex items-center justify-between text-[10px] tracking-wide text-muted-foreground uppercase"
 				>
 					<span>Category budget vs actual</span>
+					<span>{planAnalysis.categories.length} categories</span>
 				</div>
 				{#if planAnalysis.categories.length === 0}
 					<p class="text-xs text-muted-foreground">No budget lines or expenses in this period.</p>
 				{:else}
-					<ul class="divide-y divide-border rounded-md border border-border">
+					<ul class="divide-y divide-border rounded-lg border border-border">
 						{#each planAnalysis.categories as row (row.categoryId)}
-							<li class="flex flex-col gap-1 px-2.5 py-1.5">
+							{@const used = pct(row.spentMinor, row.budgetMinor)}
+							{@const over = row.spentMinor - row.budgetMinor}
+							<li class="flex flex-col gap-1.5 px-3 py-2.5">
 								<div class="flex items-center justify-between gap-2 text-xs">
-									<span
-										>{row.name}{#if row.unbudgeted}<span class="text-[10px] text-muted-foreground">
+									<span class="truncate">
+										{row.name}{#if row.unbudgeted}<span class="text-[10px] text-muted-foreground">
 												· unbudgeted</span
-											>{/if}</span
-									>
-									<span class="font-mono">{format(row.spentMinor)} / {format(row.budgetMinor)}</span
-									>
+											>{/if}
+									</span>
+									<span class="shrink-0 font-mono">
+										{format(row.spentMinor)} / {format(row.budgetMinor)}
+									</span>
 								</div>
-								<svg
-									viewBox="0 0 100 4"
-									class="h-1.5 w-full overflow-hidden rounded-sm"
-									role="img"
-									aria-label={`${row.name} spend`}
-								>
-									<rect width="100" height="4" class="fill-border" />
-									<rect
-										width={pct(row.spentMinor, row.budgetMinor)}
-										height="4"
-										class="fill-brand"
-									/>
-								</svg>
+								<ProgressBar
+									value={used}
+									label={`${row.name} spend: ${row.unbudgeted ? 'no budget' : `${used}%`}`}
+									tone={tone(row.spentMinor, row.budgetMinor)}
+								/>
+								<div class="flex justify-between text-[10px] text-muted-foreground">
+									<span>{row.unbudgeted ? 'no budget' : `${used}% used`}</span>
+									<span class:text-danger={over > 0}>
+										{over > 0 ? `${format(over)} over` : `${format(Math.abs(over))} left`}
+									</span>
+								</div>
 							</li>
 						{/each}
 					</ul>
@@ -238,7 +475,7 @@
 			</section>
 
 			{#if planAnalysis.loans.length > 0}
-				<section class="flex flex-col gap-1.5">
+				<section class="flex flex-col gap-1.5 border-t border-border pt-3">
 					<div
 						class="flex items-center gap-1.5 text-[10px] tracking-wide text-muted-foreground uppercase"
 					>
@@ -306,54 +543,115 @@
 		{/if}
 
 		{#if workspaceAnalysis}
-			<section class="flex flex-col gap-1.5 border-t border-border pt-3">
+			<section class="flex flex-col gap-3 border-t border-border pt-3">
 				<div
-					class="flex flex-wrap items-center justify-between gap-1 text-[10px] tracking-wide text-muted-foreground uppercase"
+					class="flex items-center justify-between text-[10px] tracking-wide text-muted-foreground uppercase"
 				>
 					<span>Workspace · {workspaceAnalysis.month}</span>
-					<span>
-						contributions {format(workspaceAnalysis.workspaceActualMinor)} / {format(
-							workspaceAnalysis.workspaceExpectedMinor
-						)}
-					</span>
+					<span>{workspaceAnalysis.plans.length} plans</span>
 				</div>
-				<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-					<span class="text-muted-foreground">Cash after debt</span>
-					<span class="text-right font-mono"
-						>{format(workspaceAnalysis.cash.cashAfterDebtMinor)}</span
-					>
-					<span class="text-muted-foreground">Earned income</span>
-					<span class="text-right font-mono">{format(workspaceAnalysis.income.earnedMinor)}</span>
-					<span class="text-muted-foreground">Member contributions</span>
-					<span class="text-right font-mono"
-						>{format(workspaceAnalysis.income.memberContributionsMinor)}</span
-					>
+				<div class="grid gap-3 md:grid-cols-3">
+					<div class="rounded-lg border border-border bg-background/40 p-3">
+						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+							Workspace budget
+						</p>
+						<div class="mt-2 flex items-center gap-3">
+							<ProgressRing
+								value={workspacePct}
+								label={`Workspace budget used: ${workspacePct}%`}
+								tone={workspaceTone}
+								size={64}
+								stroke={4}
+							>
+								<span class="font-mono text-xs font-semibold">{workspacePct}%</span>
+							</ProgressRing>
+							<div class="min-w-0 text-xs">
+								<p class="font-mono">{format(workspaceSpent)}</p>
+								<p class="text-[10px] text-muted-foreground">of {format(workspaceBudget)}</p>
+							</div>
+						</div>
+					</div>
+					<div class="rounded-lg border border-border bg-background/40 p-3">
+						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">Cash after debt</p>
+						<p class="mt-2 font-mono text-sm">
+							{format(workspaceAnalysis.cash.cashAfterDebtMinor)}
+						</p>
+						<p class="text-[10px] text-muted-foreground">
+							debt due {format(workspaceAnalysis.cash.debtDueMinor)}
+						</p>
+					</div>
+					<div class="rounded-lg border border-border bg-background/40 p-3">
+						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+							Workspace savings funded
+						</p>
+						<div class="mt-2 flex items-center gap-3">
+							<ProgressRing
+								value={workspaceAnalysis.savings.progressPercent}
+								label={`Workspace savings funded: ${workspaceAnalysis.savings.progressPercent}%`}
+								tone="teal"
+								size={64}
+								stroke={4}
+							>
+								<span class="font-mono text-xs font-semibold"
+									>{workspaceAnalysis.savings.progressPercent}%</span
+								>
+							</ProgressRing>
+							<div class="min-w-0 text-xs">
+								<p class="font-mono">
+									{format(workspaceAnalysis.savings.fundedMinor)} / {format(
+										workspaceAnalysis.savings.expectedMinor
+									)}
+								</p>
+								<p class="text-[10px] text-muted-foreground">
+									{workspaceAnalysis.savings.progressPercent}% funded
+								</p>
+							</div>
+						</div>
+					</div>
 				</div>
-				<div
-					class="flex flex-wrap items-center justify-between gap-1 rounded-md border border-border px-2.5 py-1.5 text-[11px]"
-				>
-					<span class="text-muted-foreground">Workspace savings funded</span>
-					<span class="font-mono">
-						{format(workspaceAnalysis.savings.fundedMinor)} / {format(
-							workspaceAnalysis.savings.expectedMinor
-						)}
-						· {workspaceAnalysis.savings.progressPercent}% funded
-					</span>
+				<div class="grid gap-2 text-xs sm:grid-cols-2">
+					<div
+						class="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5"
+					>
+						<span class="text-muted-foreground">Contributions</span>
+						<span class="font-mono">
+							{format(workspaceAnalysis.workspaceActualMinor)} / {format(
+								workspaceAnalysis.workspaceExpectedMinor
+							)}
+						</span>
+					</div>
+					<div
+						class="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5"
+					>
+						<span class="text-muted-foreground">Earned income</span>
+						<span class="font-mono">{format(workspaceAnalysis.income.earnedMinor)}</span>
+					</div>
 				</div>
 				{#if workspaceAnalysis.plans.length > 0}
-					<ul class="divide-y divide-border rounded-md border border-border">
+					<ul class="divide-y divide-border rounded-lg border border-border">
 						{#each workspaceAnalysis.plans as row (row.planId)}
-							<li class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 text-[11px]">
-								<span>{row.name}</span>
-								<span class="font-mono text-muted-foreground">
-									spent {format(row.spentMinor)} / {format(row.expenseBudgetMinor)} · unallocated
-									{format(row.unallocatedMinor)}
-								</span>
+							<li class="flex flex-col gap-1.5 px-3 py-2 text-[11px]">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<span class="truncate">{row.name}</span>
+									<span class="font-mono text-muted-foreground">
+										spent {format(row.spentMinor)} / {format(row.expenseBudgetMinor)}
+									</span>
+								</div>
+								<ProgressBar
+									value={pct(row.spentMinor, row.expenseBudgetMinor)}
+									label={`${row.name} spend: ${pct(row.spentMinor, row.expenseBudgetMinor)}%`}
+									tone={tone(row.spentMinor, row.expenseBudgetMinor)}
+								/>
 							</li>
 						{/each}
 					</ul>
 				{/if}
 			</section>
 		{/if}
+
+		<footer class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+			<ReceiptText size={11} />
+			Charts refresh after every saved budget, expense, account or contribution change.
+		</footer>
 	</div>
 {/if}
