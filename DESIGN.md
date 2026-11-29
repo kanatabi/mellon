@@ -813,7 +813,17 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   module-scope finance revision epoch makes both surfaces refetch after every
   successful budget/sub-item/expense/account/contribution/plan mutation. A
   failed funding-overview read renders an explicit unavailable state (never a
-  fabricated 0%), and per-analysis errors clear on a successful refetch. **M3 UI**: an accounts/ledger
+  fabricated 0%), and per-analysis errors clear on a successful refetch.
+  **M12 polish:** Expenses uses the reusable grouped `DataTable` (one table,
+  collapsible Date/Category/Plan/Account groups, search/sort/partial-page
+  marker and Load more even under an empty filter); accounts and ledger use
+  dialogs plus rich cards; Budget uses stat cards, collapsible sub-items and
+  one-click money saves; finance money fields use `MoneyInput` (text, no
+  stepper); labels never expose wire enums; Generate periods is gone from
+  Budget; the mobile bar is icon-only with a centered FAB and active dot;
+  ring values are centered with captions outside. Free-text expense items
+  are allowed even when the category has period allocations; supplied
+  sub-items stay strict. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
