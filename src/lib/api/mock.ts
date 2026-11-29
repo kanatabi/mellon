@@ -1337,14 +1337,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			}
 			throw new AdminApiError(404, 'not found');
 		};
-		/** An expense item's `subItemId` is the CATALOG id and must be
-		 *  allocated to the item category in the expense's period. When the
-		 *  category HAS allocations, a free-text item (no subItemId) is
-		 *  rejected: the allocation is the only truthful detail. With no
-		 *  allocations, free-text stays allowed and a subItemId is rejected.
-		 *  A malformed id is a bad REQUEST (400), never a missing row (404),
-		 *  and whitespace-only ids count as absent (lumen's TrimSpace rule).
-		 *  Only NEW links face this rule: a metadata-only PATCH preserves the
+		/** An expense item's `subItemId` is the CATALOG id and is OPTIONAL:
+		 *  an empty (or whitespace-only) id is always free text — even when
+		 *  the item category has period allocations, because unplanned
+		 *  spending is the normal case and stores NULL. A supplied id must be
+		 *  a catalog item allocated to that category in the expense's period;
+		 *  a malformed id is a bad REQUEST (400), never a missing row (404).
+		 *  Between those, "malformed" covers any non-string value too. Only
+		 *  NEW links face this rule: a metadata-only PATCH preserves the
 		 *  historical links an expense already carries, allocation or not. */
 		const financeExpenseSubItem = (
 			plan: TwinFinancePlan,
@@ -1355,18 +1355,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			if (subItemID !== null && subItemID !== undefined && typeof subItemID !== 'string')
 				throw new AdminApiError(400, 'item sub-item is malformed');
 			const subItemKey = (subItemID ?? '').trim();
+			// Free text never consults the period's allocations (lumen's
+			// validateExpenseSubItemTx returns before any lookup).
+			if (!subItemKey) return null;
 			const period = plan.periods.find((row) => row.id === periodID);
-			if (!subItemKey) {
-				const hasAllocations = period?.lines.some(
-					(line) => line.categoryId === categoryID && line.subItems.length > 0
-				);
-				if (hasAllocations)
-					throw new AdminApiError(
-						400,
-						'item sub-item is required for a category allocated in this period'
-					);
-				return null;
-			}
 			const allocated = period?.lines.some(
 				(line) =>
 					line.categoryId === categoryID &&

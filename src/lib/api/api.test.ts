@@ -3277,24 +3277,26 @@ describe('finance twin (M1)', () => {
 			subItemName: 'Rice'
 		});
 
-		// An allocated category rejects a free-text item: the allocation is the
-		// only truthful detail. A category with no allocations keeps free text.
-		await expect(
-			api.financeExpenseCreate({
-				planId: plan.id,
-				accountId: bank.id,
-				description: 'Free-text rice',
-				occurredOn: todayInJakarta(),
-				items: [
-					{
-						categoryId: groceries.id,
-						name: 'Rice',
-						quantity: 1,
-						unitPriceMinor: 10_000
-					}
-				]
-			})
-		).rejects.toMatchObject({ status: 400 });
+		// Free text is always legal — even when the category has period
+		// allocations — and stores no link (unplanned spending is normal).
+		const freeTextRice = await api.financeExpenseCreate({
+			planId: plan.id,
+			accountId: bank.id,
+			description: 'Free-text rice',
+			occurredOn: todayInJakarta(),
+			items: [
+				{
+					categoryId: groceries.id,
+					name: 'Rice',
+					quantity: 1,
+					unitPriceMinor: 10_000
+				}
+			]
+		});
+		expect(freeTextRice.expense.items[0]).toMatchObject({
+			subItemId: null,
+			subItemName: null
+		});
 		const gifts = await api.financeCategoryCreate(plan.id, { name: 'Gifts' });
 		const giftsLine = await api.financeBudgetLineCreate(current.id, {
 			kind: 'expense',
@@ -3317,8 +3319,9 @@ describe('finance twin (M1)', () => {
 		});
 		expect(freeText.expense.items[0]).toMatchObject({ subItemId: null, subItemName: null });
 		// Once that category gains an allocation, a metadata-only PATCH keeps
-		// the historical free-text item (history is preserved); only an
-		// explicit items patch re-validates and rejects it.
+		// the historical free-text item (history is preserved), and an
+		// explicit items patch may also stay free text — only SUPPLIED ids
+		// are revalidated.
 		await api.financeBudgetSubItemCreate(current.id, giftsLine.id, {
 			name: 'Gift wrap',
 			amountMinor: 10_000
@@ -3329,22 +3332,21 @@ describe('finance twin (M1)', () => {
 			freeText.expense.version
 		);
 		expect(keptFreeText.items[0]).toMatchObject({ subItemId: null, subItemName: null });
-		await expect(
-			api.financeExpenseUpdate(
-				freeText.expense.id,
-				{
-					items: [
-						{
-							categoryId: gifts.id,
-							name: 'Gift wrap',
-							quantity: 1,
-							unitPriceMinor: 10_000
-						}
-					]
-				},
-				keptFreeText.version
-			)
-		).rejects.toMatchObject({ status: 400 });
+		const replacedFreeText = await api.financeExpenseUpdate(
+			freeText.expense.id,
+			{
+				items: [
+					{
+						categoryId: gifts.id,
+						name: 'Gift wrap',
+						quantity: 1,
+						unitPriceMinor: 10_000
+					}
+				]
+			},
+			keptFreeText.version
+		);
+		expect(replacedFreeText.items[0]).toMatchObject({ subItemId: null, subItemName: null });
 
 		// A catalog item from another category is not selectable.
 		await expect(
@@ -3513,9 +3515,9 @@ describe('finance twin (M1)', () => {
 			subItemName: 'Rice'
 		});
 
-		// An explicit items patch is strict: the deleted allocation cannot be
-		// re-linked, and free text is still refused while the category has a
-		// live allocation (Bread).
+		// An explicit items patch stays strict about a SUPPLIED id: the
+		// deleted allocation cannot be re-linked. Free text, however, is
+		// always legal and simply drops the link.
 		await expect(
 			api.financeExpenseUpdate(
 				expense.expense.id,
@@ -3533,22 +3535,21 @@ describe('finance twin (M1)', () => {
 				described.version
 			)
 		).rejects.toMatchObject({ status: 400 });
-		await expect(
-			api.financeExpenseUpdate(
-				expense.expense.id,
-				{
-					items: [
-						{
-							categoryId: groceries.id,
-							name: 'Rice',
-							quantity: 1,
-							unitPriceMinor: 200_000
-						}
-					]
-				},
-				described.version
-			)
-		).rejects.toMatchObject({ status: 400 });
+		const freed = await api.financeExpenseUpdate(
+			expense.expense.id,
+			{
+				items: [
+					{
+						categoryId: groceries.id,
+						name: 'Rice',
+						quantity: 1,
+						unitPriceMinor: 200_000
+					}
+				]
+			},
+			described.version
+		);
+		expect(freed.items[0]).toMatchObject({ subItemId: null, subItemName: null });
 
 		// A live allocation is still accepted.
 		const relinked = await api.financeExpenseUpdate(
@@ -3564,7 +3565,7 @@ describe('finance twin (M1)', () => {
 					}
 				]
 			},
-			described.version
+			freed.version
 		);
 		expect(relinked.items[0]).toMatchObject({
 			subItemId: bread.categoryItemId,

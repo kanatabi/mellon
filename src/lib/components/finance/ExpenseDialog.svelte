@@ -22,6 +22,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import MoneyInput from './MoneyInput.svelte';
 
 	/**
 	 * The one place an expense/basket is written. The expenses view is a
@@ -166,8 +167,10 @@
 
 	/**
 	 * Period allocations grouped by category. A category "has allocations"
-	 * when this period has at least one budget sub-item under it — then every
-	 * new expense item must pick one (lumen enforces it transactionally).
+	 * when this period has at least one budget sub-item under it; selecting
+	 * one is optional (an unallocated/free-text item is always legal), but a
+	 * chosen one must still be current in the period (lumen enforces that
+	 * transactionally).
 	 */
 	const allocationsByCategory = $derived.by(() => {
 		const groups: { categoryId: string; subItems: FinanceBudgetSubItem[] }[] = [];
@@ -198,11 +201,12 @@
 				return 'This category is archived — choose another.';
 			}
 			const allocations = allocationsFor(item.categoryId);
-			if (allocations.length > 0) {
-				if (!item.subItemId) return 'Choose a sub-item for this category.';
-				if (!allocations.some((row) => row.categoryItemId === item.subItemId)) {
-					return 'This sub-item is no longer allocated in this period — choose a current one.';
-				}
+			if (
+				item.subItemId &&
+				allocations.length > 0 &&
+				!allocations.some((row) => row.categoryItemId === item.subItemId)
+			) {
+				return 'This sub-item is no longer allocated in this period — choose a current one.';
 			}
 			if (!item.name.trim()) return 'Name is required.';
 			if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
@@ -297,6 +301,8 @@
 				label: `${item.subItemName || 'Previous sub-item'} · no longer allocated`
 			});
 		}
+		// Free text is always reachable: the empty value clears the link.
+		options.push({ value: '', label: 'No sub-item (free text)' });
 		return options;
 	}
 
@@ -343,11 +349,14 @@
 	}
 
 	function chooseSubItem(item: DraftItem, subItemId: string) {
-		if (!subItemId) return;
-		item.subItemId = subItemId;
-		const allocation = allocationsFor(item.categoryId).find(
-			(row) => row.categoryItemId === subItemId
-		);
+		// An empty choice is the reachable free-text mode: drop the link but
+		// keep the current name (it may have been auto-filled from the
+		// sub-item) so the line stays a sensible free-text entry.
+		const next = subItemId ?? '';
+		item.subItemId = next;
+		item.subItemName = '';
+		if (!next) return;
+		const allocation = allocationsFor(item.categoryId).find((row) => row.categoryItemId === next);
 		if (allocation) {
 			item.subItemName = allocation.name;
 			item.name = allocation.name;
@@ -739,8 +748,9 @@
 		try {
 			const payload: FinanceExpenseItemInput[] = items.map((item) => ({
 				categoryId: item.categoryId,
-				// Only an allocation current in THIS period can be sent; with no
-				// allocations the item is honestly free text (lumen's rule).
+				// Only a currently-allocated id is sent; anything else is free
+				// text (subItemId: null), which lumen accepts even when the
+				// category has allocations.
 				subItemId:
 					allocationsFor(item.categoryId).length > 0 && item.subItemId ? item.subItemId : null,
 				name: item.name.trim(),
@@ -1017,7 +1027,9 @@
 										aria-label={`Sub-item for item ${index + 1}`}
 										class="h-9 w-full justify-between rounded-lg py-0 text-sm"
 									>
-										<Select.Value placeholder="Choose sub-item" />
+										<Select.Value
+											placeholder={item.subItemId ? 'Choose sub-item' : 'No sub-item (free text)'}
+										/>
 									</Select.Trigger>
 									<Select.Content>
 										{#each subItemOptions(item, allocations) as option (option.value)}
@@ -1067,14 +1079,11 @@
 						</div>
 						<div class="col-span-1 flex flex-col gap-1 sm:col-span-3">
 							<span class="font-sans text-xs font-medium text-muted-foreground">Unit price</span>
-							<Input
-								type="number"
-								min="0"
-								step="1"
+							<MoneyInput
 								bind:value={item.unitPriceMinor}
-								aria-label={`Unit price for item ${index + 1}`}
+								{currency}
+								ariaLabel={`Unit price for item ${index + 1}`}
 								disabled={loading || structureLoading || budgetLoading || busy || !canWrite}
-								class="h-9 rounded-lg py-0 text-right font-mono"
 							/>
 						</div>
 						<div class="col-span-1 flex flex-col gap-1 sm:col-span-4">
@@ -1119,8 +1128,8 @@
 			</Button>
 
 			<p class="font-sans text-[10px] leading-relaxed text-muted-foreground">
-				Every line needs a category, name, quantity and unit price. When a category has period
-				allocations, its sub-item is required; otherwise the name is free text.
+				Every line needs a category, name, quantity and unit price. A sub-item is optional: pick one
+				when the spend is allocated, or leave it empty for free text.
 			</p>
 		</div>
 	</div>

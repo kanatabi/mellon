@@ -440,6 +440,132 @@ describe('the expense dialog create guard', () => {
 	});
 });
 
+describe('the expense dialog free-text items', () => {
+	async function renderCreate(onSaved = vi.fn()) {
+		render(ExpenseDialog, {
+			props: {
+				open: true,
+				workspace: workspace({ expenseWrite: true }),
+				expense: null,
+				onSaved,
+				onClose: vi.fn()
+			}
+		});
+		const description = (await screen.findByLabelText('Expense description')) as HTMLInputElement;
+		await fireEvent.input(description, { target: { value: 'Market run' } });
+		await pickOption(screen.getByLabelText('Category for item 1'), 'Groceries');
+		return onSaved;
+	}
+
+	async function pickOption(trigger: HTMLElement, name: string | RegExp) {
+		await fireEvent.click(trigger);
+		const option = await screen.findByRole('option', { name });
+		await fireEvent.pointerDown(option);
+		await fireEvent.pointerUp(option);
+		await fireEvent.click(option);
+	}
+
+	beforeEach(() => {
+		api.financeExpenseCreate.mockResolvedValue({
+			expense: { ...expense, id: 'exp-new' },
+			replayed: false
+		});
+	});
+
+	it('creates a free-text line under a category with allocations', async () => {
+		const onSaved = await renderCreate();
+
+		// The sub-item starts empty and says so; no validation blocks it.
+		const subItem = screen.getByLabelText('Sub-item for item 1');
+		expect(subItem.textContent).toContain('No sub-item (free text)');
+
+		const name = screen.getByLabelText('Name for item 1') as HTMLInputElement;
+		await fireEvent.input(name, { target: { value: 'Bread' } });
+
+		// The unit price is a money field, not a number stepper.
+		const price = screen.getByLabelText('Unit price for item 1') as HTMLInputElement;
+		expect(price.type).toBe('text');
+		expect(price.getAttribute('inputmode')).toBe('numeric');
+		await fireEvent.focus(price);
+		await fireEvent.input(price, { target: { value: '50000' } });
+		await fireEvent.change(price);
+		await waitFor(() => expect(price.value).toBe('50.000'));
+
+		const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+		await waitFor(() => expect(save.disabled).toBe(false));
+		await fireEvent.submit(save.closest('form')!);
+
+		await waitFor(() => expect(api.financeExpenseCreate).toHaveBeenCalledTimes(1));
+		const payload = api.financeExpenseCreate.mock.calls[0][0];
+		expect(payload.items[0]).toMatchObject({
+			categoryId: category.id,
+			subItemId: null,
+			name: 'Bread',
+			quantity: 1,
+			unitPriceMinor: 50_000
+		});
+		expect(onSaved).toHaveBeenCalledTimes(1);
+	});
+
+	it('clears a chosen sub-item back to free text and keeps its name', async () => {
+		await renderCreate();
+
+		const subItem = screen.getByLabelText('Sub-item for item 1');
+		await pickOption(subItem, /Dairy/);
+		const name = screen.getByLabelText('Name for item 1') as HTMLInputElement;
+		expect(name.value).toBe('Dairy');
+
+		await pickOption(subItem, 'No sub-item (free text)');
+		expect(subItem.textContent).toContain('No sub-item (free text)');
+		// The auto-filled name survives as the free-text name.
+		expect(name.value).toBe('Dairy');
+
+		const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+		await waitFor(() => expect(save.disabled).toBe(false));
+		await fireEvent.submit(save.closest('form')!);
+
+		await waitFor(() => expect(api.financeExpenseCreate).toHaveBeenCalledTimes(1));
+		const payload = api.financeExpenseCreate.mock.calls[0][0];
+		expect(payload.items[0]).toMatchObject({
+			categoryId: category.id,
+			subItemId: null,
+			name: 'Dairy'
+		});
+	});
+
+	it('still rejects a supplied sub-item that is no longer allocated', async () => {
+		const stale = budget();
+		stale.lines[0].subItems = [
+			{
+				...stale.lines[0].subItems[0],
+				id: 'bsi-2',
+				categoryItemId: 'ci-2',
+				name: 'Bread'
+			}
+		];
+		api.financeBudget.mockResolvedValue(stale);
+		render(ExpenseDialog, {
+			props: {
+				open: true,
+				workspace: workspace({ expenseWrite: true }),
+				expense,
+				onSaved: vi.fn(),
+				onClose: vi.fn()
+			}
+		});
+
+		const name = (await screen.findByLabelText('Name for item 1')) as HTMLInputElement;
+		await waitFor(() => expect(name.value).toBe('Milk'));
+		await fireEvent.input(name, { target: { value: 'Milk 2L' } });
+
+		const error = await screen.findByRole('alert');
+		expect(error.textContent).toContain('no longer allocated');
+		const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+		await waitFor(() => expect(save.disabled).toBe(true));
+		expect(api.financeExpenseUpdate).not.toHaveBeenCalled();
+	});
+});
+
 describe('the accounts and ledger tabs', () => {
 	it('switches from accounts to the ledger without a second surface', async () => {
 		const entry: FinanceLedgerEntry = {
