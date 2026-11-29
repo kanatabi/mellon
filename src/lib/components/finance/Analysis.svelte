@@ -268,11 +268,9 @@
 							tone={budgetTone}
 							size={92}
 							stroke={4.5}
+							caption="used"
 						>
-							<span class="font-mono text-lg font-semibold">{budgetPct}%</span>
-							<span class="mt-0.5 block text-[8px] tracking-wider text-muted-foreground uppercase"
-								>used</span
-							>
+							<span class="font-mono text-lg leading-none font-semibold">{budgetPct}%</span>
 						</ProgressRing>
 						<dl class="grid min-w-0 flex-1 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
 							<dt class="text-muted-foreground">Expense budget</dt>
@@ -395,11 +393,9 @@
 								tone={fundingTone}
 								size={92}
 								stroke={4.5}
+								caption={hasTarget ? 'funded' : 'of expected'}
 							>
-								<span class="font-mono text-lg font-semibold">{fundingPct}%</span>
-								<span class="mt-0.5 block text-[8px] tracking-wider text-muted-foreground uppercase"
-									>{hasTarget ? 'funded' : 'of expected'}</span
-								>
+								<span class="font-mono text-lg leading-none font-semibold">{fundingPct}%</span>
 							</ProgressRing>
 							<div class="min-w-0 flex-1">
 								<p class="text-sm font-medium">{fundingCopy}</p>
@@ -563,7 +559,7 @@
 								size={64}
 								stroke={4}
 							>
-								<span class="font-mono text-xs font-semibold">{workspacePct}%</span>
+								<span class="font-mono text-xs leading-none font-semibold">{workspacePct}%</span>
 							</ProgressRing>
 							<div class="min-w-0 text-xs">
 								<p class="font-mono">{format(workspaceSpent)}</p>
@@ -592,7 +588,7 @@
 								size={64}
 								stroke={4}
 							>
-								<span class="font-mono text-xs font-semibold"
+								<span class="font-mono text-xs leading-none font-semibold"
 									>{workspaceAnalysis.savings.progressPercent}%</span
 								>
 							</ProgressRing>

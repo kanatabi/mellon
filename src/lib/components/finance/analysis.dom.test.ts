@@ -224,6 +224,16 @@ describe('the finance analysis block', () => {
 		expect(screen.getByText(/50% funded/)).toBeTruthy();
 	});
 
+	it('centers the ring value itself and keeps the caption outside the dial', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByRole('img', { name: 'Budget used: 25%' })).toBeTruthy());
+		const dial = screen.getByRole('img', { name: 'Budget used: 25%' });
+		expect(dial.textContent?.trim()).toBe('25%');
+		const caption = dial.parentElement?.querySelector(':scope > span') ?? null;
+		expect(caption?.textContent).toBe('used');
+		expect(caption && dial.contains(caption)).toBe(false);
+	});
+
 	it('draws the plan target as an animated funding ring', async () => {
 		const targetPlan = { ...plan, targetMinor: 1_000_000, targetDate: '2027-06-30' };
 		api.financeOverview.mockResolvedValue({
