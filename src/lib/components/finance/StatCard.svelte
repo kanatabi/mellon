@@ -1,0 +1,35 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		label: string;
+		value: string;
+		hint?: string;
+		tone?: 'default' | 'brand' | 'danger' | 'teal';
+		class?: string;
+		children?: Snippet;
+	}
+
+	let { label, value, hint, tone = 'default', class: className = '', children }: Props = $props();
+
+	const toneClass = $derived(
+		tone === 'brand'
+			? 'text-brand'
+			: tone === 'danger'
+				? 'text-danger'
+				: tone === 'teal'
+					? 'text-accent-teal'
+					: 'text-foreground'
+	);
+</script>
+
+<div
+	class="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-background/40 px-3 py-2.5 {className}"
+>
+	<div class="flex items-center justify-between gap-2">
+		<span class="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</span>
+		{@render children?.()}
+	</div>
+	<p class="truncate font-mono text-lg font-medium tracking-tight {toneClass}">{value}</p>
+	{#if hint}<p class="text-[10px] text-muted-foreground">{hint}</p>{/if}
+</div>
