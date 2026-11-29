@@ -11,14 +11,17 @@
 	} from '#lib/api/types.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 
 	interface Props {
 		workspace: FinanceWorkspace;
+		openSignal?: number;
+		onConsumeOpen?: () => void;
 	}
 
-	let { workspace }: Props = $props();
+	let { workspace, openSignal = 0, onConsumeOpen }: Props = $props();
 
 	const canWrite = $derived(workspace.permissions.expenseWrite);
 	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
@@ -50,11 +53,22 @@
 	let busy = $state(false);
 	let formError = $state<string | null>(null);
 	let basketClientId = $state(crypto.randomUUID());
+	let mobileFormOpen = $state(false);
+	let isMobile = $state(false);
+	let lastOpenSignal = 0;
 	let deleteTarget = $state<FinanceExpense | null>(null);
 
 	const total = $derived(
 		items.reduce((sum, item) => sum + Math.round(item.quantity * item.unitPriceMinor), 0)
 	);
+
+	$effect(() => {
+		const query = window.matchMedia('(max-width: 1023px)');
+		const sync = () => (isMobile = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
 
 	$effect(() => {
 		const id = workspace.id;
@@ -66,9 +80,29 @@
 		planID = null;
 		accountID = null;
 		occurredOn = today();
+		description = '';
+		items = [];
+		itemCategory = null;
+		itemName = '';
+		itemQty = 1;
+		itemPrice = 0;
+		formError = null;
+		mobileFormOpen = false;
+		basketClientId = crypto.randomUUID();
 		loading = true;
 		loadError = null;
 		void load(id, gen);
+	});
+
+	// One-shot: only a NEW request, and only below lg, opens the sheet. The
+	// reset above runs first, so a request arriving with a newly mounted
+	// Expenses view is not immediately closed.
+	$effect(() => {
+		if (openSignal > lastOpenSignal) {
+			lastOpenSignal = openSignal;
+			if (isMobile) mobileFormOpen = true;
+			onConsumeOpen?.();
+		}
 	});
 
 	async function load(workspaceID: string, gen: number) {
@@ -144,6 +178,7 @@
 			});
 			description = '';
 			items = [];
+			mobileFormOpen = false;
 			basketClientId = crypto.randomUUID();
 			await load(workspace.id, ++generation);
 			flash({ kind: 'ok', title: result.replayed ? 'Expense already saved' : 'Expense saved' });
@@ -171,6 +206,133 @@
 	}
 </script>
 
+{#snippet basketForm()}
+	<form
+		class="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+		onsubmit={(e) => {
+			e.preventDefault();
+			void save();
+		}}
+	>
+		<div class="flex flex-wrap items-center gap-1">
+			<span class="text-[10px] text-muted-foreground">Plan</span>
+			{#each plans as plan (plan.id)}
+				<button
+					type="button"
+					class="rounded-md border px-2 py-0.5 text-[10px] {planID === plan.id
+						? 'border-brand bg-accent'
+						: 'border-border'}"
+					onclick={() => void choosePlan(plan.id)}
+				>
+					{plan.name}
+				</button>
+			{/each}
+		</div>
+		<div class="flex flex-wrap items-center gap-1">
+			<span class="text-[10px] text-muted-foreground">Account</span>
+			{#each accounts as account (account.id)}
+				<button
+					type="button"
+					class="rounded-md border px-2 py-0.5 text-[10px] {accountID === account.id
+						? 'border-brand bg-accent'
+						: 'border-border'}"
+					onclick={() => (accountID = account.id)}
+				>
+					{account.name}
+				</button>
+			{/each}
+		</div>
+		<div class="flex flex-wrap items-end gap-2">
+			<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
+				>Description<Input bind:value={description} maxlength={200} class="w-48" /></label
+			>
+			<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
+				>Date<Input type="date" bind:value={occurredOn} /></label
+			>
+		</div>
+		<div class="flex flex-wrap items-end gap-2 border-t border-border pt-2">
+			<div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
+				Item category
+				<div class="flex flex-wrap gap-1">
+					{#each categories as category (category.id)}
+						<button
+							type="button"
+							class="rounded-md border px-1.5 py-0.5 text-[10px] {itemCategory === category.id
+								? 'border-brand bg-accent'
+								: 'border-border'}"
+							onclick={() => (itemCategory = category.id)}
+						>
+							{category.name}
+						</button>
+					{/each}
+				</div>
+			</div>
+			<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
+				>Item<Input bind:value={itemName} maxlength={200} class="w-32" /></label
+			>
+			<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
+				>Qty<Input
+					type="number"
+					min="0.001"
+					step="0.001"
+					bind:value={itemQty}
+					class="w-20"
+				/></label
+			>
+			<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
+				>Unit price<Input
+					type="number"
+					min="0"
+					step="1"
+					bind:value={itemPrice}
+					class="w-28 font-mono"
+				/></label
+			>
+			<Button
+				type="button"
+				variant="outline"
+				size="xs"
+				disabled={!itemCategory || !itemName.trim()}
+				onclick={addItem}><Plus size={14} /> Add item</Button
+			>
+		</div>
+		{#if items.length > 0}
+			<ul class="divide-y divide-border rounded-md border border-border">
+				{#each items as item, index (index)}
+					<li class="flex items-center justify-between gap-2 px-2.5 py-1 text-xs">
+						<span
+							>{item.quantity}× {item.name}
+							<span class="text-[10px] text-muted-foreground"
+								>{categoryNameOf(item.categoryId)}</span
+							></span
+						>
+						<span class="flex items-center gap-2 font-mono">
+							{format(Math.round(item.quantity * item.unitPriceMinor))}
+							<button type="button" aria-label="Remove item" onclick={() => removeItem(index)}>
+								<Trash2 size={12} />
+							</button>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<div class="flex items-center justify-between">
+			<span class="text-xs text-muted-foreground">Total</span>
+			<span class="font-mono text-sm">{format(total)}</span>
+		</div>
+		{#if formError}
+			<p class="text-xs text-danger">{formError}</p>
+		{/if}
+		<Button
+			type="submit"
+			variant="primary"
+			size="xs"
+			disabled={busy || !description.trim() || items.length === 0}
+		>
+			Save basket
+		</Button>
+	</form>
+{/snippet}
 <div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-1.5">
@@ -186,131 +348,23 @@
 		<p class="text-xs text-danger">{loadError}</p>
 	{:else}
 		{#if canWrite && plans.length > 0 && accounts.length > 0}
-			<form
-				class="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
-				onsubmit={(e) => {
-					e.preventDefault();
-					void save();
-				}}
+			<Button variant="outline" size="xs" class="lg:hidden" onclick={() => (mobileFormOpen = true)}
+				><Plus size={14} /> New basket</Button
 			>
-				<div class="flex flex-wrap items-center gap-1">
-					<span class="text-[10px] text-muted-foreground">Plan</span>
-					{#each plans as plan (plan.id)}
-						<button
-							type="button"
-							class="rounded-md border px-2 py-0.5 text-[10px] {planID === plan.id
-								? 'border-brand bg-accent'
-								: 'border-border'}"
-							onclick={() => void choosePlan(plan.id)}
-						>
-							{plan.name}
-						</button>
-					{/each}
-				</div>
-				<div class="flex flex-wrap items-center gap-1">
-					<span class="text-[10px] text-muted-foreground">Account</span>
-					{#each accounts as account (account.id)}
-						<button
-							type="button"
-							class="rounded-md border px-2 py-0.5 text-[10px] {accountID === account.id
-								? 'border-brand bg-accent'
-								: 'border-border'}"
-							onclick={() => (accountID = account.id)}
-						>
-							{account.name}
-						</button>
-					{/each}
-				</div>
-				<div class="flex flex-wrap items-end gap-2">
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Description<Input bind:value={description} maxlength={200} class="w-48" /></label
+			<div class="hidden lg:block">{@render basketForm()}</div>
+			{#if isMobile}
+				<Sheet.Root bind:open={mobileFormOpen}>
+					<Sheet.Content
+						side="bottom"
+						class="max-h-[85vh] overflow-y-auto pb-[env(safe-area-inset-bottom)] lg:hidden"
 					>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Date<Input type="date" bind:value={occurredOn} /></label
-					>
-				</div>
-				<div class="flex flex-wrap items-end gap-2 border-t border-border pt-2">
-					<div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
-						Item category
-						<div class="flex flex-wrap gap-1">
-							{#each categories as category (category.id)}
-								<button
-									type="button"
-									class="rounded-md border px-1.5 py-0.5 text-[10px] {itemCategory === category.id
-										? 'border-brand bg-accent'
-										: 'border-border'}"
-									onclick={() => (itemCategory = category.id)}
-								>
-									{category.name}
-								</button>
-							{/each}
-						</div>
-					</div>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Item<Input bind:value={itemName} maxlength={200} class="w-32" /></label
-					>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Qty<Input
-							type="number"
-							min="0.001"
-							step="0.001"
-							bind:value={itemQty}
-							class="w-20"
-						/></label
-					>
-					<label class="flex flex-col gap-1 text-[11px] text-muted-foreground"
-						>Unit price<Input
-							type="number"
-							min="0"
-							step="1"
-							bind:value={itemPrice}
-							class="w-28 font-mono"
-						/></label
-					>
-					<Button
-						type="button"
-						variant="outline"
-						size="xs"
-						disabled={!itemCategory || !itemName.trim()}
-						onclick={addItem}><Plus size={14} /> Add item</Button
-					>
-				</div>
-				{#if items.length > 0}
-					<ul class="divide-y divide-border rounded-md border border-border">
-						{#each items as item, index (index)}
-							<li class="flex items-center justify-between gap-2 px-2.5 py-1 text-xs">
-								<span
-									>{item.quantity}× {item.name}
-									<span class="text-[10px] text-muted-foreground"
-										>{categoryNameOf(item.categoryId)}</span
-									></span
-								>
-								<span class="flex items-center gap-2 font-mono">
-									{format(Math.round(item.quantity * item.unitPriceMinor))}
-									<button type="button" aria-label="Remove item" onclick={() => removeItem(index)}>
-										<Trash2 size={12} />
-									</button>
-								</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				<div class="flex items-center justify-between">
-					<span class="text-xs text-muted-foreground">Total</span>
-					<span class="font-mono text-sm">{format(total)}</span>
-				</div>
-				{#if formError}
-					<p class="text-xs text-danger">{formError}</p>
-				{/if}
-				<Button
-					type="submit"
-					variant="primary"
-					size="xs"
-					disabled={busy || !description.trim() || items.length === 0}
-				>
-					Save basket
-				</Button>
-			</form>
+						<Sheet.Header>
+							<Sheet.Title>New basket</Sheet.Title>
+						</Sheet.Header>
+						{@render basketForm()}
+					</Sheet.Content>
+				</Sheet.Root>
+			{/if}
 		{/if}
 
 		{#if expenses.length === 0}

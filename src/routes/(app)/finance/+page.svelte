@@ -36,6 +36,7 @@
 	import ExpensesBasket from '#lib/components/finance/ExpensesBasket.svelte';
 	import Contributions from '#lib/components/finance/Contributions.svelte';
 	import Analysis from '#lib/components/finance/Analysis.svelte';
+	import AppTabBar from '#lib/components/AppTabBar.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import {
 		FINANCE_VIEWS,
@@ -72,6 +73,11 @@
 			else url.searchParams.set(key, value);
 		}
 		replaceState(url, page.state);
+	}
+
+	function addExpense() {
+		basketRequest++;
+		setView('expenses');
 	}
 
 	function setView(next: FinanceView) {
@@ -185,6 +191,7 @@
 	let removeTarget = $state<FinanceMember | null>(null);
 	let archiveOpen = $state(false);
 	let archiveBusy = $state(false);
+	let basketRequest = $state(0);
 
 	// Keep the selection honest after invalidateAll: a workspace archived
 	// in another tab (or removed by another admin) must not strand the page
@@ -869,13 +876,15 @@
 	<title>Finance · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5">
+<section class="flex flex-col gap-5 pb-20 lg:pb-0">
 	<div class="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
 		<div class="flex flex-col gap-1">
 			<span class="text-[11px] text-muted-foreground"
 				>{selected?.name ?? 'Workspaces'} <span class="px-1">/</span> Finance</span
 			>
-			<h1 class="text-[30px] leading-tight font-semibold tracking-tight">{viewTitle}</h1>
+			<h1 class="text-2xl leading-tight font-semibold tracking-tight lg:text-[30px]">
+				{viewTitle}
+			</h1>
 			<p class="text-xs leading-relaxed text-muted-foreground">
 				Plan spending, track baskets, and keep savings and debt in one place.
 				<span class="ml-1 font-mono text-[11px] text-muted-foreground/80"
@@ -885,6 +894,18 @@
 		</div>
 		{#if selected}
 			<div class="flex flex-wrap items-end gap-2">
+				<label
+					class="flex flex-col gap-1 text-[10px] tracking-wide text-muted-foreground uppercase lg:hidden"
+					>Workspace
+					<select
+						class="w-40 max-w-[60vw] min-w-0 rounded-md border border-border bg-background px-2 py-1 text-xs normal-case"
+						bind:value={selectedId}
+					>
+						{#each data.workspaces as workspace (workspace.id)}
+							<option value={workspace.id}>{workspace.name}</option>
+						{/each}
+					</select>
+				</label>
 				{#if effectiveView === 'budget' || effectiveView === 'analysis'}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
@@ -964,7 +985,7 @@
 					{/if}
 				{/if}
 				{#if selected.permissions.expenseWrite && availableViews.some((item) => item.id === 'expenses')}
-					<Button variant="primary" size="xs" onclick={() => setView('expenses')}
+					<Button variant="primary" size="xs" onclick={addExpense}
 						><Plus size={14} /> Add expense</Button
 					>
 				{/if}
@@ -1726,7 +1747,11 @@
 				{/if}
 				{#if effectiveView === 'expenses'}
 					<h2 class="sr-only">Expenses and accounts</h2>
-					<ExpensesBasket workspace={selected} />
+					<ExpensesBasket
+						workspace={selected}
+						openSignal={basketRequest}
+						onConsumeOpen={() => (basketRequest = 0)}
+					/>
 					<AccountsLedger workspace={selected} />
 				{/if}
 				{#if effectiveView === 'analysis'}
@@ -1782,6 +1807,22 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if selected && availableViews.length > 0}
+		<AppTabBar
+			items={availableViews.map((item) => ({ id: item.id, label: item.label }))}
+			active={effectiveView ?? ''}
+			onSelect={(id) => setView(id as FinanceView)}
+			fabLabel={selected.permissions.expenseWrite &&
+			availableViews.some((item) => item.id === 'expenses')
+				? 'Add expense'
+				: undefined}
+			onFab={selected.permissions.expenseWrite &&
+			availableViews.some((item) => item.id === 'expenses')
+				? addExpense
+				: undefined}
+		/>
+	{/if}
 </section>
 
 {#if removeTarget}

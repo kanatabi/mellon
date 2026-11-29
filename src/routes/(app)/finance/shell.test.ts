@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const basket = readFileSync(
+	new URL('../../../lib/components/finance/ExpensesBasket.svelte', import.meta.url),
+	'utf8'
+);
 
 describe('finance desktop shell source contract', () => {
 	it('uses the SvelteKit router for view history and query changes', () => {
@@ -21,6 +25,16 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('availableViews[0]?.id');
 		expect(source).toContain('if (id === planId) return;');
 		expect(source).toContain('replaceQuery({ view: next })');
+	});
+	it('keeps the mobile header and basket sheet reachable', () => {
+		expect(source).toContain('lg:hidden');
+		expect(source).toContain('text-2xl');
+		expect(source).toContain('max-w-[60vw]');
+		expect(source).toContain('openSignal={basketRequest}');
+		expect(source).toContain('addExpense');
+		expect(basket).toContain('{#if isMobile}');
+		expect(basket).toContain('lastOpenSignal');
+		expect(basket).toContain('onConsumeOpen');
 	});
 	it('filters the sub-nav and write actions by effective permissions', () => {
 		expect(source).toContain('visibleFinanceViews(');
