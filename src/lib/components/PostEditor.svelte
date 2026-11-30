@@ -80,9 +80,18 @@
 		/** Autosave staleness bound in seconds (EDITOR_AUTOSAVE_SECONDS via page data). */
 		autosaveSeconds?: number;
 		editorMode?: 'source' | 'live';
+		editorCenter?: boolean;
 	}
 
-	let { post, tags, photos, vim, autosaveSeconds = 60, editorMode = 'source' }: Props = $props();
+	let {
+		post,
+		tags,
+		photos,
+		vim,
+		autosaveSeconds = 60,
+		editorMode = 'source',
+		editorCenter = true
+	}: Props = $props();
 
 	const editorExtensions = $derived(
 		editorMode === 'live'
@@ -282,7 +291,13 @@ flowchart LR
 		requestAnimationFrame(() => {
 			rafPending = false;
 			if (lineMap && editorApi && previewEl) {
-				previewEl.scrollTop = offsetForLine(lineMap, editorApi.topLine());
+				// Live mode: decoration heights (code/Mermaid/tables) make the
+				// fractional line lie; integer block-start anchors are the honest
+				// coarse sync. Source mode keeps the pixel-continuous fraction.
+				previewEl.scrollTop = offsetForLine(
+					lineMap,
+					editorMode === 'live' ? Math.floor(editorApi.topLine()) : editorApi.topLine()
+				);
 			}
 		});
 		settle();
@@ -297,7 +312,11 @@ flowchart LR
 		requestAnimationFrame(() => {
 			rafPending = false;
 			if (lineMap && editorApi && previewEl) {
-				editorApi.scrollToLine(lineForOffset(lineMap, previewEl.scrollTop));
+				editorApi.scrollToLine(
+					editorMode === 'live'
+						? Math.floor(lineForOffset(lineMap, previewEl.scrollTop))
+						: lineForOffset(lineMap, previewEl.scrollTop)
+				);
 			}
 		});
 		settle();
@@ -1104,7 +1123,7 @@ flowchart LR
 						// the editor-side scroll door (the preview side listens in onMount)
 						api.getScrollDom()?.addEventListener('scroll', syncFromEditor);
 					}}
-					class="h-full"
+					class={showPreview || !editorCenter ? 'h-full' : 'mx-auto h-full w-full max-w-[52rem]'}
 				/>
 			</div>
 

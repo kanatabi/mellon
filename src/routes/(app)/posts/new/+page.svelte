@@ -13,6 +13,7 @@
 <!-- No `post` prop ⇒ create mode: unsaved, "create" verb, auto-slug rail. -->
 <PostEditor
 	editorMode={page.data.editorMode ?? 'source'}
+	editorCenter={page.data.editorCenter ?? true}
 	tags={data.tags}
 	photos={data.photos}
 	vim={page.data.vim ?? false}

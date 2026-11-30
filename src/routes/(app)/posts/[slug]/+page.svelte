@@ -42,6 +42,7 @@
 	remounts through the skeleton. -->
 		<PostEditor
 			editorMode={page.data.editorMode ?? 'source'}
+			editorCenter={page.data.editorCenter ?? true}
 			{post}
 			{tags}
 			{photos}

@@ -198,7 +198,7 @@ class ImageWidget extends WidgetType {
 		const img = document.createElement('img');
 		img.className = 'cm-image-widget-img';
 		img.alt = this.image.alt;
-		img.loading = 'lazy';
+		img.loading = 'eager';
 		img.decoding = 'async';
 		if (this.image.title !== null) img.title = this.image.title;
 		img.addEventListener('load', () => {
@@ -249,7 +249,8 @@ const imageTheme = EditorView.baseTheme({
 		padding: '0.35em 0.6em'
 	},
 	'.cm-image-widget[data-state="loading"] .cm-image-widget-img': {
-		display: 'none'
+		display: 'block',
+		opacity: '0.25'
 	},
 	'.cm-image-widget[data-state="error"] .cm-image-widget-img': {
 		display: 'none'

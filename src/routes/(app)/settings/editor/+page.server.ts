@@ -7,7 +7,8 @@ export const load: PageServerLoad = ({ cookies, url }) => {
 	requireAuthed(cookies.get(SESSION_COOKIE), url);
 	return {
 		vim: cookies.get('mellon_vim') === '1',
-		editorMode: cookies.get('mellon_editor_mode') === 'live' ? 'live' : 'source'
+		editorMode: cookies.get('mellon_editor_mode') === 'live' ? 'live' : 'source',
+		editorCenter: cookies.get('mellon_editor_center') !== '0'
 	};
 };
 
@@ -21,6 +22,16 @@ export const actions: Actions = {
 			...cookieTrust(url),
 			maxAge: 31536000
 		});
+		if (form.get('center') === '1') {
+			cookies.delete('mellon_editor_center', { path: '/', ...cookieTrust(url) });
+		} else {
+			cookies.set('mellon_editor_center', '0', {
+				path: '/',
+				sameSite: 'strict',
+				...cookieTrust(url),
+				maxAge: 31536000
+			});
+		}
 	},
 	// named-only: Kit v3 forbids `default` alongside named actions ("When using
 	// named actions, the default action cannot be used") — adding a default

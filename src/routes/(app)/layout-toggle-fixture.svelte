@@ -22,6 +22,7 @@
 		recent: [],
 		vim: false,
 		editorMode: 'source',
+		editorCenter: true,
 		unreadCount: 0,
 		autosaveSeconds: 60
 	};

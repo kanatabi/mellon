@@ -14,20 +14,23 @@ import type { Extension } from '@codemirror/state';
 import { imageWidget } from './image-widget.ts';
 import { tableWidget } from './table-widget.ts';
 import { taskWidget } from './task-widget.ts';
+import { codeBlockWidget } from './code-block-widget.ts';
 
 export interface EditorWidgetOptions {
 	tables?: boolean;
 	images?: boolean;
 	tasks?: boolean;
+	codeBlocks?: boolean;
 }
 
 /** The aggregate extension list for the host editor. */
 export function editorWidgetsExtensions(options: EditorWidgetOptions = {}): Extension[] {
-	const { tables = true, images = true, tasks = true } = options;
+	const { tables = true, images = true, tasks = true, codeBlocks = true } = options;
 	const extensions: Extension[] = [];
 	if (tables) extensions.push(tableWidget());
 	if (images) extensions.push(imageWidget());
 	if (tasks) extensions.push(taskWidget());
+	if (codeBlocks) extensions.push(codeBlockWidget());
 	return extensions;
 }
 
@@ -44,6 +47,8 @@ export {
 } from './table-widget.ts';
 export type { ParsedTable, TableAlignment } from './table-widget.ts';
 export { taskMarkerAtLine, taskToggleSpec, taskWidget } from './task-widget.ts';
+export { parseFences, codeBlockWidget } from './code-block-widget.ts';
+export type { ParsedFence } from './code-block-widget.ts';
 export type { TaskMarker } from './task-widget.ts';
 export {
 	isEscaped,

@@ -79,6 +79,24 @@
 				</span>
 			</label>
 		</div>
+		<label
+			class="flex items-start justify-between gap-4 rounded-lg border border-border bg-card p-4"
+		>
+			<span class="flex flex-col gap-1">
+				<span class="text-sm font-medium">Center editor when preview is hidden</span>
+				<span class="text-xs leading-relaxed text-muted-foreground">
+					keep the writing column centered in the pane instead of stretching it across the full
+					width
+				</span>
+			</span>
+			<input
+				type="checkbox"
+				name="center"
+				value="1"
+				checked={data.editorCenter}
+				class="mt-1 size-4 shrink-0 accent-brand"
+			/>
+		</label>
 		<div class="flex items-center gap-3">
 			<button
 				type="submit"
