@@ -72,9 +72,9 @@
 						<button
 							type="button"
 							aria-current={current ? 'true' : undefined}
-							class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none motion-reduce:transition-none {current
-								? 'bg-accent ring-2 ring-brand/40'
-								: 'hover:bg-accent/60'}"
+							class="flex w-full items-center gap-3 rounded-xl border-2 px-2.5 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none motion-reduce:transition-none {current
+								? 'border-brand bg-accent'
+								: 'border-transparent hover:bg-accent/60'}"
 							onclick={() => pick(workspace.id)}
 						>
 							<span

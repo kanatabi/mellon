@@ -832,7 +832,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   with titles, a 760px table floor, ghost auto-width money fields in Budget, and
   an auto-fit Accounts card grid. The workspace avatar opens
   WorkspaceSheet/CreateWorkspaceSheet; sub-items animate with a grid-rows panel;
-  Plan settings refreshes the CURRENT plan instead of reselecting. Free-text expense items
+  Plan settings refreshes the CURRENT plan instead of reselecting. M14 aligns the
+  dock/FAB centers and reserves 7rem of mobile content bottom space behind a bottom
+  fade; the workspace sheet uses an inset visible border; stat cards scale instead
+  of truncating; the Budget allocation table scrolls horizontally with a sticky
+  category column; Expenses toolbar controls share h-9. Free-text expense items
   are allowed even when the category has period allocations; supplied
   sub-items stay strict. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and

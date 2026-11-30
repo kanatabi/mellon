@@ -40,7 +40,11 @@
 	aria-label="App sections"
 	class="fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] lg:hidden"
 >
-	<div class="mx-auto flex max-w-md items-center justify-center gap-2 px-2 pb-3">
+	<div
+		aria-hidden="true"
+		class="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-background via-background/90 to-transparent"
+	></div>
+	<div class="relative z-10 mx-auto flex max-w-md items-center justify-center gap-2 px-2 pb-3">
 		<div
 			data-dock
 			class="flex min-w-0 items-center gap-1 rounded-3xl border border-border/80 bg-card/95 p-1.5 shadow-xl backdrop-blur-md"
@@ -112,7 +116,7 @@
 				type="button"
 				data-fab
 				aria-label={fabLabel}
-				class="grid size-12 shrink-0 -translate-y-1 place-items-center rounded-full bg-brand text-primary-foreground shadow-xl transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none"
+				class="grid size-12 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground shadow-xl transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none"
 				onclick={onFab}
 			>
 				<Plus size={22} strokeWidth={2} />

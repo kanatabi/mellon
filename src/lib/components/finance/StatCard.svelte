@@ -30,7 +30,10 @@
 		<span class="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</span>
 		{@render children?.()}
 	</div>
-	<p class="truncate font-mono text-lg font-medium tracking-tight {toneClass}" title={value}>
+	<p
+		class="font-mono text-[clamp(0.75rem,2.8vw,1.125rem)] font-medium tracking-tight whitespace-nowrap {toneClass}"
+		title={value}
+	>
 		{value}
 	</p>
 	{#if hint}<p class="text-[10px] text-muted-foreground">{hint}</p>{/if}

@@ -71,7 +71,7 @@ describe('AppTabBar', () => {
 		expect(idleDot?.className).toContain('bg-transparent');
 	});
 
-	it('keeps the FAB outside the dock, raised and clear of the icon slots', async () => {
+	it('keeps the FAB outside the dock, centered and clear of the icon slots', async () => {
 		const onFab = vi.fn();
 		const onSelect = vi.fn();
 		render(AppTabBar, {
@@ -86,7 +86,8 @@ describe('AppTabBar', () => {
 		expect(fab.hasAttribute('data-fab')).toBe(true);
 		expect(fab.closest('[data-dock]')).toBeNull();
 		expect(fab.className).toContain('rounded-full');
-		expect(fab.className).toContain('-translate-y-1');
+		expect(fab.className).not.toContain('-translate-y-1');
+		expect(fab.className).toContain('size-12');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Expenses' }));
 		expect(onSelect).toHaveBeenCalledWith('expenses');

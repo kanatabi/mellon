@@ -815,7 +815,9 @@
 	<title>Finance · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5 pb-20 lg:pb-0">
+<section
+	class="flex scroll-pb-[calc(7rem+env(safe-area-inset-bottom))] flex-col gap-5 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-0"
+>
 	<div class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
 		<div class="flex flex-col gap-1">
 			<span class="text-[11px] text-muted-foreground"
@@ -1250,7 +1252,7 @@
 
 					{#if selectedPlan && selectedPeriod && budget}
 						<div class="flex flex-col gap-2 border-t border-border pt-3">
-							<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+							<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 xl:grid-cols-4">
 								<StatCard
 									label="Planned income"
 									value={`IDR ${format(budget.plannedIncomeMinor)}`}
@@ -1292,13 +1294,20 @@
 						{:else if !budget}
 							<p class="text-xs text-muted-foreground">No budget for this period.</p>
 						{:else}
-							<div class="overflow-hidden rounded-lg border border-border">
-								<table class="w-full text-sm">
+							<div class="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
+								<table class="w-full min-w-[560px] table-fixed text-sm">
+									<colgroup>
+										<col class="w-[45%]" />
+										<col class="w-[20%]" />
+										<col class="w-[35%]" />
+									</colgroup>
 									<thead
 										class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
 									>
 										<tr>
-											<th class="px-3 py-2 text-left font-medium">Category / Allocation</th>
+											<th class="sticky left-0 z-10 bg-background px-3 py-2 text-left font-medium"
+												>Category / Allocation</th
+											>
 											<th class="px-3 py-2 text-right font-medium">Amount</th>
 											<th class="px-2 py-2"></th>
 										</tr>
@@ -1307,7 +1316,7 @@
 										{#each budget.lines as line (line.id)}
 											{@const folded = collapsedLines[line.id] ?? false}
 											<tr>
-												<td class="px-3 py-2">
+												<td class="sticky left-0 z-10 bg-background px-3 py-2">
 													<div class="flex flex-wrap items-center gap-1.5">
 														<span>{line.category?.name ?? line.kind}</span>
 														{#if line.kind !== 'expense'}
@@ -1316,7 +1325,7 @@
 														{#if line.kind === 'expense' && (line.subItems.length > 0 || subItemLine === line.id)}
 															<button
 																type="button"
-																class="ml-1 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+																class="ml-1 inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 																aria-expanded={!folded}
 																aria-controls={`subitems-${line.id}`}
 																onclick={() => toggleLine(line.id)}
@@ -1348,7 +1357,7 @@
 												</td>
 												<td class="px-2 py-2">
 													{#if budgetCanWrite}
-														<div class="flex justify-end gap-1">
+														<div class="flex flex-nowrap justify-end gap-1 whitespace-nowrap">
 															<Button
 																variant="ghost"
 																size="xs"

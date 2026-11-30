@@ -266,7 +266,7 @@
 			bind:value={query}
 			placeholder="Search expenses…"
 			aria-label="Search expenses"
-			class="h-8 w-full rounded-lg pr-7 pl-7 text-xs"
+			class="h-9 w-full rounded-lg pr-7 pl-7 text-xs"
 		/>
 		{#if query}
 			<button
@@ -289,7 +289,7 @@
 	>
 		<Select.Trigger
 			aria-label="Group expenses by"
-			class="h-8 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs"
+			class="h-9 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs"
 		>
 			<Select.Value placeholder="Group by" />
 		</Select.Trigger>
@@ -302,6 +302,7 @@
 	<Button
 		variant="quiet"
 		size="xs"
+		class="h-9 w-9 p-0 sm:w-auto sm:px-3"
 		aria-label={`Sort by date ${sortDirection === 'desc' ? 'ascending' : 'descending'}`}
 		onclick={() => (sortDirection = sortDirection === 'asc' ? 'desc' : 'asc')}
 	>

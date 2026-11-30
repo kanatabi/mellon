@@ -28,7 +28,7 @@ function renderSheet(overrides: { canCreate?: boolean } = {}) {
 }
 
 describe('WorkspaceSheet', () => {
-	it('lists every workspace and marks the current one with a check and accent ring', () => {
+	it('lists every workspace and marks the current one with a check and inset border', () => {
 		renderSheet();
 		expect(screen.getByRole('heading', { name: 'Workspaces' })).toBeTruthy();
 		expect(
@@ -36,11 +36,12 @@ describe('WorkspaceSheet', () => {
 		).toBeTruthy();
 
 		const current = screen.getByRole('button', { name: /Family/ });
-		expect(current.getAttribute('aria-current')).toBe('true');
-		expect(current.className).toContain('ring-2');
-		expect(current.querySelector('svg')).toBeTruthy();
-
 		const other = screen.getByRole('button', { name: /Personal/ });
+		expect(current.getAttribute('aria-current')).toBe('true');
+		expect(current.className).toContain('border-2');
+		expect(current.className).toContain('border-brand');
+		expect(other.className).toContain('border-transparent');
+		expect(current.querySelector('svg')).toBeTruthy();
 		expect(other.getAttribute('aria-current')).toBeNull();
 		expect(other.className).toContain('hover:bg-accent/60');
 	});
