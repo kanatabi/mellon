@@ -1440,7 +1440,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			}
 			return { schedule, truncated: opening > 0 };
 		};
-		const financeBudgetRow = (period: TwinFinancePeriod, timezone: string): FinanceBudget => {
+		const financeBudgetRow = (
+			period: TwinFinancePeriod,
+			timezone: string,
+			expenses: FinanceExpense[]
+		): FinanceBudget => {
 			const allocated = period.lines.reduce((sum, line) => sum + line.amountMinor, 0);
 			return {
 				period: financePeriodRow(period, timezone),
@@ -1448,7 +1452,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 				plannedIncomeMinor: period.plannedIncomeMinor,
 				allocatedMinor: allocated,
 				unallocatedMinor: period.plannedIncomeMinor - allocated,
-				spentMinor: 0,
+				spentMinor: financeSpentOf(expenses.filter((row) => row.periodId === period.id)),
 				plannedSavingsMinor: 0,
 				fundedMinor: 0,
 				savingsExpectedMinor: 0
@@ -3379,7 +3383,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 			async financeBudget(periodID) {
 				const { workspace, period } = financePeriodForActor(periodID);
 				requireFinanceRead(workspace);
-				const row = financeBudgetRow(period, workspace.timezone);
+				const row = financeBudgetRow(period, workspace.timezone, workspace.expenses);
 				const sourced = financeContributions.filter(
 					(item) => item.sourcePeriodId === period.id && item.status !== 'skipped'
 				);
@@ -4631,7 +4635,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 						plan.periods[plan.periods.length - 1];
 				}
 				if (!period) throw new AdminApiError(404, 'not found');
-				const budget = financeBudgetRow(period, workspace.timezone);
+				const budget = financeBudgetRow(period, workspace.timezone, workspace.expenses);
 				const sourced = financeContributions.filter(
 					(row) => row.sourcePeriodId === period!.id && row.status !== 'skipped'
 				);

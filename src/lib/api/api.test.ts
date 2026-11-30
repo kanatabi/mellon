@@ -3297,6 +3297,8 @@ describe('finance twin (M1)', () => {
 			subItemId: null,
 			subItemName: null
 		});
+		const spentBudget = await api.financeBudget(current.id);
+		expect(spentBudget.spentMinor).toBe(210_000);
 		const gifts = await api.financeCategoryCreate(plan.id, { name: 'Gifts' });
 		const giftsLine = await api.financeBudgetLineCreate(current.id, {
 			kind: 'expense',
