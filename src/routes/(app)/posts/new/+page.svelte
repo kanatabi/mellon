@@ -11,4 +11,9 @@
 </script>
 
 <!-- No `post` prop ⇒ create mode: unsaved, "create" verb, auto-slug rail. -->
-<PostEditor tags={data.tags} photos={data.photos} vim={page.data.vim ?? false} />
+<PostEditor
+	editorMode={page.data.editorMode ?? 'source'}
+	tags={data.tags}
+	photos={data.photos}
+	vim={page.data.vim ?? false}
+/>

@@ -11,11 +11,12 @@ export default defineConfig(({ command }) => ({
 	// knob = the environments-scoped resolve.external (the top-level
 	// `ssr.external` is IGNORED by vite 8), DEV-ONLY: the build keeps
 	// bundling for the adapter-node image. The legacy
-	// inconsistentCjsInterop flag did NOT cure it (re-tested).
+	// inconsistentCjsInterop flag did NOT cure it (re-tested). The KaTeX
+	// plugin is CJS too, so it rides the same dev-only list.
 	environments: {
 		ssr: {
 			resolve: {
-				external: command === 'serve' ? ['markdown-it-task-lists'] : []
+				external: command === 'serve' ? ['markdown-it-task-lists', '@vscode/markdown-it-katex'] : []
 			}
 		}
 	},
@@ -47,7 +48,11 @@ export default defineConfig(({ command }) => ({
 			'markdown-it',
 			'markdown-it-anchor',
 			'markdown-it-container',
-			'markdown-it-task-lists'
+			'markdown-it-task-lists',
+			// katex + its markdown-it plugin are pure JS: bundle them so the
+			// adapter-node runtime never needs them in node_modules.
+			'katex',
+			'@vscode/markdown-it-katex'
 		]
 	},
 	server: {

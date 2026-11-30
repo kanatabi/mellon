@@ -4,7 +4,7 @@
 	import { basicSetup } from 'codemirror';
 	import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 	import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-	import { Compartment, EditorState } from '@codemirror/state';
+	import { Compartment, EditorState, type Extension } from '@codemirror/state';
 	import { EditorView } from '@codemirror/view';
 	import { tags } from '@lezer/highlight';
 	// Community-maintained vim keymap (the npm reality: no @codemirror/vim
@@ -46,14 +46,28 @@
 			getScrollDom: () => HTMLElement | null;
 		}) => void;
 		class?: string;
+		/** Extra extensions composed by a host (live preview, paste, widgets). */
+		extraExtensions?: Extension[];
+		readonly?: boolean;
 	}
 
-	let { value = $bindable(), onchange, vim, wrap, onReady, class: cls = '' }: Props = $props();
+	let {
+		value = $bindable(),
+		onchange,
+		vim,
+		wrap,
+		onReady,
+		class: cls = '',
+		extraExtensions = [],
+		readonly = false
+	}: Props = $props();
 
 	let host: HTMLDivElement | undefined = $state();
 	let view: EditorView | undefined;
 	const vimCompartment = new Compartment();
 	const wrapCompartment = new Compartment();
+	const extraCompartment = new Compartment();
+	const readonlyCompartment = new Compartment();
 	// deliberate one-time capture: the editor doc is seeded from `value` at
 	// mount; later syncs run through the $effect pair below.
 	let emitted = value;
@@ -210,6 +224,8 @@
 				wrapCompartment.of(wrap ? [EditorView.lineWrapping] : []),
 				theme,
 				syntaxHighlighting(tokens),
+				extraCompartment.of(extraExtensions),
+				readonlyCompartment.of(EditorState.readOnly.of(readonly)),
 				markCues, // the mark-cue layer (§11): per-component chrome, content undecorated
 				regexCues, // the cue layer for what the grammar can't see (==, footnotes, deflists, {#id})
 				vimCompartment.of(vimOn ? [vimKeymap()] : []),
@@ -327,6 +343,16 @@
 	$effect(() => {
 		if (!view) return;
 		view.dispatch({ effects: wrapCompartment.reconfigure(wrap ? [EditorView.lineWrapping] : []) });
+	});
+
+	$effect(() => {
+		if (!view) return;
+		view.dispatch({ effects: extraCompartment.reconfigure(extraExtensions) });
+	});
+
+	$effect(() => {
+		if (!view) return;
+		view.dispatch({ effects: readonlyCompartment.reconfigure(EditorState.readOnly.of(readonly)) });
 	});
 
 	// External value pushes (post load / revert) must reach the document.

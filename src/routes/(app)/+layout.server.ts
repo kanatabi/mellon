@@ -76,5 +76,6 @@ export const load: LayoutServerLoad = async ({ cookies, url }) => {
 	}
 	// Non-httpOnly preference cookie: the CodeMirror component reads it at init.
 	const vim = cookies.get('mellon_vim') === '1';
-	return { recent, vim, principal, unreadCount };
+	const editorMode = cookies.get('mellon_editor_mode') === 'live' ? 'live' : 'source';
+	return { recent, vim, editorMode, principal, unreadCount };
 };

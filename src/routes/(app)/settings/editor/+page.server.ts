@@ -6,11 +6,22 @@ export const load: PageServerLoad = ({ cookies, url }) => {
 	// layout's redirect runs in parallel and cannot stop these fetches)
 	requireAuthed(cookies.get(SESSION_COOKIE), url);
 	return {
-		vim: cookies.get('mellon_vim') === '1'
+		vim: cookies.get('mellon_vim') === '1',
+		editorMode: cookies.get('mellon_editor_mode') === 'live' ? 'live' : 'source'
 	};
 };
 
 export const actions: Actions = {
+	mode: async ({ cookies, request, url }) => {
+		const form = await request.formData();
+		const mode = form.get('mode') === 'live' ? 'live' : 'source';
+		cookies.set('mellon_editor_mode', mode, {
+			path: '/',
+			sameSite: 'strict',
+			...cookieTrust(url),
+			maxAge: 31536000
+		});
+	},
 	// named-only: Kit v3 forbids `default` alongside named actions ("When using
 	// named actions, the default action cannot be used") — adding a default
 	// silently poisoned EVERY settings POST (action_default_with_named 500,

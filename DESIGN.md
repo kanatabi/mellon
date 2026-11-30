@@ -1047,3 +1047,15 @@ re-issues temps and grants scopes; the one-time reveal is exactly that —
 once.
 Doctrine intact: the portal holds no credentials and decides nothing — every
 rule the wizard renders is lumen's.
+
+## 20. Editor live preview (M18)
+
+The post editor gains an optional Obsidian-style Live mode selected in
+Settings -> Editor (cookie `mellon_editor_mode`, default `source`). Source mode
+keeps the original CodeMirror/Vim/preview/autosave path unchanged. Live mode is
+an additive CodeMirror extension layer: inline headings/emphasis/links/lists/
+tasks/quotes/rules, slash command menu, top-level block drag handles, GFM table
+/image/task widgets, and paste/drop image upload. Decorations never mutate the
+markdown source. `MarkdownEditor` is the reusable generic surface; `PostEditor`
+is a host. KaTeX math is rendered in mellon preview and earendil. The editor
+mode is not a post field and does not change published layout.

@@ -41,6 +41,7 @@
 	EVERY navigation resolves a fresh promise, so a post switch always
 	remounts through the skeleton. -->
 		<PostEditor
+			editorMode={page.data.editorMode ?? 'source'}
 			{post}
 			{tags}
 			{photos}

@@ -4,8 +4,8 @@
 	import { focusOnMount } from '#lib/actions.ts';
 	import { ApiError, client } from '#lib/api/client.ts';
 	import type { AdminPhoto } from '#lib/api/types.ts';
-	import { captureExif } from '#lib/exif.ts';
-	import { formatBytes, MAX_UPLOAD_BYTES } from '#lib/upload.ts';
+	import { PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
+	import { formatBytes } from '#lib/upload.ts';
 	import * as Attachment from '#lib/components/ui/attachment/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 
@@ -28,11 +28,11 @@
 
 	let { mode, photos, onClose, onPick, onUploaded, onDeleted }: Props = $props();
 
-	// The upload queue: File → EXIF capture → multipart addPhoto. NO
-	// FileReader, NO dataUrl, NO dimension probe — lumen decodes the bytes
-	// and its response carries truth; the browser ships the Blob untouched
-	// (the base64 detour is what capped uploads at ~a third of the wire).
-	// Per-file state is visible; a failed file never sinks the batch.
+	// The upload queue: File → the shared pipeline (#lib/photo-upload.ts:
+	// size check → EXIF capture → multipart addPhoto). NO FileReader, NO
+	// dataUrl, NO dimension probe — lumen decodes the bytes and its response
+	// carries truth; the browser ships the Blob untouched. Per-file state is
+	// visible; a failed file never sinks the batch.
 	type QueueItem = {
 		id: number;
 		name: string;
@@ -121,17 +121,13 @@
 		queue = [...queue, ...items];
 		for (let i = 0; i < files.length; i++) {
 			const [file, q] = [files[i], items[i]];
-			if (file.size > MAX_UPLOAD_BYTES) {
-				settle(q.id, { status: 'error', detail: 'over the 100 MB limit' });
-				continue;
-			}
 			try {
-				settle(q.id, { status: 'preparing' });
-				// the EXIF capture reads the bytes BEFORE upload (Round B): curated
-				// fields only, GPS never requested — lumen allowlists what it stores
-				const exif = await captureExif(file);
-				settle(q.id, { status: 'uploading' });
-				const created = await client.addPhoto({ file, name: file.name, exif });
+				// the shared pipeline owns the size pre-check, the EXIF capture
+				// and the multipart relay call — one code path for every door;
+				// the phase callback keeps this queue's visible states
+				const created = await uploadPhoto(file, {
+					onPhase: (phase) => settle(q.id, { status: phase })
+				});
 				grid = [created, ...grid];
 				settle(q.id, { status: 'done', photo: created });
 				if (mode === 'upload' || mode === 'upload-cover') onUploaded?.(created);
@@ -144,7 +140,7 @@
 			} catch (e) {
 				settle(q.id, {
 					status: 'error',
-					detail: e instanceof ApiError ? e.message : 'failed'
+					detail: e instanceof PhotoUploadError ? e.message : 'failed'
 				});
 			}
 		}

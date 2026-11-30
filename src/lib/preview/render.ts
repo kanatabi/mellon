@@ -22,6 +22,11 @@ import mark from 'markdown-it-mark';
 import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
 import { full as emoji } from 'markdown-it-emoji';
+// MATH (the KaTeX round): `$...$` inline + `$$...$$` block. The plugin is VS
+// Code's maintained markdown-it-katex fork; passing the top-level katex makes
+// the CSS version and the renderer version the same pinned dependency.
+import markdownItKatexImport from '@vscode/markdown-it-katex';
+import katex from 'katex';
 import markdownItShiki from '@shikijs/markdown-it';
 import type { BuiltinLanguage } from 'shiki';
 import DOMPurify from 'isomorphic-dompurify';
@@ -46,6 +51,13 @@ const SHIKI_LANGS: BuiltinLanguage[] = [
 	'hcl'
 ];
 
+// The plugin is CJS: Rollup's SSR CJS interop (Node mode) may hand back the
+// exports object instead of the function. Unwrap once, at module load.
+const markdownItKatex =
+	typeof markdownItKatexImport === 'function'
+		? markdownItKatexImport
+		: (markdownItKatexImport as unknown as { default: typeof markdownItKatexImport }).default;
+
 const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
 
 const escapeHtml = (s: string) =>
@@ -64,6 +76,11 @@ md.use(mark);
 md.use(sub);
 md.use(sup);
 md.use(emoji);
+// MATH before attrs (attrs stays LAST among the id-touching plugins; math
+// produces opaque tokens attrs never sees). throwOnError:false renders a
+// malformed expression as KaTeX's inline error span — one bad formula must
+// never take the whole post's render down.
+md.use(markdownItKatex, { katex, throwOnError: false });
 md.use(attrs);
 
 // Tables ride a horizontal-scroll wrapper (`.preview .prose .table-wrap` in

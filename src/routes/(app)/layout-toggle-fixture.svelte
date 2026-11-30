@@ -21,6 +21,7 @@
 		},
 		recent: [],
 		vim: false,
+		editorMode: 'source',
 		unreadCount: 0,
 		autosaveSeconds: 60
 	};

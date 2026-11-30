@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* KaTeX's typesetting CSS + fonts — the render pipeline emits katex markup. */
+@import 'katex/dist/katex.min.css';
 /* The vendored blocks' animation vocabulary (data-open:animate-in, the
    sheet's slide, the dropdown's zoom, collapsible-down/up). Installed in S1
    but NOT loaded until the S2 round (the owner caught it: no section
@@ -567,6 +569,13 @@
 	overscroll-behavior-x: contain;
 	scrollbar-width: thin;
 	scrollbar-color: var(--border) transparent;
+}
+/* Display math ($$...$$): a wide formula's intrinsic width beats the preview
+   column — same containment as .table-wrap. */
+.preview .prose .katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding: 0.25rem 0;
 }
 
 /* Route-progress bar — ported from earendil (raw-CSS exception: a fixed

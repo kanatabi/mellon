@@ -29,6 +29,71 @@
 
 	<form
 		method="POST"
+		action="?/mode"
+		class="flex flex-col gap-4"
+		use:enhance={() => {
+			saved = false;
+			return async ({ update }) => {
+				await update({ reset: false });
+				saved = true;
+				setTimeout(() => (saved = false), 2500);
+			};
+		}}
+	>
+		<p class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
+			writing mode
+		</p>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<label
+				class="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-4 transition-colors has-checked:border-brand has-checked:bg-accent/40"
+			>
+				<input
+					type="radio"
+					name="mode"
+					value="source"
+					checked={data.editorMode !== 'live'}
+					class="mt-1 size-4 shrink-0 accent-brand"
+				/>
+				<span class="flex flex-col gap-1">
+					<span class="text-sm font-medium">Markdown source</span>
+					<span class="text-xs leading-relaxed text-muted-foreground">
+						the current editor — exact markdown, Vim, line numbers and the preview pane
+					</span>
+				</span>
+			</label>
+			<label
+				class="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-4 transition-colors has-checked:border-brand has-checked:bg-accent/40"
+			>
+				<input
+					type="radio"
+					name="mode"
+					value="live"
+					checked={data.editorMode === 'live'}
+					class="mt-1 size-4 shrink-0 accent-brand"
+				/>
+				<span class="flex flex-col gap-1">
+					<span class="text-sm font-medium">Live preview</span>
+					<span class="text-xs leading-relaxed text-muted-foreground">
+						Obsidian-style inline rendering; markdown source appears around the cursor
+					</span>
+				</span>
+			</label>
+		</div>
+		<div class="flex items-center gap-3">
+			<button
+				type="submit"
+				class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98]"
+			>
+				Save
+			</button>
+			{#if saved}
+				<span class="text-xs leading-relaxed text-brand" role="status">saved</span>
+			{/if}
+		</div>
+	</form>
+
+	<form
+		method="POST"
 		action="?/vim"
 		class="flex flex-col gap-4"
 		use:enhance={() => {

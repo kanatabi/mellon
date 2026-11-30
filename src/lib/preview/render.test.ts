@@ -33,6 +33,51 @@ describe('preview renderMarkdown — source-line anchors', () => {
 	});
 });
 
+// MATH (the KaTeX round): `$...$` inline, `$$...$$` block — the preview and
+// the blog use ONE dialect (the parity rule). The escaped-dollar and currency
+// cases pin the plugin's pandoc-style rules; malformed math must NEVER throw
+// (one bad formula would take the whole preview down).
+describe('preview renderMarkdown — math', () => {
+	it('renders inline $...$ as KaTeX', async () => {
+		const { html } = await renderMarkdown('Euler: $e^{i\\pi}+1=0$ end.\n');
+		expect(html).toContain('<span class="katex">');
+		// DOMPurify keeps KaTeX's MathML tree (it drops the <semantics>
+		// wrapper; the TeX text fallback inside <math> survives).
+		expect(html).toContain('<math');
+		expect(html).not.toContain('$e^{i');
+	});
+
+	it('renders $$...$$ as display math', async () => {
+		const { html } = await renderMarkdown('$$\nE=mc^2\n$$\n');
+		expect(html).toContain('<p class="katex-block">');
+		expect(html).toContain('katex-display');
+	});
+
+	it('leaves backslash-escaped dollars literal', async () => {
+		const { html } = await renderMarkdown('Price: \\$5 and \\$10.\n');
+		expect(html).toContain('$5 and $10');
+		expect(html).not.toContain('katex');
+	});
+
+	it('leaves currency-like dollars unparsed', async () => {
+		const { html } = await renderMarkdown('It costs $20,000 and $30,000 total.\n');
+		expect(html).toContain('$20,000');
+		expect(html).not.toContain('katex');
+	});
+
+	it('degrades malformed math to an inline error span, never throws', async () => {
+		const { html } = await renderMarkdown('Bad $\\frac{1}{$ formula.\n');
+		expect(html).toContain('katex-error');
+		expect(html).toContain('formula.');
+	});
+
+	it('does not parse math inside code fences', async () => {
+		const { html } = await renderMarkdown('```\n$$x$$\n```\n');
+		expect(html).not.toContain('katex');
+		expect(html).toContain('$$x$$');
+	});
+});
+
 // THE FENCE CACHE (the long-doc preview's perf round): Shiki's highlight =
 // a pure function of (lang, content) — the same fence renders once, the
 // anchor re-injection stays per-render (the position shifts as you type).

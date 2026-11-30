@@ -29,7 +29,11 @@
 		History,
 		Send
 	} from 'lucide-svelte';
-	import CodeMirrorEditor from '#lib/components/CodeMirrorEditor.svelte';
+	import MarkdownEditor from '#lib/editor/MarkdownEditor.svelte';
+	import { createBlockDragExtension } from '#lib/editor/block-drag.ts';
+	import { createImageUploadExtension } from '#lib/editor/image-upload.ts';
+	import { editorWidgetsExtensions } from '#lib/editor/widgets/index.ts';
+	import { uploadPhoto } from '#lib/photo-upload.ts';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Skeleton from '#lib/components/ui/skeleton/skeleton.svelte';
@@ -75,9 +79,23 @@
 		vim: boolean;
 		/** Autosave staleness bound in seconds (EDITOR_AUTOSAVE_SECONDS via page data). */
 		autosaveSeconds?: number;
+		editorMode?: 'source' | 'live';
 	}
 
-	let { post, tags, photos, vim, autosaveSeconds = 60 }: Props = $props();
+	let { post, tags, photos, vim, autosaveSeconds = 60, editorMode = 'source' }: Props = $props();
+
+	const editorExtensions = $derived(
+		editorMode === 'live'
+			? [
+					createBlockDragExtension(),
+					...editorWidgetsExtensions(),
+					createImageUploadExtension({
+						upload: (file) => uploadPhoto(file),
+						onNotice: (notice) => flash({ kind: notice.kind, title: notice.message })
+					})
+				]
+			: []
+	);
 
 	const STARTER = `# Untitled
 
@@ -1074,9 +1092,11 @@ flowchart LR
 					? '@max-[48rem]/editor:invisible @max-[48rem]/editor:opacity-0'
 					: ''}"
 			>
-				<CodeMirrorEditor
+				<MarkdownEditor
 					bind:value={draft.content}
 					onchange={touch}
+					mode={editorMode}
+					extensions={editorExtensions}
 					{vim}
 					wrap={wrapped}
 					onReady={(api) => {
