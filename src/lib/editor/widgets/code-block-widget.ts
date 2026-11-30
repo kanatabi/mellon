@@ -66,7 +66,14 @@ class MermaidPreviewWidget extends WidgetType {
 	}
 
 	eq(other: MermaidPreviewWidget): boolean {
-		return other.fence.code === this.fence.code;
+		// Offsets are part of identity: CM reuses the DOM on eq and does NOT
+		// rebind the Edit listener, so a fence that MOVED must rebuild (the
+		// stale closure would focus the pre-edit range and reveal nothing).
+		return (
+			other.fence.from === this.fence.from &&
+			other.fence.openFrom === this.fence.openFrom &&
+			other.fence.code === this.fence.code
+		);
 	}
 
 	toDOM(): HTMLElement {
@@ -142,7 +149,6 @@ const theme = EditorView.baseTheme({
 		borderBottom: '1px solid var(--border, #d4d4d8)',
 		borderRadius: '0 0 8px 8px'
 	},
-	'.cm-code-fence-hidden': { display: 'none' },
 	'.cm-mermaid-preview': {
 		margin: '0.4em 0',
 		border: '1px solid var(--border, #d4d4d8)',

@@ -4,6 +4,7 @@
 //
 // happy-dom has no layout: the tests never assert pixel positions — only the
 // document text, the decoration classes and the overlay's presence.
+import { EditorView } from '@codemirror/view';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
@@ -55,6 +56,25 @@ describe('MarkdownEditor — live mode', () => {
 	it('applies the inline-preview decoration layer', async () => {
 		const { container } = await mount({ mode: 'live', value: '# Title\n\nbody' });
 		await waitFor(() => expect(container.querySelector('.cm-live-h1')).toBeTruthy());
+	});
+
+	it('makes hidden inline marks atomic so the caret steps over them', async () => {
+		const { container } = await mount({ mode: 'live', value: '# Title\n\na **bold** word' });
+		await waitFor(() => expect(container.querySelector('.cm-live-strong')).toBeTruthy());
+		const view = EditorView.findFromDOM(
+			container.querySelector('.cm-editor') as HTMLElement
+		) as EditorView;
+		const ranges: Array<[number, number]> = [];
+		for (const provider of view.state.facet(EditorView.atomicRanges)) {
+			provider(view).between(0, view.state.doc.length, (from, to) => {
+				ranges.push([from, to]);
+			});
+		}
+		expect(ranges.length).toBeGreaterThan(0);
+		// The selection is outside every construct, so it can never sit inside
+		// an atomic (hidden) range.
+		const head = view.state.selection.main.head;
+		expect(ranges.some(([from, to]) => from <= head && to >= head)).toBe(false);
 	});
 
 	it('opens the slash menu on / at a block start', async () => {

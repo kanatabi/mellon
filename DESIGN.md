@@ -1062,16 +1062,19 @@ mode is not a post field and does not change published layout.
 
 ## 21. Editor live polish (M19)
 
-Live mode renders fenced code and Mermaid blocks as block widgets: code gets a
-language chip/copy action, Mermaid renders the diagram with an Edit action that
-focuses the fence and reveals the raw source (the source stays visible until a
-successful render, so a failed Mermaid load never leaves an empty box). Image
-widgets load eagerly and keep the image visible while loading. Settings ->
-Editor adds `mellon_editor_center` (default on): when the preview pane is
-hidden, the writing column is centered at a readable max width.
+Live mode renders fenced code in place: the opening fence line becomes a
+language chip + copy action, the closing fence line becomes an empty line, and
+the code lines stay document text (`fence-parse.ts`). Mermaid renders a diagram
+card ABOVE the untouched fence, with an Edit action that focuses the fence (the
+source stays visible until a successful render, so a failed Mermaid load never
+leaves an empty box). Image widgets load eagerly and keep the image visible
+while loading. Settings -> Editor adds `mellon_editor_center` (default on):
+when the preview pane is hidden, the writing column is centered at a readable
+max width.
 
 Caret navigation is line-safe: an ordinary fence loses only its two fence lines
-(the opening line becomes a language/copy header, the closing line disappears)
+(the opening line becomes a language/copy header, the closing line becomes an
+empty line)
 and every code line stays editable text, so arrow keys and Vim j/k move one
 source line at a time (the whole-block replace was reverted after the owner
 reported 229 -> 231 -> 209 jumps). Mermaid renders as a card ABOVE the

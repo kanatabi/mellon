@@ -34,6 +34,9 @@ describe('live code blocks', () => {
 		expect(text).toContain('const a = 1;');
 		expect(text).toContain('const b = 2;');
 		expect(text).not.toContain('```js');
+		// One rendered line per source line — the structural guarantee that a
+		// caret step can never cross the whole block.
+		expect(view.dom.querySelectorAll('.cm-line')).toHaveLength(view.state.doc.lines);
 		view.destroy();
 	});
 
@@ -50,6 +53,21 @@ describe('live code blocks', () => {
 		view.dispatch({ selection: { anchor: doc.length } });
 		await settle();
 		expect(view.dom.querySelector('.cm-code-block-header')).toBeTruthy();
+		view.destroy();
+	});
+
+	it('moves with the fence: Edit still reveals the source after an edit above', async () => {
+		const doc = 'intro\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nafter';
+		const view = mount(doc, doc.length);
+		await settle();
+		view.dispatch({ changes: { from: 0, insert: 'new line\n' } });
+		await settle();
+		const edit = view.dom.querySelector<HTMLButtonElement>('.cm-code-block-action');
+		expect(edit).toBeTruthy();
+		edit?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await settle();
+		// The stale-offset regression landed this inside the inserted paragraph.
+		expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('flowchart LR');
 		view.destroy();
 	});
 

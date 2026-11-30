@@ -52,6 +52,8 @@ describe('widgets mount', () => {
 		// The image is rendered, not display:none, while loading (the stuck
 		// "Loading image…" bug: a hidden lazy image never fires load).
 		expect(img.hidden).toBe(false);
+		// eager is the actual fix — the pre-fix widget set `lazy`.
+		expect(img.loading).toBe('eager');
 		img.dispatchEvent(new Event('load'));
 		await settle();
 		expect(wrapper.dataset.state).toBe('loaded');
