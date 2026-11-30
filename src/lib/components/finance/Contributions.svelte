@@ -17,6 +17,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import SectionHint from '#lib/components/SectionHint.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
@@ -417,6 +418,13 @@
 			<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 				{plan ? 'Commitments' : 'Workspace contributions'}
 			</h3>
+			<SectionHint
+				text={plan
+					? 'Recurring funding links and their planned/confirmed contributions for this plan.'
+					: 'Cross-workspace contribution links and their progress this month.'}
+				label="About commitments"
+				side="right"
+			/>
 		</div>
 		{#if plan && canWrite}
 			<Button variant="outline" size="xs" onclick={openForm}

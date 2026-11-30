@@ -430,7 +430,7 @@
 			{rowActions}
 			{mobileRow}
 			{footer}
-			caption="Expenses"
+			ariaLabel="Expenses"
 			minWidth="760px"
 		/>
 	{/if}

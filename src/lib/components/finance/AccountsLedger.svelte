@@ -23,6 +23,7 @@
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import { accountTypeLabel, ledgerKindLabel } from '#lib/finance/labels.ts';
 	import AccountDialog from './AccountDialog.svelte';
+	import SectionHint from '#lib/components/SectionHint.svelte';
 	import LedgerEntryDialog from './LedgerEntryDialog.svelte';
 
 	/**
@@ -162,6 +163,11 @@
 			<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 				Accounts & ledger
 			</h3>
+			<SectionHint
+				text="Accounts hold balances; the ledger records income, transfers and debt payments."
+				label="About accounts and ledger"
+				side="right"
+			/>
 		</div>
 	</div>
 
@@ -170,33 +176,44 @@
 	{:else if loadError}
 		<p class="text-xs text-danger" role="alert">{loadError}</p>
 	{:else}
-		<div
-			class="flex gap-1 border-b border-border pb-2"
-			role="tablist"
-			aria-label="Accounts and ledger"
-		>
-			<button
-				type="button"
-				role="tab"
-				id="accounts-tab"
-				aria-controls="accounts-panel"
-				aria-selected={tab === 'accounts'}
-				class="rounded-md px-2.5 py-1 text-xs {tab === 'accounts'
-					? 'bg-accent font-medium'
-					: 'text-muted-foreground'}"
-				onclick={() => (tab = 'accounts')}>Accounts</button
-			>
-			<button
-				type="button"
-				role="tab"
-				id="ledger-tab"
-				aria-controls="ledger-panel"
-				aria-selected={tab === 'ledger'}
-				class="rounded-md px-2.5 py-1 text-xs {tab === 'ledger'
-					? 'bg-accent font-medium'
-					: 'text-muted-foreground'}"
-				onclick={() => (tab = 'ledger')}>Ledger</button
-			>
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+			<div class="flex gap-1" role="tablist" aria-label="Accounts and ledger">
+				<button
+					type="button"
+					role="tab"
+					id="accounts-tab"
+					aria-controls="accounts-panel"
+					aria-selected={tab === 'accounts'}
+					class="rounded-md px-2.5 py-1 text-xs {tab === 'accounts'
+						? 'bg-accent font-medium'
+						: 'text-muted-foreground'}"
+					onclick={() => (tab = 'accounts')}>Accounts</button
+				>
+				<button
+					type="button"
+					role="tab"
+					id="ledger-tab"
+					aria-controls="ledger-panel"
+					aria-selected={tab === 'ledger'}
+					class="rounded-md px-2.5 py-1 text-xs {tab === 'ledger'
+						? 'bg-accent font-medium'
+						: 'text-muted-foreground'}"
+					onclick={() => (tab = 'ledger')}>Ledger</button
+				>
+			</div>
+			{#if tab === 'accounts' && canManage}
+				<Button variant="quiet" class="h-9 gap-1.5 rounded-lg px-3" onclick={openCreate}>
+					<Plus size={14} aria-hidden="true" /> Add account
+				</Button>
+			{:else if tab === 'ledger' && canWrite && accounts.length > 0}
+				<Button
+					variant="quiet"
+					class="h-9 gap-1.5 rounded-lg px-3"
+					onclick={() => (entryDialogOpen = true)}
+				>
+					<Plus size={14} aria-hidden="true" /> Record entry
+				</Button>
+			{/if}
 		</div>
 
 		{#if tab === 'accounts'}
@@ -206,14 +223,6 @@
 				aria-labelledby="accounts-tab"
 				class="flex flex-col gap-4"
 			>
-				{#if canManage}
-					<div class="flex justify-end">
-						<Button variant="quiet" class="h-9 gap-1.5 rounded-lg px-3" onclick={openCreate}>
-							<Plus size={14} aria-hidden="true" /> Add account
-						</Button>
-					</div>
-				{/if}
-
 				<section class="flex flex-col gap-2" aria-labelledby="assets-heading">
 					<div class="flex items-center justify-between gap-2">
 						<h4
@@ -406,20 +415,9 @@
 				aria-labelledby="ledger-tab"
 				class="flex flex-col gap-3"
 			>
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h4 class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-						Recent ledger
-					</h4>
-					{#if canWrite && accounts.length > 0}
-						<Button
-							variant="quiet"
-							class="h-9 gap-1.5 rounded-lg px-3"
-							onclick={() => (entryDialogOpen = true)}
-						>
-							<Plus size={14} aria-hidden="true" /> Record entry
-						</Button>
-					{/if}
-				</div>
+				<h4 class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+					Recent ledger
+				</h4>
 
 				{#if ledger.length === 0}
 					<p

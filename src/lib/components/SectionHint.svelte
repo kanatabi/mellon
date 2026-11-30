@@ -10,18 +10,26 @@
 	 * here; the FIELD-level micro-copy (the per-attribute lines) stays
 	 * inline under its labels — a "?" per field in one drawer = noise.
 	 */
-	let { text }: { text: string } = $props();
+	let {
+		text,
+		label = 'What is this section?',
+		side = 'right'
+	}: {
+		text: string;
+		label?: string;
+		side?: 'top' | 'right' | 'bottom' | 'left';
+	} = $props();
 </script>
 
 <Tooltip.Provider delayDuration={150}>
 	<Tooltip.Root>
 		<Tooltip.Trigger
 			class="rounded-md text-muted-foreground/40 transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-			aria-label="What is this section?"
+			aria-label={label}
 		>
 			<CircleHelp class="size-3.5" aria-hidden="true" />
 		</Tooltip.Trigger>
-		<Tooltip.Content side="right" class="w-60">
+		<Tooltip.Content {side} class="w-60">
 			<p class="text-xs leading-relaxed">{text}</p>
 		</Tooltip.Content>
 	</Tooltip.Root>

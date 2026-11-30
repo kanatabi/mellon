@@ -21,6 +21,7 @@
 		loading?: boolean;
 		footer?: Snippet;
 		caption?: string;
+		ariaLabel?: string;
 		rowClass?: (row: T) => string;
 		minWidth?: string;
 	}
@@ -41,6 +42,7 @@
 		loading = false,
 		footer,
 		caption,
+		ariaLabel,
 		rowClass,
 		minWidth
 	}: Props = $props();
@@ -162,7 +164,11 @@
 		<div
 			class="{mobileRow ? 'hidden md:block' : ''} overflow-hidden rounded-lg border border-border"
 		>
-			<Table.Root class="table-fixed" style={minWidth ? `min-width: ${minWidth}` : undefined}>
+			<Table.Root
+				class="table-fixed"
+				aria-label={ariaLabel}
+				style={minWidth ? `min-width: ${minWidth}` : undefined}
+			>
 				{#if caption}<Table.Caption>{caption}</Table.Caption>{/if}
 				<colgroup>
 					{#each columns as column (column.id)}

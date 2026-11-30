@@ -19,6 +19,7 @@
 		FinanceWorkspaceAnalysis
 	} from '#lib/api/types.ts';
 	import { financeRevision } from '#lib/finance/revision.svelte.ts';
+	import SectionHint from '#lib/components/SectionHint.svelte';
 	import ProgressBar from './visuals/ProgressBar.svelte';
 	import ProgressRing from './visuals/ProgressRing.svelte';
 
@@ -256,6 +257,11 @@
 						<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
 							<Scale size={12} /> Accrual · {planAnalysis.period.startsOn} → {planAnalysis.period
 								.endsOn}
+							<SectionHint
+								text="Planned income, allocated budget, spending, savings and debt commitments for this period."
+								label="About the accrual card"
+								side="top"
+							/>
 						</div>
 						<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px]">
 							{budgetPct}% used
@@ -329,6 +335,11 @@
 				<section class="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-4">
 					<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
 						<Wallet size={12} /> Cash & debt · {workspace.name}
+						<SectionHint
+							text="Cash available, card/loan due dates and the balance left after debt."
+							label="About the cash and debt card"
+							side="top"
+						/>
 					</div>
 					<div class="grid grid-cols-2 gap-3">
 						<div class="rounded-md border border-border bg-card px-3 py-2">
@@ -371,6 +382,13 @@
 						<div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
 							<Target size={12} />
 							{hasTarget ? 'Funding target' : 'Savings'}
+							<SectionHint
+								text={hasTarget
+									? "Confirmed contributions across periods against this plan's funding target."
+									: 'Savings funded vs expected for this period.'}
+								label="About funding"
+								side="top"
+							/>
 						</div>
 						{#if hasTarget && plan?.targetDate}
 							<span class="text-[10px] text-muted-foreground">
@@ -548,9 +566,16 @@
 				</div>
 				<div class="grid gap-3 md:grid-cols-3">
 					<div class="rounded-lg border border-border bg-background/40 p-3">
-						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
-							Workspace budget
-						</p>
+						<div class="flex items-center gap-1.5">
+							<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+								Workspace budget
+							</p>
+							<SectionHint
+								text="Total spent against the combined budgets of all active plans this month."
+								label="About workspace budget"
+								side="top"
+							/>
+						</div>
 						<div class="mt-2 flex items-center gap-3">
 							<ProgressRing
 								value={workspacePct}
@@ -568,7 +593,16 @@
 						</div>
 					</div>
 					<div class="rounded-lg border border-border bg-background/40 p-3">
-						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">Cash after debt</p>
+						<div class="flex items-center gap-1.5">
+							<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+								Cash after debt
+							</p>
+							<SectionHint
+								text="Workspace cash left after card and loan obligations."
+								label="About workspace cash"
+								side="top"
+							/>
+						</div>
 						<p class="mt-2 font-mono text-sm">
 							{format(workspaceAnalysis.cash.cashAfterDebtMinor)}
 						</p>
@@ -577,9 +611,16 @@
 						</p>
 					</div>
 					<div class="rounded-lg border border-border bg-background/40 p-3">
-						<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
-							Workspace savings funded
-						</p>
+						<div class="flex items-center gap-1.5">
+							<p class="text-[10px] tracking-wide text-muted-foreground uppercase">
+								Workspace savings funded
+							</p>
+							<SectionHint
+								text="Confirmed savings contributions across the workspace this month."
+								label="About workspace savings"
+								side="top"
+							/>
+						</div>
 						<div class="mt-2 flex items-center gap-3">
 							<ProgressRing
 								value={workspaceAnalysis.savings.progressPercent}

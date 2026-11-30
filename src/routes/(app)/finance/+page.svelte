@@ -1472,14 +1472,29 @@
 									label="Planned income"
 									value={`IDR ${format(budget.plannedIncomeMinor)}`}
 									tone="brand"
+									help="Income expected for this period."
 								/>
-								<StatCard label="Allocated" value={`IDR ${format(budget.allocatedMinor)}`} />
 								<StatCard
-									label="Unallocated"
-									value={`IDR ${format(unallocatedPreview)}`}
-									tone={unallocatedPreview < 0 ? 'danger' : 'default'}
+									label="Allocated"
+									value={`IDR ${format(budget.allocatedMinor)}`}
+									help="Total money assigned to category allocations in this period."
 								/>
-								<StatCard label="Spent" value={`IDR ${format(budget.spentMinor)}`} />
+								<StatCard
+									label={unallocatedPreview < 0 ? 'Over-allocated' : 'Unallocated'}
+									value={`IDR ${format(Math.abs(unallocatedPreview))}`}
+									tone={unallocatedPreview < 0 ? 'danger' : 'default'}
+									help={unallocatedPreview < 0
+										? 'Allocations exceed planned income by this amount.'
+										: 'Planned income not yet assigned to allocations.'}
+									hint={budget.plannedIncomeMinor === 0 && unallocatedPreview < 0
+										? 'No planned income is set for this period.'
+										: undefined}
+								/>
+								<StatCard
+									label="Spent"
+									value={`IDR ${format(budget.spentMinor)}`}
+									help="Expenses recorded in this period."
+								/>
 							</div>
 							{#if budgetCanWrite}
 								<div class="flex justify-end">
@@ -1515,25 +1530,18 @@
 										{@const folded = collapsedLines[line.id] ?? false}
 										<article class="overflow-hidden rounded-lg border border-border bg-card">
 											<div class="flex flex-col gap-2.5 p-3">
-												<div class="flex items-start justify-between gap-2">
-													<div class="flex min-w-0 items-center gap-1.5">
-														<span class="truncate text-sm font-medium"
-															>{line.category?.name ?? line.kind}</span
-														>
-														{#if line.kind !== 'expense'}
-															<span class="shrink-0 text-[10px] text-muted-foreground"
-																>{line.kind}</span
-															>
-														{/if}
-													</div>
+												<div class="flex items-center gap-2">
 													{@render allocationToggle(line, folded)}
-													{@render allocationMenu(line)}
-												</div>
-												<div class="flex items-center justify-between gap-3">
-													<span class="text-[10px] tracking-wide text-muted-foreground uppercase"
-														>Amount</span
+													<span class="min-w-0 flex-1 truncate text-sm font-medium"
+														>{line.category?.name ?? line.kind}</span
 													>
+													{#if line.kind !== 'expense'}
+														<span class="shrink-0 text-[10px] text-muted-foreground"
+															>{line.kind}</span
+														>
+													{/if}
 													{@render allocationMoney(line)}
+													{@render allocationMenu(line)}
 												</div>
 											</div>
 											{@render allocationPanel(line, folded)}
@@ -1547,8 +1555,8 @@
 									{/each}
 								</div>
 							{:else}
-								<div class="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
-									<table class="w-full min-w-[560px] table-fixed text-sm">
+								<div class="rounded-lg border border-border">
+									<table class="w-full table-fixed text-sm">
 										<colgroup>
 											<col class="w-[55%]" />
 											<col class="w-[35%]" />
@@ -1558,9 +1566,7 @@
 											class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
 										>
 											<tr>
-												<th class="sticky left-0 z-10 bg-background px-3 py-2 text-left font-medium"
-													>Category / Allocation</th
-												>
+												<th class="px-3 py-2 text-left font-medium">Category / Allocation</th>
 												<th class="px-3 py-2 text-right font-medium">Amount</th>
 												<th class="px-2 py-2"></th>
 											</tr>
@@ -1569,19 +1575,21 @@
 											{#each budget.lines as line (line.id)}
 												{@const folded = collapsedLines[line.id] ?? false}
 												<tr>
-													<td class="sticky left-0 z-10 bg-background px-3 py-2">
+													<td class="px-3 py-2">
 														<div class="flex items-center gap-1.5">
+															{@render allocationToggle(line, folded)}
 															<span>{line.category?.name ?? line.kind}</span>
 															{#if line.kind !== 'expense'}
 																<span class="text-[10px] text-muted-foreground">{line.kind}</span>
 															{/if}
-															{@render allocationToggle(line, folded)}
 														</div>
 													</td>
-													<td class="px-3 py-2 text-right">
-														{@render allocationMoney(line)}
+													<td class="px-3 py-2">
+														<div class="flex justify-end">{@render allocationMoney(line)}</div>
 													</td>
-													<td class="px-2 py-2 text-right">{@render allocationMenu(line)}</td>
+													<td class="px-2 py-2">
+														<div class="flex justify-end">{@render allocationMenu(line)}</div>
+													</td>
 												</tr>
 												{#if line.kind === 'expense'}
 													<tr>

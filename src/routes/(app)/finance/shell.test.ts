@@ -96,11 +96,13 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain("import StatCard from '#lib/components/finance/StatCard.svelte'");
 		expect(source).toContain('label="Planned income"');
 		expect(source).toContain('label="Allocated"');
-		expect(source).toContain('label="Unallocated"');
+		expect(source).toContain("unallocatedPreview < 0 ? 'Over-allocated' : 'Unallocated'");
 		expect(source).toContain('label="Spent"');
 		expect(source).toContain('`IDR ${format(budget.plannedIncomeMinor)}`');
 		expect(source).toContain('`IDR ${format(budget.spentMinor)}`');
 		expect(source).toContain("tone={unallocatedPreview < 0 ? 'danger' : 'default'}");
+		expect(source).toContain('No planned income is set for this period.');
+		expect(source).toContain('help="Income expected for this period."');
 		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
 	});
 

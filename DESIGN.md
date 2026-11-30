@@ -842,7 +842,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   toggle is chevron-only with an accessible count. M16 removes allocation Save
   buttons: amounts auto-save on commit, each category/sub-item has one ellipsis
   menu (Add sub-item / Remove allocation, Remove sub-item), and the inline add
-  form opens from that menu. Free-text expense items
+  form opens from that menu. M17 places the chevron beside the title, puts the
+  total amount flush right, removes the desktop sticky/overflow split surface,
+  adds `SectionHint` help to finance cards, labels negative unallocated as
+  Over-allocated, removes the visible Expenses caption, and moves Add
+  account/Record entry into the Accounts/Ledger tab header. Free-text expense items
   are allowed even when the category has period allocations; supplied
   sub-items stay strict. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and
