@@ -264,30 +264,59 @@ function toRange(decoration: LiveDecoration): Range<Decoration> {
 	}
 }
 
-function buildDecorations(state: EditorState, ranges: readonly { from: number; to: number }[]) {
-	const rangeset = collectLiveRanges(state, ranges).map(toRange);
-	// CM's own ordering (from, side) — never a hand-rolled comparator.
-	return RangeSet.of(rangeset, true);
+interface BuiltDecorations {
+	decorations: DecorationSet;
+	/** The spans the view hides — cursor motion must step OVER them, never
+	 *  INTO one (a caret parked inside `**` looks like a missing character).
+	 *  They exist only while the selection is outside the construct, so the
+	 *  skip can never strand the caret in an invisible marker. */
+	atomic: DecorationSet;
 }
 
-const liveInlinePlugin = ViewPlugin.fromClass(
-	class {
-		decorations: DecorationSet;
+function buildDecorations(
+	state: EditorState,
+	ranges: readonly { from: number; to: number }[]
+): BuiltDecorations {
+	const collected = collectLiveRanges(state, ranges);
+	// CM's own ordering (from, side) — never a hand-rolled comparator.
+	const decorations = RangeSet.of(collected.map(toRange), true);
+	const atomic = RangeSet.of(
+		collected
+			.filter((decoration) => decoration.kind === 'hide' || decoration.kind === 'replace')
+			.map((decoration) => Decoration.mark({}).range(decoration.from, decoration.to)),
+		true
+	);
+	return { decorations, atomic };
+}
 
-		constructor(view: EditorView) {
-			this.decorations = buildDecorations(view.state, view.visibleRanges);
-		}
+class LiveInlineView {
+	decorations: DecorationSet;
+	atomic: DecorationSet;
 
-		update(update: ViewUpdate) {
-			if (update.docChanged || update.selectionSet || update.viewportChanged) {
-				this.decorations = buildDecorations(update.state, update.view.visibleRanges);
-			}
+	constructor(view: EditorView) {
+		const built = buildDecorations(view.state, view.visibleRanges);
+		this.decorations = built.decorations;
+		this.atomic = built.atomic;
+	}
+
+	update(update: ViewUpdate) {
+		if (update.docChanged || update.selectionSet || update.viewportChanged) {
+			const built = buildDecorations(update.state, update.view.visibleRanges);
+			this.decorations = built.decorations;
+			this.atomic = built.atomic;
 		}
-	},
-	{ decorations: (plugin) => plugin.decorations }
+	}
+}
+
+const liveInlinePlugin = ViewPlugin.fromClass(LiveInlineView, {
+	decorations: (plugin) => plugin.decorations
+});
+
+const liveInlineAtomic = EditorView.atomicRanges.of(
+	(view) => view.plugin(liveInlinePlugin)?.atomic ?? RangeSet.empty
 );
 
 /** The Phase 1 live-preview extension. Stateless singleton — safe to compose. */
 export function liveInlineExtension() {
-	return liveInlinePlugin;
+	return [liveInlinePlugin, liveInlineAtomic];
 }

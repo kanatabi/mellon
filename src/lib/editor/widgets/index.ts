@@ -47,8 +47,9 @@ export {
 } from './table-widget.ts';
 export type { ParsedTable, TableAlignment } from './table-widget.ts';
 export { taskMarkerAtLine, taskToggleSpec, taskWidget } from './task-widget.ts';
-export { parseFences, codeBlockWidget } from './code-block-widget.ts';
-export type { ParsedFence } from './code-block-widget.ts';
+export { codeBlockWidget } from './code-block-widget.ts';
+export { parseFences } from './fence-parse.ts';
+export type { ParsedFence } from './fence-parse.ts';
 export type { TaskMarker } from './task-widget.ts';
 export {
 	isEscaped,

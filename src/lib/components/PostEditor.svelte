@@ -291,13 +291,11 @@ flowchart LR
 		requestAnimationFrame(() => {
 			rafPending = false;
 			if (lineMap && editorApi && previewEl) {
-				// Live mode: decoration heights (code/Mermaid/tables) make the
-				// fractional line lie; integer block-start anchors are the honest
-				// coarse sync. Source mode keeps the pixel-continuous fraction.
-				previewEl.scrollTop = offsetForLine(
-					lineMap,
-					editorMode === 'live' ? Math.floor(editorApi.topLine()) : editorApi.topLine()
-				);
+				// The fractional line is the contract in BOTH modes: rounding it
+				// made the chase visibly steppy without making it faster (owner
+				// report 2026-12-01). Widget heights are the line map's job, not
+				// the scroll handler's.
+				previewEl.scrollTop = offsetForLine(lineMap, editorApi.topLine());
 			}
 		});
 		settle();
@@ -312,11 +310,8 @@ flowchart LR
 		requestAnimationFrame(() => {
 			rafPending = false;
 			if (lineMap && editorApi && previewEl) {
-				editorApi.scrollToLine(
-					editorMode === 'live'
-						? Math.floor(lineForOffset(lineMap, previewEl.scrollTop))
-						: lineForOffset(lineMap, previewEl.scrollTop)
-				);
+				// Fractional in both modes — the editor's twin of the rule above.
+				editorApi.scrollToLine(lineForOffset(lineMap, previewEl.scrollTop));
 			}
 		});
 		settle();

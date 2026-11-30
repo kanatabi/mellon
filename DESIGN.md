@@ -1068,6 +1068,17 @@ focuses the fence and reveals the raw source (the source stays visible until a
 successful render, so a failed Mermaid load never leaves an empty box). Image
 widgets load eagerly and keep the image visible while loading. Settings ->
 Editor adds `mellon_editor_center` (default on): when the preview pane is
-hidden, the writing column is centered at a readable max width. Live-mode
-scroll sync uses integer line anchors to avoid decoration-height drift; Source
-mode keeps the existing fractional line map.
+hidden, the writing column is centered at a readable max width.
+
+Caret navigation is line-safe: an ordinary fence loses only its two fence lines
+(the opening line becomes a language/copy header, the closing line disappears)
+and every code line stays editable text, so arrow keys and Vim j/k move one
+source line at a time (the whole-block replace was reverted after the owner
+reported 229 -> 231 -> 209 jumps). Mermaid renders as a card ABOVE the
+untouched fence with an Edit action that focuses the source. Hidden inline
+marks (emphasis, link destinations, task boxes, heading markers) are atomic
+ranges, so the caret steps over them instead of parking inside invisible text.
+Scroll sync is fractional in BOTH modes: the integer-anchor experiment was
+reverted — steppier without being faster (owner report 2026-12-01). Tables
+still render as one block widget (the next candidate for the line-safe
+treatment); the preview pane keeps the fully rendered blocks.

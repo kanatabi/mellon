@@ -42,6 +42,22 @@ describe('widgets mount', () => {
 		view.destroy();
 	});
 
+	it('leaves the loading state when the image fires load', async () => {
+		const doc = '![cat](cat.png)\n\nafter';
+		const view = mount(doc, doc.length);
+		await settle();
+		const wrapper = view.dom.querySelector('.cm-image-widget') as HTMLElement;
+		const img = view.dom.querySelector('.cm-image-widget-img') as HTMLImageElement;
+		expect(wrapper.dataset.state).toBe('loading');
+		// The image is rendered, not display:none, while loading (the stuck
+		// "Loading image…" bug: a hidden lazy image never fires load).
+		expect(img.hidden).toBe(false);
+		img.dispatchEvent(new Event('load'));
+		await settle();
+		expect(wrapper.dataset.state).toBe('loaded');
+		view.destroy();
+	});
+
 	it('renders an image with alt and title', async () => {
 		const doc = '![alt text](img.png "caption")\n\nafter';
 		const view = mount(doc, doc.length);
