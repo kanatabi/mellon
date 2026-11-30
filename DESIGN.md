@@ -1059,3 +1059,15 @@ tasks/quotes/rules, slash command menu, top-level block drag handles, GFM table
 markdown source. `MarkdownEditor` is the reusable generic surface; `PostEditor`
 is a host. KaTeX math is rendered in mellon preview and earendil. The editor
 mode is not a post field and does not change published layout.
+
+## 21. Editor live polish (M19)
+
+Live mode renders fenced code and Mermaid blocks as block widgets: code gets a
+language chip/copy action, Mermaid renders the diagram with an Edit action that
+focuses the fence and reveals the raw source (the source stays visible until a
+successful render, so a failed Mermaid load never leaves an empty box). Image
+widgets load eagerly and keep the image visible while loading. Settings ->
+Editor adds `mellon_editor_center` (default on): when the preview pane is
+hidden, the writing column is centered at a readable max width. Live-mode
+scroll sync uses integer line anchors to avoid decoration-height drift; Source
+mode keeps the existing fractional line map.
