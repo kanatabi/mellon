@@ -19,6 +19,7 @@
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
 	import type {
 		FinanceBudget,
+		FinanceBudgetLine,
 		FinanceCategory,
 		FinanceExpense,
 		FinanceInvite,
@@ -465,6 +466,7 @@
 	let budgetError = $state<string | null>(null);
 	let budgetGen = 0;
 	let lineAmounts = $state<Record<string, number>>({});
+	let budgetNarrow = $state(false);
 	let subItemAmounts = $state<Record<string, number>>({});
 	let subItemLine = $state<string | null>(null);
 	let subItemName = $state('');
@@ -803,6 +805,14 @@
 		}
 	}
 
+	$effect(() => {
+		const query = window.matchMedia('(max-width: 767px)');
+		const sync = () => (budgetNarrow = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
+
 	const availableCategories = $derived(
 		categories.filter((category) => !budget?.lines.some((line) => line.categoryId === category.id))
 	);
@@ -814,6 +824,162 @@
 <svelte:head>
 	<title>Finance · mellon</title>
 </svelte:head>
+
+{#snippet allocationToggle(line: FinanceBudgetLine, folded: boolean)}
+	{#if line.kind === 'expense' && (line.subItems.length > 0 || subItemLine === line.id)}
+		<button
+			type="button"
+			class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none motion-reduce:transition-none"
+			aria-label={line.subItems.length === 0
+				? `${folded ? 'Show' : 'Hide'} sub-item form for ${line.category?.name ?? line.kind}`
+				: `${folded ? 'Show' : 'Hide'} ${line.subItems.length} sub-item${line.subItems.length === 1 ? '' : 's'} for ${line.category?.name ?? line.kind}`}
+			aria-expanded={!folded}
+			aria-controls={`subitems-${line.id}`}
+			onclick={() => toggleLine(line.id)}
+		>
+			<ChevronDown
+				size={14}
+				class="transition-transform duration-200 ease-out motion-reduce:transition-none {folded
+					? '-rotate-90'
+					: ''}"
+			/>
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet allocationMoney(line: FinanceBudgetLine)}
+	<MoneyInput
+		variant="ghost"
+		autoWidth
+		minWidth={80}
+		currency=""
+		ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
+		bind:value={lineAmounts[line.id]}
+		onCommit={(next) => {
+			if (next !== null && next < 0) lineAmounts[line.id] = 0;
+		}}
+		disabled={!budgetCanWrite || line.subItems.length > 0}
+	/>
+{/snippet}
+
+{#snippet allocationActions(line: FinanceBudgetLine)}
+	{#if budgetCanWrite}
+		<div class="flex flex-wrap items-center justify-end gap-1">
+			<Button
+				variant="ghost"
+				size="xs"
+				disabled={savingLineId === line.id}
+				onclick={() => void saveLine(line.id)}>Save</Button
+			>
+			<Button
+				variant="ghost"
+				size="xs"
+				class="hover:bg-danger/10 hover:text-danger"
+				disabled={savingLineId === line.id}
+				onclick={() => void removeLine(line.id)}>Remove</Button
+			>
+			{#if line.kind === 'expense'}
+				<Button
+					variant="ghost"
+					size="xs"
+					onclick={() => {
+						subItemLine = line.id;
+						subItemName = '';
+						subItemAmount = line.subItems.length === 0 ? line.amountMinor : 0;
+						expandLine(line.id);
+					}}>Add sub-item</Button
+				>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet allocationPanel(line: FinanceBudgetLine, folded: boolean)}
+	{#if line.kind === 'expense'}
+		<div
+			id={`subitems-${line.id}`}
+			class="grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none {folded
+				? 'grid-rows-[0fr] opacity-0'
+				: 'grid-rows-[1fr] opacity-100'}"
+			aria-hidden={folded}
+			inert={folded}
+		>
+			<div class="min-h-0 overflow-hidden">
+				{#if line.subItems.length > 0 || (budgetCanWrite && subItemLine === line.id)}
+					<div
+						class="flex flex-col gap-2 border-t border-border/60 bg-background/60 px-3 py-2.5 transition-transform duration-200 ease-out motion-reduce:transition-none {folded
+							? '-translate-y-1'
+							: 'translate-y-0'}"
+					>
+						{#each line.subItems as sub (sub.id)}
+							<div class="flex flex-wrap items-center justify-end gap-2">
+								<span class="mr-auto text-[11px] text-muted-foreground">{sub.name}</span>
+								<MoneyInput
+									variant="ghost"
+									autoWidth
+									minWidth={80}
+									currency=""
+									ariaLabel={`Amount for ${sub.name}`}
+									bind:value={subItemAmounts[sub.id]}
+									onCommit={(next) => {
+										if (next !== null && next < 0) subItemAmounts[sub.id] = 0;
+									}}
+									disabled={!budgetCanWrite}
+								/>
+								{#if budgetCanWrite}
+									<Button
+										variant="ghost"
+										size="xs"
+										disabled={savingSubItemId === sub.id}
+										onclick={() => void saveSubItem(sub.id, sub.version, sub.amountMinor)}
+										>Save</Button
+									>
+									<Button
+										variant="ghost"
+										size="xs"
+										class="hover:bg-danger/10 hover:text-danger"
+										disabled={savingSubItemId === sub.id}
+										onclick={() => void removeSubItem(sub.id, sub.version)}>Remove</Button
+									>
+								{/if}
+							</div>
+						{/each}
+						{#if budgetCanWrite && subItemLine === line.id}
+							<form
+								class="flex flex-wrap items-end gap-2 border-t border-border pt-2"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void createSubItem(line.id);
+								}}
+							>
+								<label class="flex flex-col gap-1 text-[10px] text-muted-foreground"
+									>Sub-item<Input bind:value={subItemName} maxlength={80} class="w-36" /></label
+								>
+								<div class="flex flex-col gap-1">
+									<span class="text-[10px] text-muted-foreground">Amount</span>
+									<MoneyInput
+										variant="ghost"
+										autoWidth
+										minWidth={80}
+										currency=""
+										ariaLabel="Sub-item amount"
+										bind:value={subItemAmount}
+										onCommit={(next) => {
+											if (next !== null && next < 0) subItemAmount = 0;
+										}}
+									/>
+								</div>
+								<Button type="submit" variant="primary" size="xs" disabled={!subItemName.trim()}
+									>Add sub-item</Button
+								>
+							</form>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		</div>
+	{/if}
+{/snippet}
 
 <section
 	class="flex scroll-pb-[calc(7rem+env(safe-area-inset-bottom))] flex-col gap-5 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-0"
@@ -1294,217 +1460,98 @@
 						{:else if !budget}
 							<p class="text-xs text-muted-foreground">No budget for this period.</p>
 						{:else}
-							<div class="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
-								<table class="w-full min-w-[560px] table-fixed text-sm">
-									<colgroup>
-										<col class="w-[45%]" />
-										<col class="w-[20%]" />
-										<col class="w-[35%]" />
-									</colgroup>
-									<thead
-										class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
-									>
-										<tr>
-											<th class="sticky left-0 z-10 bg-background px-3 py-2 text-left font-medium"
-												>Category / Allocation</th
-											>
-											<th class="px-3 py-2 text-right font-medium">Amount</th>
-											<th class="px-2 py-2"></th>
-										</tr>
-									</thead>
-									<tbody class="divide-y divide-border">
-										{#each budget.lines as line (line.id)}
-											{@const folded = collapsedLines[line.id] ?? false}
-											<tr>
-												<td class="sticky left-0 z-10 bg-background px-3 py-2">
-													<div class="flex flex-wrap items-center gap-1.5">
-														<span>{line.category?.name ?? line.kind}</span>
+							{#if budgetNarrow}
+								<div class="flex flex-col gap-2">
+									{#each budget.lines as line (line.id)}
+										{@const folded = collapsedLines[line.id] ?? false}
+										<article class="overflow-hidden rounded-lg border border-border bg-card">
+											<div class="flex flex-col gap-2.5 p-3">
+												<div class="flex items-start justify-between gap-2">
+													<div class="flex min-w-0 items-center gap-1.5">
+														<span class="truncate text-sm font-medium"
+															>{line.category?.name ?? line.kind}</span
+														>
 														{#if line.kind !== 'expense'}
-															<span class="text-[10px] text-muted-foreground">{line.kind}</span>
-														{/if}
-														{#if line.kind === 'expense' && (line.subItems.length > 0 || subItemLine === line.id)}
-															<button
-																type="button"
-																class="ml-1 inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-																aria-expanded={!folded}
-																aria-controls={`subitems-${line.id}`}
-																onclick={() => toggleLine(line.id)}
+															<span class="shrink-0 text-[10px] text-muted-foreground"
+																>{line.kind}</span
 															>
-																Sub-items ({line.subItems.length})
-																<ChevronDown
-																	size={12}
-																	class="transition-transform duration-200 ease-out motion-reduce:transition-none {folded
-																		? '-rotate-90'
-																		: ''}"
-																/>
-															</button>
 														{/if}
 													</div>
-												</td>
-												<td class="px-3 py-2 text-right">
-													<MoneyInput
-														variant="ghost"
-														autoWidth
-														minWidth={80}
-														currency=""
-														ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
-														bind:value={lineAmounts[line.id]}
-														onCommit={(next) => {
-															if (next !== null && next < 0) lineAmounts[line.id] = 0;
-														}}
-														disabled={!budgetCanWrite || line.subItems.length > 0}
-													/>
-												</td>
-												<td class="px-2 py-2">
-													{#if budgetCanWrite}
-														<div class="flex flex-nowrap justify-end gap-1 whitespace-nowrap">
-															<Button
-																variant="ghost"
-																size="xs"
-																disabled={savingLineId === line.id}
-																onclick={() => void saveLine(line.id)}>Save</Button
-															>
-															<Button
-																variant="ghost"
-																size="xs"
-																class="hover:bg-danger/10 hover:text-danger"
-																disabled={savingLineId === line.id}
-																onclick={() => void removeLine(line.id)}>Remove</Button
-															>
-															{#if line.kind === 'expense'}
-																<Button
-																	variant="ghost"
-																	size="xs"
-																	onclick={() => {
-																		subItemLine = line.id;
-																		subItemName = '';
-																		subItemAmount =
-																			line.subItems.length === 0 ? line.amountMinor : 0;
-																		expandLine(line.id);
-																	}}>Add sub-item</Button
-																>
-															{/if}
-														</div>
-													{/if}
-												</td>
+													{@render allocationToggle(line, folded)}
+												</div>
+												<div class="flex items-center justify-between gap-3">
+													<span class="text-[10px] tracking-wide text-muted-foreground uppercase"
+														>Amount</span
+													>
+													{@render allocationMoney(line)}
+												</div>
+												{@render allocationActions(line)}
+											</div>
+											{@render allocationPanel(line, folded)}
+										</article>
+									{:else}
+										<p
+											class="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground"
+										>
+											No allocations yet — add a category allocation below.
+										</p>
+									{/each}
+								</div>
+							{:else}
+								<div class="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
+									<table class="w-full min-w-[560px] table-fixed text-sm">
+										<colgroup>
+											<col class="w-[45%]" />
+											<col class="w-[20%]" />
+											<col class="w-[35%]" />
+										</colgroup>
+										<thead
+											class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
+										>
+											<tr>
+												<th class="sticky left-0 z-10 bg-background px-3 py-2 text-left font-medium"
+													>Category / Allocation</th
+												>
+												<th class="px-3 py-2 text-right font-medium">Amount</th>
+												<th class="px-2 py-2"></th>
 											</tr>
-											{#if line.kind === 'expense'}
-												<!-- One panel per line: it animates open/closed instead
-												     of mounting/unmounting the sub-item rows. -->
-												<tr id={`subitems-${line.id}`}>
-													<td colspan="3" class="p-0">
-														<div
-															class="grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none {folded
-																? 'grid-rows-[0fr] opacity-0'
-																: 'grid-rows-[1fr] opacity-100'}"
-															aria-hidden={folded}
-															inert={folded}
-														>
-															<div class="min-h-0 overflow-hidden">
-																{#if line.subItems.length > 0 || (budgetCanWrite && subItemLine === line.id)}
-																	<div
-																		class="flex flex-col gap-1.5 border-t border-border/60 bg-background/60 px-3 py-2 transition-transform duration-200 ease-out motion-reduce:transition-none {folded
-																			? '-translate-y-1'
-																			: 'translate-y-0'}"
-																	>
-																		{#each line.subItems as sub (sub.id)}
-																			<div class="flex flex-wrap items-center justify-end gap-2">
-																				<span class="mr-auto text-[11px] text-muted-foreground"
-																					>{sub.name}</span
-																				>
-																				<MoneyInput
-																					variant="ghost"
-																					autoWidth
-																					minWidth={80}
-																					currency=""
-																					ariaLabel={`Amount for ${sub.name}`}
-																					bind:value={subItemAmounts[sub.id]}
-																					onCommit={(next) => {
-																						if (next !== null && next < 0)
-																							subItemAmounts[sub.id] = 0;
-																					}}
-																					disabled={!budgetCanWrite}
-																				/>
-																				{#if budgetCanWrite}
-																					<Button
-																						variant="ghost"
-																						size="xs"
-																						disabled={savingSubItemId === sub.id}
-																						onclick={() =>
-																							void saveSubItem(
-																								sub.id,
-																								sub.version,
-																								sub.amountMinor
-																							)}>Save</Button
-																					>
-																					<Button
-																						variant="ghost"
-																						size="xs"
-																						class="hover:bg-danger/10 hover:text-danger"
-																						disabled={savingSubItemId === sub.id}
-																						onclick={() => void removeSubItem(sub.id, sub.version)}
-																						>Remove</Button
-																					>
-																				{/if}
-																			</div>
-																		{/each}
-																		{#if budgetCanWrite && subItemLine === line.id}
-																			<form
-																				class="flex flex-wrap items-end gap-2 border-t border-border pt-2"
-																				onsubmit={(e) => {
-																					e.preventDefault();
-																					void createSubItem(line.id);
-																				}}
-																			>
-																				<label
-																					class="flex flex-col gap-1 text-[10px] text-muted-foreground"
-																					>Sub-item<Input
-																						bind:value={subItemName}
-																						maxlength={80}
-																						class="w-36"
-																					/></label
-																				>
-																				<div class="flex flex-col gap-1">
-																					<span class="text-[10px] text-muted-foreground"
-																						>Amount</span
-																					>
-																					<MoneyInput
-																						variant="ghost"
-																						autoWidth
-																						minWidth={80}
-																						currency=""
-																						ariaLabel="Sub-item amount"
-																						bind:value={subItemAmount}
-																						onCommit={(next) => {
-																							if (next !== null && next < 0) subItemAmount = 0;
-																						}}
-																					/>
-																				</div>
-																				<Button
-																					type="submit"
-																					variant="primary"
-																					size="xs"
-																					disabled={!subItemName.trim()}>Add sub-item</Button
-																				>
-																			</form>
-																		{/if}
-																	</div>
-																{/if}
-															</div>
+										</thead>
+										<tbody class="divide-y divide-border">
+											{#each budget.lines as line (line.id)}
+												{@const folded = collapsedLines[line.id] ?? false}
+												<tr>
+													<td class="sticky left-0 z-10 bg-background px-3 py-2">
+														<div class="flex items-center gap-1.5">
+															<span>{line.category?.name ?? line.kind}</span>
+															{#if line.kind !== 'expense'}
+																<span class="text-[10px] text-muted-foreground">{line.kind}</span>
+															{/if}
+															{@render allocationToggle(line, folded)}
 														</div>
 													</td>
+													<td class="px-3 py-2 text-right">
+														{@render allocationMoney(line)}
+													</td>
+													<td class="px-2 py-2">{@render allocationActions(line)}</td>
 												</tr>
-											{/if}
-										{:else}
-											<tr>
-												<td colspan="3" class="px-3 py-3 text-xs text-muted-foreground">
-													No allocations yet — add a category allocation below.
-												</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
+												{#if line.kind === 'expense'}
+													<tr>
+														<td colspan="3" class="p-0">
+															{@render allocationPanel(line, folded)}
+														</td>
+													</tr>
+												{/if}
+											{:else}
+												<tr>
+													<td colspan="3" class="px-3 py-3 text-xs text-muted-foreground">
+														No allocations yet — add a category allocation below.
+													</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{/if}
 							{#if budgetCanWrite && availableCategories.length > 0}
 								<div class="flex flex-wrap items-center gap-1.5">
 									<span class="text-[11px] text-muted-foreground">Add allocation:</span>

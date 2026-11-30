@@ -50,7 +50,7 @@ describe('finance desktop shell source contract', () => {
 		expect(planDialog).toContain('financeCategoryCreate');
 	});
 	it('keeps sub-item budgets and account tabs in the rebuilt surfaces', () => {
-		expect(source).toContain('Sub-items');
+		expect(source).toContain('sub-item${line.subItems.length === 1');
 		expect(source).toContain('line.subItems.length > 0');
 		expect(source).toContain('line.subItems.length === 0 ? line.amountMinor : 0');
 		expect(source).toContain('await loadPeriods(currentPlan, ++periodsGen)');
@@ -110,7 +110,8 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('function expandLine(id: string)');
 		expect(source).toContain('{@const folded = collapsedLines[line.id] ?? false}');
 		expect(source).toContain('aria-expanded={!folded}');
-		expect(source).toContain('Sub-items ({line.subItems.length})');
+		expect(source).toContain('sub-item form for');
+		expect(source).toContain('sub-item${line.subItems.length === 1');
 		// The panel is always mounted and animates grid rows 0fr ↔ 1fr.
 		expect(source).toContain('transition-[grid-template-rows,opacity]');
 		expect(source).toContain('grid-rows-[0fr] opacity-0');
