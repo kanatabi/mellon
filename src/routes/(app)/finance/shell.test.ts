@@ -168,24 +168,26 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('{#if selected && availableViews.length > 0}');
 	});
 
-	it('marks Remove as danger on hover and labels the plan door honestly', () => {
-		expect(source).toContain('hover:bg-danger/10 hover:text-danger');
+	it('marks destructive allocation actions as danger and labels the plan door honestly', () => {
+		expect(source).toContain('Remove allocation');
+		expect(source).toContain('Remove sub-item');
+		expect(source).toContain('text-danger');
 		expect(source).toContain('Plan settings');
 		expect(source).not.toContain('Manage plans');
 	});
 
-	it('saves on the first click by deferring the no-op check to the handler', () => {
-		// The click blurs the MoneyInput, which commits; an equality-disabled
-		// button would be disabled before the click lands.
-		expect(source).toContain('if (amount === line.amountMinor) return;');
-		expect(source).not.toContain('lineAmounts[line.id] === line.amountMinor');
-		expect(source).not.toContain('subItemAmounts[sub.id] === sub.amountMinor');
-		expect(source).toContain('disabled={savingLineId === line.id}');
-		expect(source).toContain('disabled={savingSubItemId === sub.id}');
+	it('auto-saves allocation amounts on commit instead of rendering Save buttons', () => {
+		expect(source).toContain('void saveLine(line.id, amount);');
+		expect(source).toContain('void saveSubItem(sub.id, amount);');
+		expect(source).toContain('lineChains');
+		expect(source).toContain('subItemChains');
+		expect(source).toContain('amount === line.amountMinor');
+		expect(source).not.toContain('>Save</Button');
+		expect(source).toContain('Remove allocation');
 	});
 
-	it('clamps negative budget amounts instead of leaving a dead Add button', () => {
-		expect(source).toContain('if (next !== null && next < 0)');
+	it('clamps negative budget amounts instead of saving them', () => {
+		expect(source).toContain('const amount = Math.max(0, next ?? 0);');
 		expect(source).toContain('const amount = Math.max(0, subItemAmount);');
 		expect(source).not.toContain('subItemAmount < 0');
 	});

@@ -839,7 +839,10 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   category column; Expenses toolbar controls share h-9. M15 switches Budget
   allocations to mobile cards below 768px (category, amount, wrapping actions,
   animated sub-item panel) while desktop keeps the sticky table; the sub-item
-  toggle is chevron-only with an accessible count. Free-text expense items
+  toggle is chevron-only with an accessible count. M16 removes allocation Save
+  buttons: amounts auto-save on commit, each category/sub-item has one ellipsis
+  menu (Add sub-item / Remove allocation, Remove sub-item), and the inline add
+  form opens from that menu. Free-text expense items
   are allowed even when the category has period allocations; supplied
   sub-items stay strict. **M3 UI**: an accounts/ledger
   block under the plan surface — asset and

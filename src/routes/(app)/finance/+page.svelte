@@ -5,6 +5,8 @@
 	import {
 		ChartPie,
 		ChevronDown,
+		Ellipsis,
+		LoaderCircle,
 		LayoutDashboard,
 		Plus,
 		Receipt,
@@ -20,6 +22,7 @@
 	import type {
 		FinanceBudget,
 		FinanceBudgetLine,
+		FinanceBudgetSubItem,
 		FinanceCategory,
 		FinanceExpense,
 		FinanceInvite,
@@ -471,8 +474,12 @@
 	let subItemLine = $state<string | null>(null);
 	let subItemName = $state('');
 	let subItemAmount = $state(0);
-	let savingLineId = $state<string | null>(null);
-	let savingSubItemId = $state<string | null>(null);
+	let lineSavingIds = $state<string[]>([]);
+	let subItemSavingIds = $state<string[]>([]);
+	// Per-row promise chains serialize auto-saves without dropping a second
+	// commit that lands while the first request is in flight.
+	const lineChains: Record<string, Promise<void>> = {};
+	const subItemChains: Record<string, Promise<void>> = {};
 	let creatingSubItem = $state(false);
 	let planBusy = $state(false);
 	// Absent key = expanded: sub-item detail is visible until the user folds it.
@@ -636,26 +643,34 @@
 		}
 	}
 
-	async function saveLine(lineID: string) {
-		if (!budget || savingLineId) return;
-		const line = budget.lines.find((row) => row.id === lineID);
-		if (!line) return;
-		const amount = Math.max(0, lineAmounts[lineID] ?? 0);
-		// The Save click itself commits the field (blur), so this handler must
-		// tolerate a no-op click instead of relying on an equality-disabled
-		// button that would swallow that first click.
-		if (amount === line.amountMinor) return;
+	function saveLine(lineID: string, nextAmount?: number) {
+		const amount = Math.max(0, nextAmount ?? lineAmounts[lineID] ?? 0);
+		lineAmounts[lineID] = amount;
+		if (!lineSavingIds.includes(lineID)) lineSavingIds = [...lineSavingIds, lineID];
+		const previous = lineChains[lineID] ?? Promise.resolve();
+		let next!: Promise<void>;
+		next = previous
+			.then(() => performLineSave(lineID, amount))
+			.catch(() => undefined)
+			.finally(() => {
+				if (lineChains[lineID] === next) {
+					delete lineChains[lineID];
+					lineSavingIds = lineSavingIds.filter((id) => id !== lineID);
+				}
+			});
+		lineChains[lineID] = next;
+	}
+
+	async function performLineSave(lineID: string, amount: number) {
+		const line = budget?.lines.find((row) => row.id === lineID);
+		if (!budget || !line || amount === line.amountMinor) return;
 		const periodID = budget.period.id;
-		savingLineId = lineID;
 		try {
 			await client.financeBudgetLineUpdate(lineID, amount, line.recurring, line.version);
 			bumpFinanceRevision();
 			await loadBudget(periodID, budgetGen);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
-				// Refetch the whole period (the API has no line point-read):
-				// the draft for THIS row is dropped so the server value wins;
-				// other unsaved rows stay.
 				delete lineAmounts[lineID];
 				lineAmounts = { ...lineAmounts };
 				bumpFinanceRevision();
@@ -664,8 +679,6 @@
 			} else {
 				flash({ kind: 'danger', title: 'Could not save the line', description: errorText(e) });
 			}
-		} finally {
-			savingLineId = null;
 		}
 	}
 
@@ -699,12 +712,29 @@
 		}
 	}
 
-	async function saveSubItem(id: string, currentVersion: number, currentAmount: number) {
-		const amount = Math.max(0, subItemAmounts[id] ?? currentAmount);
-		if (!periodId || savingSubItemId || amount === currentAmount) return;
-		savingSubItemId = id;
+	function saveSubItem(id: string, nextAmount: number) {
+		const amount = Math.max(0, nextAmount);
+		subItemAmounts[id] = amount;
+		if (!subItemSavingIds.includes(id)) subItemSavingIds = [...subItemSavingIds, id];
+		const previous = subItemChains[id] ?? Promise.resolve();
+		let next!: Promise<void>;
+		next = previous
+			.then(() => performSubItemSave(id, amount))
+			.catch(() => undefined)
+			.finally(() => {
+				if (subItemChains[id] === next) {
+					delete subItemChains[id];
+					subItemSavingIds = subItemSavingIds.filter((row) => row !== id);
+				}
+			});
+		subItemChains[id] = next;
+	}
+
+	async function performSubItemSave(id: string, amount: number) {
+		const current = budget?.lines.flatMap((line) => line.subItems).find((sub) => sub.id === id);
+		if (!periodId || !current || amount === current.amountMinor) return;
 		try {
-			await client.financeBudgetSubItemUpdate(id, amount, currentVersion);
+			await client.financeBudgetSubItemUpdate(id, amount, current.version);
 			bumpFinanceRevision();
 			await loadBudget(periodId, budgetGen);
 		} catch (e) {
@@ -717,14 +747,11 @@
 			} else {
 				flash({ kind: 'danger', title: 'Could not save the sub-item', description: errorText(e) });
 			}
-		} finally {
-			savingSubItemId = null;
 		}
 	}
 
 	async function removeSubItem(id: string, version: number) {
-		if (!periodId || savingSubItemId) return;
-		savingSubItemId = id;
+		if (!periodId) return;
 		try {
 			await client.financeBudgetSubItemDelete(id, version);
 			bumpFinanceRevision();
@@ -741,9 +768,14 @@
 					description: errorText(e)
 				});
 			}
-		} finally {
-			savingSubItemId = null;
 		}
+	}
+
+	function beginAddSubItem(line: FinanceBudgetLine) {
+		subItemLine = line.id;
+		subItemName = '';
+		subItemAmount = line.subItems.length === 0 ? line.amountMinor : 0;
+		expandLine(line.id);
 	}
 
 	async function addLine(category: FinanceCategory) {
@@ -769,10 +801,9 @@
 
 	async function removeLine(lineID: string) {
 		const line = budget?.lines.find((row) => row.id === lineID);
-		if (!line || savingLineId) return;
+		if (!line) return;
 		const periodID = budget?.period.id;
 		if (!periodID) return;
-		savingLineId = lineID;
 		try {
 			await client.financeBudgetLineDelete(lineID, line.version);
 			bumpFinanceRevision();
@@ -785,8 +816,6 @@
 			} else {
 				flash({ kind: 'danger', title: 'Could not remove the line', description: errorText(e) });
 			}
-		} finally {
-			savingLineId = null;
 		}
 	}
 
@@ -848,49 +877,73 @@
 {/snippet}
 
 {#snippet allocationMoney(line: FinanceBudgetLine)}
-	<MoneyInput
-		variant="ghost"
-		autoWidth
-		minWidth={80}
-		currency=""
-		ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
-		bind:value={lineAmounts[line.id]}
-		onCommit={(next) => {
-			if (next !== null && next < 0) lineAmounts[line.id] = 0;
-		}}
-		disabled={!budgetCanWrite || line.subItems.length > 0}
-	/>
+	<span class="inline-flex items-center gap-1">
+		<MoneyInput
+			variant="ghost"
+			autoWidth
+			minWidth={80}
+			currency=""
+			ariaLabel={`Amount for ${line.category?.name ?? line.kind}`}
+			bind:value={lineAmounts[line.id]}
+			onCommit={(next) => {
+				const amount = Math.max(0, next ?? 0);
+				lineAmounts[line.id] = amount;
+				void saveLine(line.id, amount);
+			}}
+			disabled={!budgetCanWrite || line.subItems.length > 0}
+		/>
+		{#if lineSavingIds.includes(line.id)}
+			<LoaderCircle
+				size={12}
+				class="animate-spin text-muted-foreground"
+				aria-label="Saving amount"
+			/>
+		{/if}
+	</span>
 {/snippet}
 
-{#snippet allocationActions(line: FinanceBudgetLine)}
+{#snippet allocationMenu(line: FinanceBudgetLine)}
 	{#if budgetCanWrite}
-		<div class="flex flex-wrap items-center justify-end gap-1">
-			<Button
-				variant="ghost"
-				size="xs"
-				disabled={savingLineId === line.id}
-				onclick={() => void saveLine(line.id)}>Save</Button
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger
+				aria-label={`Actions for ${line.category?.name ?? line.kind}`}
+				class="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 			>
-			<Button
-				variant="ghost"
-				size="xs"
-				class="hover:bg-danger/10 hover:text-danger"
-				disabled={savingLineId === line.id}
-				onclick={() => void removeLine(line.id)}>Remove</Button
-			>
-			{#if line.kind === 'expense'}
-				<Button
-					variant="ghost"
-					size="xs"
-					onclick={() => {
-						subItemLine = line.id;
-						subItemName = '';
-						subItemAmount = line.subItems.length === 0 ? line.amountMinor : 0;
-						expandLine(line.id);
-					}}>Add sub-item</Button
+				<Ellipsis size={16} />
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-44 rounded-lg p-1">
+				{#if line.kind === 'expense'}
+					<DropdownMenu.Item
+						class="rounded-md px-2 py-1.5 text-xs"
+						onSelect={() => beginAddSubItem(line)}>Add sub-item</DropdownMenu.Item
+					>
+				{/if}
+				<DropdownMenu.Item
+					class="rounded-md px-2 py-1.5 text-xs text-danger"
+					onSelect={() => void removeLine(line.id)}>Remove allocation</DropdownMenu.Item
 				>
-			{/if}
-		</div>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{/if}
+{/snippet}
+
+{#snippet subItemMenu(sub: FinanceBudgetSubItem)}
+	{#if budgetCanWrite}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger
+				aria-label={`Actions for ${sub.name}`}
+				class="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+			>
+				<Ellipsis size={16} />
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-44 rounded-lg p-1">
+				<DropdownMenu.Item
+					class="rounded-md px-2 py-1.5 text-xs text-danger"
+					onSelect={() => void removeSubItem(sub.id, sub.version)}
+					>Remove sub-item</DropdownMenu.Item
+				>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	{/if}
 {/snippet}
 
@@ -914,34 +967,30 @@
 						{#each line.subItems as sub (sub.id)}
 							<div class="flex flex-wrap items-center justify-end gap-2">
 								<span class="mr-auto text-[11px] text-muted-foreground">{sub.name}</span>
-								<MoneyInput
-									variant="ghost"
-									autoWidth
-									minWidth={80}
-									currency=""
-									ariaLabel={`Amount for ${sub.name}`}
-									bind:value={subItemAmounts[sub.id]}
-									onCommit={(next) => {
-										if (next !== null && next < 0) subItemAmounts[sub.id] = 0;
-									}}
-									disabled={!budgetCanWrite}
-								/>
-								{#if budgetCanWrite}
-									<Button
+								<span class="inline-flex items-center gap-1">
+									<MoneyInput
 										variant="ghost"
-										size="xs"
-										disabled={savingSubItemId === sub.id}
-										onclick={() => void saveSubItem(sub.id, sub.version, sub.amountMinor)}
-										>Save</Button
-									>
-									<Button
-										variant="ghost"
-										size="xs"
-										class="hover:bg-danger/10 hover:text-danger"
-										disabled={savingSubItemId === sub.id}
-										onclick={() => void removeSubItem(sub.id, sub.version)}>Remove</Button
-									>
-								{/if}
+										autoWidth
+										minWidth={80}
+										currency=""
+										ariaLabel={`Amount for ${sub.name}`}
+										bind:value={subItemAmounts[sub.id]}
+										onCommit={(next) => {
+											const amount = Math.max(0, next ?? 0);
+											subItemAmounts[sub.id] = amount;
+											void saveSubItem(sub.id, amount);
+										}}
+										disabled={!budgetCanWrite}
+									/>
+									{#if subItemSavingIds.includes(sub.id)}
+										<LoaderCircle
+											size={12}
+											class="animate-spin text-muted-foreground"
+											aria-label="Saving amount"
+										/>
+									{/if}
+								</span>
+								{@render subItemMenu(sub)}
 							</div>
 						{/each}
 						{#if budgetCanWrite && subItemLine === line.id}
@@ -1478,6 +1527,7 @@
 														{/if}
 													</div>
 													{@render allocationToggle(line, folded)}
+													{@render allocationMenu(line)}
 												</div>
 												<div class="flex items-center justify-between gap-3">
 													<span class="text-[10px] tracking-wide text-muted-foreground uppercase"
@@ -1485,7 +1535,6 @@
 													>
 													{@render allocationMoney(line)}
 												</div>
-												{@render allocationActions(line)}
 											</div>
 											{@render allocationPanel(line, folded)}
 										</article>
@@ -1501,9 +1550,9 @@
 								<div class="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
 									<table class="w-full min-w-[560px] table-fixed text-sm">
 										<colgroup>
-											<col class="w-[45%]" />
-											<col class="w-[20%]" />
+											<col class="w-[55%]" />
 											<col class="w-[35%]" />
+											<col class="w-[10%]" />
 										</colgroup>
 										<thead
 											class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
@@ -1532,7 +1581,7 @@
 													<td class="px-3 py-2 text-right">
 														{@render allocationMoney(line)}
 													</td>
-													<td class="px-2 py-2">{@render allocationActions(line)}</td>
+													<td class="px-2 py-2 text-right">{@render allocationMenu(line)}</td>
 												</tr>
 												{#if line.kind === 'expense'}
 													<tr>
