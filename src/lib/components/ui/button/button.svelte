@@ -35,13 +35,14 @@
 				// and adds a `max-lg` pair, so it can be applied unconditionally:
 				// below 1024 the mobile box wins, at 1024+ the desktop box holds.
 				// Visible heights only — 40 primary/secondary/tab, 36 filter/env
-				// chip, 44 icon. The 44px hit frame (and 48dp Android slop) is an
-				// overlay the platform branch adds; it must not grow the visible
-				// control. All mobile radii are the house 8px except the primary
-				// action's 6px, which is a compound below.
-				mobile: `${defaultSizeClass} max-lg:h-10`,
-				'mobile-chip': `${defaultSizeClass} max-lg:h-9`,
-				'mobile-icon': `${defaultIconClass} max-lg:size-11`
+				// chip, 44 icon. Each mobile box also carries `max-lg:touch-target`
+				// (layout.css): the 44px hit frame and 48dp coarse-pointer slop are
+				// an INVISIBLE overlay, so the visible size never grows. All mobile
+				// radii are the house 8px except the primary action's 6px, which is
+				// a compound below.
+				mobile: `${defaultSizeClass} max-lg:h-10 max-lg:touch-target`,
+				'mobile-chip': `${defaultSizeClass} max-lg:h-9 max-lg:touch-target`,
+				'mobile-icon': `${defaultIconClass} max-lg:size-11 max-lg:touch-target`
 			},
 			variant: {
 				// ── mellon's cast (the 2026-11-27 Linear round): the pill was

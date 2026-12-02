@@ -925,6 +925,58 @@
 	}
 }
 
+/* ── TOUCH TARGETS (portal platform contract, DESIGN-PORTAL §5.5/§6.1) ─────
+   The VISIBLE control keeps the box it was designed at — 40 primary /
+   secondary / tab, 36 filter chip, 44 topbar icon — while the HIT FRAME is
+   at least 44×44, and at least 48×48 under `pointer: coarse` (the 48dp
+   Android slop around the 44px frame). The frame is an invisible absolutely
+   positioned overlay, so it expands what a finger can hit without growing
+   padding, layout or the painted surface: a 36px icon still paints 36px.
+
+   Rules of use:
+     • the target must accept `position: relative` (this utility sets it) —
+       never combine it with `absolute`/`fixed` placement;
+     • no `overflow: hidden` ancestor between the target and the frame's
+       edge, or the slop is clipped away (the control's OWN overflow does
+       not clip its own ::after);
+     • the focus ring lives on the control itself; this overlay is hit
+       testing only — it never paints. */
+@utility touch-target {
+	position: relative;
+
+	&::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: max(100%, 2.75rem); /* 44px */
+		height: max(100%, 2.75rem);
+		transform: translate(-50%, -50%);
+		background: transparent;
+	}
+
+	@media (pointer: coarse) {
+		&::after {
+			width: max(100%, 3rem); /* 48dp */
+			height: max(100%, 3rem);
+		}
+	}
+}
+
+/* ── SAFE AREAS (DESIGN-PORTAL §5.5) ─────────────────────────────────────
+   The app draws NO phone chrome: the status bar, the home indicator and the
+   software keyboard belong to the OS. These utilities only keep the app's
+   own chrome and content clear of the insets the OS reports, and they are
+   inert (env() = 0) on devices and viewports without any — max() makes the
+   zero floor explicit. Compose with calc() when a designed spacing must sit
+   ON TOP of the inset, e.g. `pb-[calc(1.25rem+env(safe-area-inset-bottom))]`. */
+@utility safe-top {
+	padding-top: max(0px, env(safe-area-inset-top));
+}
+@utility safe-bottom {
+	padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+
 /* The Attachment queue's in-flight title (uploading/preparing): a text-clip
    gradient sweep — "working" motion without a spinner inside the words.
    The global prefers-reduced-motion rule above already snaps it still. */

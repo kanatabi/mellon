@@ -101,3 +101,44 @@ describe('the mobile button sizes', () => {
 		expect(c).not.toContain('max-lg:rounded-full');
 	});
 });
+
+/**
+ * The platform contract (DESIGN-PORTAL §5.5/§6.1): visible box stays the
+ * designed size, the 44px hit frame (48dp on coarse pointers) is the
+ * `max-lg:touch-target` overlay from layout.css. The overlay must ride the
+ * mobile size only — a desktop button keeps the desktop target — and it must
+ * never be expressed by growing the visible height or padding.
+ */
+describe('the mobile hit frame', () => {
+	const MOBILE = [
+		{ size: 'mobile' as const, visible: 'max-lg:h-10' },
+		{ size: 'mobile-chip' as const, visible: 'max-lg:h-9' },
+		{ size: 'mobile-icon' as const, visible: 'max-lg:size-11' }
+	];
+
+	it.each(MOBILE)('$size carries the 44px overlay beside its visible box', ({ size, visible }) => {
+		const { getByRole } = render(Button, {
+			props: { variant: 'ghost', size, children: undefined as never }
+		});
+		const c = classes(getByRole('button'));
+		expect(c).toContain('max-lg:touch-target');
+		// the visible half is untouched by the overlay
+		expect(c).toContain(visible);
+		// and the frame is not faked by growing the control's own padding
+		// (the icon size's `max-lg:p-0` is its designed icon reset, not slop)
+		if (size !== 'mobile-icon') {
+			expect([...c].some((token) => token.startsWith('max-lg:p-'))).toBe(false);
+		}
+	});
+
+	it('never puts the overlay on the desktop sizes', () => {
+		for (const size of ['default', 'lg', 'icon', 'icon-sm'] as const) {
+			const { getByRole, unmount } = render(Button, {
+				props: { size, children: undefined as never }
+			});
+			const c = classes(getByRole('button'));
+			expect([...c].some((token) => token.includes('touch-target'))).toBe(false);
+			unmount();
+		}
+	});
+});
