@@ -89,7 +89,7 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('<div class="flex flex-wrap items-center gap-2">');
 		expect(source).toContain('flex h-9 min-w-36 items-center');
 		expect(source).toContain('flex h-9 min-w-40 items-center');
-		expect(source).toContain('class="h-9 px-3"');
+		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
 	});
 
 	it('summarises the period with StatCards in IDR', () => {
@@ -162,6 +162,17 @@ describe('finance shell polish (Stream A)', () => {
 		// No dead dock reserve: the global dock branch owns the next inset.
 		expect(source).not.toContain('7rem');
 		expect(source).not.toContain('env(safe-area-inset-bottom)');
+	});
+
+	it('hands the mobile FAB the same Add expense action and keeps one visible button', () => {
+		expect(source).toContain("import { registerDockFab } from '#lib/dock-fab.svelte.ts'");
+		expect(source).toContain("label: 'Add expense'");
+		expect(source).toContain('onclick: addExpense');
+		expect(source).toContain('() => canAddExpense');
+		expect(source).toContain('Boolean(selected?.permissions.expenseWrite)');
+		expect(source).toContain("availableViews.some((item) => item.id === 'expenses')");
+		// exactly one visible Add expense on mobile; the header keeps desktop
+		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
 	});
 
 	it('puts the workspace chip in the header and opens the existing sheet', () => {

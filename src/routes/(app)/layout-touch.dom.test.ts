@@ -20,16 +20,16 @@ function control(container: HTMLElement, name: string): HTMLElement {
 describe('the shell icon controls', () => {
 	it('name every icon-only control (no unnamed mobile buttons)', () => {
 		const { container } = render(Fixture);
-		// the layout renders all four; the breakpoint classes decide which is
+		// the layout renders all three; the breakpoint classes decide which is
 		// visible at a given width — the NAME must exist at every width.
-		for (const name of ['Open navigation', 'Search', 'Notifications', 'Account menu for probe']) {
+		for (const name of ['Search', 'Notifications', 'Account menu for probe']) {
 			expect(control(container, name)).toBeTruthy();
 		}
 	});
 
 	it('carries the 44px touch frame on the mobile-only controls', () => {
 		const { container } = render(Fixture);
-		for (const name of ['Open navigation', 'Search']) {
+		for (const name of ['Search']) {
 			expect(classTokens(control(container, name))).toContain('touch-target');
 		}
 	});
@@ -50,9 +50,10 @@ describe('the shell icon controls', () => {
 		expect(classTokens(control(container, 'Search'))).toContain('size-9');
 		expect(classTokens(control(container, 'Notifications'))).toContain('size-9');
 		expect(classTokens(control(container, 'Account menu for probe'))).toContain('h-9');
-		// the hamburger keeps the rail block's 28px icon box, not a 44px one
-		expect(classTokens(control(container, 'Open navigation'))).toContain('size-7');
-		expect(classTokens(control(container, 'Open navigation'))).not.toContain('size-11');
+		// the brand is the phone's leading control now, in a 44px band
+		const brand = container.querySelector('header a[aria-label="mellon dashboard"]') as HTMLElement;
+		expect(classTokens(brand)).toContain('touch-target');
+		expect(classTokens(brand)).toContain('h-11');
 	});
 
 	it('puts the OS top inset on the topbar (and no fake status bar)', () => {

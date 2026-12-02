@@ -17,13 +17,19 @@
 
 	let { groups, canCompose = false, onMobileClose }: Props = $props();
 
-	// A child component by necessity, not style: the sidebar context is only
-	// readable BELOW the Provider, and the footer toggle + the sheet dismissal
-	// both need it. The layout renders this next to the Inset.
+	// A user close (X / Escape / backdrop) arrives through onOpenChange; a
+	// navigation close is the effect below writing setOpenMobile directly.
+	// Only the user close takes focus back to the dock's More trigger — the
+	// close-autofocus hook fires for both, so the flag tells them apart.
+	let userDismissed = false;
+
+	// The sidebar context is only readable BELOW the Provider, and the footer
+	// toggle + the sheet dismissal both need it. The layout renders this next
+	// to the Inset.
 	const sidebar = Sidebar.useSidebar();
 
 	// Navigation dismisses the sheet (today's contract — and no focus
-	// ping-pong: onMobileClose is not called from here).
+	// ping-pong: setOpenMobile does not fire the sheet's onOpenChange).
 	$effect(() => {
 		void page.url.pathname;
 		sidebar.setOpenMobile(false);
@@ -107,7 +113,17 @@
 	variant="sidebar"
 	collapsible="icon"
 	onOpenChange={(open) => {
-		if (!open) onMobileClose?.();
+		if (!open) userDismissed = true;
+	}}
+	onCloseAutoFocus={(event) => {
+		if (!userDismissed) return;
+		userDismissed = false;
+		// Bits UI would restore focus to whatever held it before the sheet
+		// opened (body after Ctrl+B); the dock's More trigger is the door.
+		// preventDefault stops that restore, and the microtask lands the
+		// focus after the sheet's teardown.
+		event.preventDefault();
+		queueMicrotask(() => onMobileClose?.());
 	}}
 	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-[calc(1rem+env(safe-area-inset-top))] max-lg:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
 >
