@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/button/button.svelte';
-	import { SearchX } from 'lucide-svelte';
+	import { ArrowDownWideNarrow, ArrowUpNarrowWide, SearchX } from 'lucide-svelte';
 	import DataTable, { type ContentColumn } from './data-table.svelte';
 	import EmptyState from './empty-state.svelte';
 	import ErrorState from './error-state.svelte';
@@ -13,6 +13,12 @@
 		updated: string;
 		published: string;
 		status: 'published' | 'draft';
+	}
+
+	interface Photo {
+		name: string;
+		size: string;
+		uploaded: string;
 	}
 
 	const posts: Post[] = [
@@ -34,6 +40,11 @@
 		}
 	];
 
+	const photos: Photo[] = [
+		{ name: 'earendil-hero.webp', size: '2.4 MB', uploaded: 'Nov 29, 2026' },
+		{ name: 'unseal-drill.webp', size: '1.8 MB', uploaded: 'Nov 27, 2026' }
+	];
+
 	const columns: ContentColumn[] = [
 		{ key: 'title', label: 'Title', grow: true },
 		{ key: 'updated', label: 'Updated', width: '110px' },
@@ -41,11 +52,28 @@
 		{ key: 'status', label: 'Status', width: '96px' }
 	];
 
+	const sortColumns: ContentColumn[] = [
+		{ key: 'title', label: 'Title', grow: true, sortable: true },
+		{ key: 'updated', label: 'Updated', width: '110px', sortable: true },
+		{ key: 'published', label: 'Published', width: '110px', hideOnMobile: true },
+		{ key: 'status', label: 'Status', width: '96px' }
+	];
+
+	const photoColumns: ContentColumn[] = [
+		{ key: 'file', label: 'File', grow: true },
+		{ key: 'size', label: 'Size', width: '100px', align: 'right' },
+		{ key: 'uploaded', label: 'Created', width: '140px' }
+	];
+
 	const postSlug = (post: Post) => post.slug;
+	const photoName = (photo: Photo) => photo.name;
 
 	let selected = $state('');
 	let retries = $state(0);
 	let cancelCount = $state(0);
+	let sortCol = $state('updated');
+	let sortDir = $state<'asc' | 'desc'>('desc');
+	let photosDir = $state<'asc' | 'desc'>('desc');
 </script>
 
 {#snippet cell(post: Post, column: ContentColumn)}
@@ -59,6 +87,49 @@
 	{:else}
 		<span class="font-mono text-xs text-muted-foreground">{post.published || 'No date'}</span>
 	{/if}
+{/snippet}
+
+{#snippet photosCell(photo: Photo, column: ContentColumn)}
+	{#if column.key === 'file'}
+		<span class="font-mono text-xs font-medium text-foreground">{photo.name}</span>
+	{:else if column.key === 'size'}
+		<span class="font-mono text-xs text-muted-foreground">{photo.size}</span>
+	{:else}
+		<span class="font-mono text-xs text-muted-foreground">{photo.uploaded}</span>
+	{/if}
+{/snippet}
+
+{#snippet photosHead()}
+	<div
+		role="columnheader"
+		class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+	>
+		File
+	</div>
+	<div
+		role="columnheader"
+		class="min-w-0 text-right font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+	>
+		Size
+	</div>
+	<div
+		role="columnheader"
+		aria-sort={photosDir === 'asc' ? 'ascending' : 'descending'}
+		class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+	>
+		<button
+			type="button"
+			class="inline-flex items-center gap-1"
+			onclick={() => (photosDir = photosDir === 'asc' ? 'desc' : 'asc')}
+		>
+			Created
+			{#if photosDir === 'asc'}
+				<ArrowUpNarrowWide class="size-3" aria-hidden="true" />
+			{:else}
+				<ArrowDownWideNarrow class="size-3" aria-hidden="true" />
+			{/if}
+		</button>
+	</div>
 {/snippet}
 
 {#snippet emptyActions()}
@@ -82,7 +153,8 @@
 		label="Posts"
 		sticky
 		onRowClick={(post) => (selected = post.slug)}
-		rowClass={(post) => (post.slug === selected ? 'bg-accent' : '')}
+		rowClass={(post) =>
+			post.slug === selected ? 'bg-accent hover:bg-accent focus-within:bg-accent' : ''}
 		{cell}
 	>
 		{#snippet footer()}
@@ -91,6 +163,38 @@
 	</DataTable>
 
 	<DataTable {columns} rows={posts} rowKey={postSlug} label="Quiet posts" {cell} />
+
+	<DataTable
+		columns={sortColumns}
+		rows={posts}
+		rowKey={postSlug}
+		label="Sorted posts"
+		sortKey={sortCol}
+		{sortDir}
+		onSort={(key) => {
+			if (sortCol === key) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+			else {
+				sortCol = key;
+				sortDir = 'desc';
+			}
+		}}
+		{cell}
+	/>
+
+	<DataTable
+		columns={photoColumns}
+		rows={photos}
+		rowKey={photoName}
+		label="Photos"
+		headTone="subtle"
+		footerTone="subtle"
+		head={photosHead}
+		cell={photosCell}
+	>
+		{#snippet footer()}
+			<span class="font-mono text-xs text-muted-foreground">2 images · 4.2 MB</span>
+		{/snippet}
+	</DataTable>
 
 	<DataTable {columns} rows={[]} rowKey={postSlug} label="Empty posts" {cell}>
 		{#snippet empty()}

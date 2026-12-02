@@ -4,6 +4,10 @@ import Fixture from './data-table-fixture.svelte';
 
 const table = (name: string) => screen.getByRole('table', { name });
 
+const cards = () => [...document.body.querySelectorAll<HTMLElement>('[data-slot="data-table"]')];
+
+const cardWhere = (predicate: (card: HTMLElement) => boolean) => cards().find(predicate)!;
+
 const dataRows = (name: string) =>
 	within(table(name))
 		.getAllByRole('row')
@@ -20,6 +24,8 @@ const rowOf = (name: string, text: string) =>
 		.find((row) => row.textContent?.includes(text))!;
 
 const classes = (element: Element) => (element.getAttribute('class') ?? '').split(/\s+/);
+
+const cardOf = (name: string) => table(name).closest<HTMLElement>('[data-slot="data-table"]')!;
 
 describe('the content data table', () => {
 	it('renders one header row with the column labels in order', () => {
@@ -81,14 +87,20 @@ describe('the content data table', () => {
 		expect(classes(headerRow('Quiet posts'))).not.toContain('lg:sticky');
 	});
 
-	it("fires the row click and paints the page's rowClass wash", async () => {
+	it('fires the row click and paints a wash that survives hover', async () => {
 		render(Fixture);
 		const row = rowOf('Posts', 'On keeping a private ledger');
 		expect(classes(row)).toContain('cursor-pointer');
 		expect(classes(row)).not.toContain('bg-accent');
 		await fireEvent.click(row);
 		expect(classes(row)).toContain('bg-accent');
-		expect(classes(rowOf('Posts', 'The semicolon as a pen word'))).not.toContain('bg-accent');
+		// the pinned wash replaces the kit's lighter hover and focus tints
+		expect(classes(row)).toContain('hover:bg-accent');
+		expect(classes(row)).toContain('focus-within:bg-accent');
+		expect(classes(row)).not.toContain('hover:bg-accent/40');
+		const other = rowOf('Posts', 'The semicolon as a pen word');
+		expect(classes(other)).not.toContain('bg-accent');
+		expect(classes(other)).toContain('hover:bg-accent/40');
 	});
 
 	it('keeps plain rows non-interactive', () => {
@@ -98,27 +110,49 @@ describe('the content data table', () => {
 		expect(classes(row)).not.toContain('hover:bg-accent/40');
 	});
 
-	it('renders the empty snippet in place of the list', () => {
+	it('closes the card edge on footer-less tables: no doubled bottom border', () => {
 		render(Fixture);
-		const empty = within(table('Empty posts'));
-		expect(empty.getByText('No posts match these filters')).toBeTruthy();
-		expect(empty.queryAllByRole('row')).toHaveLength(0);
-		expect(empty.getByText('Clear filters').getAttribute('href')).toBe('/posts');
-		expect(empty.getByText('New post').getAttribute('href')).toBe('/posts/new');
-		expect(table('Empty posts').querySelector('svg')).toBeTruthy();
+		expect(classes(dataRows('Quiet posts').at(-1)!)).toContain('last:border-b-0');
+		expect(classes(dataRows('Posts').at(-1)!)).not.toContain('last:border-b-0');
 	});
 
-	it('falls back to a quiet default when no empty snippet is passed', () => {
+	it('keeps the table role off the states and the footer', () => {
 		render(Fixture);
-		expect(within(table('Bare posts')).getByText('Nothing here yet')).toBeTruthy();
+		for (const card of cards()) {
+			const isState = card.querySelector(
+				'[data-slot="empty-state"], [data-slot="loading-state"], [data-slot="error-state"]'
+			);
+			if (isState) expect(card.querySelector('[role="table"]')).toBeNull();
+		}
+		const posts = table('Posts');
+		expect(within(posts).getAllByRole('row')).toHaveLength(3);
+		expect(within(posts).queryByText('2 of 2')).toBeNull();
+		expect(within(cardOf('Posts')).getByText('2 of 2')).toBeTruthy();
+	});
+
+	it('renders the empty snippet in place of the list', () => {
+		render(Fixture);
+		const card = cardWhere((c) => c.textContent?.includes('No posts match these filters') ?? false);
+		expect(within(card).getByText('No posts match these filters')).toBeTruthy();
+		expect(within(card).queryAllByRole('row')).toHaveLength(0);
+		expect(within(card).getByText('Clear filters').getAttribute('href')).toBe('/posts');
+		expect(within(card).getByText('New post').getAttribute('href')).toBe('/posts/new');
+		expect(card.querySelector('svg')).toBeTruthy();
+	});
+
+	it('falls back to a default empty that says why and what next', () => {
+		render(Fixture);
+		const card = cardWhere((c) => c.textContent?.includes('Nothing here yet') ?? false);
+		expect(within(card).getByText(/Nothing matches this view/)).toBeTruthy();
+		expect(within(card).getByText(/Clear any active filters/)).toBeTruthy();
 	});
 
 	it('replaces rows with the loading snippet while lumen answers', () => {
 		render(Fixture);
-		const loading = within(table('Loading posts'));
-		expect(loading.getByText('Reading the corpus…')).toBeTruthy();
-		expect(loading.queryByText('On keeping a private ledger')).toBeNull();
-		expect(loading.getByText('Cancel')).toBeTruthy();
+		const card = cardWhere((c) => c.textContent?.includes('Reading the corpus…') ?? false);
+		expect(within(card).getByText('Reading the corpus…')).toBeTruthy();
+		expect(within(card).queryByText('On keeping a private ledger')).toBeNull();
+		expect(within(card).getByText('Cancel')).toBeTruthy();
 	});
 
 	it('counts a loading action click', async () => {
@@ -130,29 +164,92 @@ describe('the content data table', () => {
 
 	it('renders the error snippet with its verbatim detail', () => {
 		render(Fixture);
-		const error = within(table('Error posts'));
-		expect(error.getByText("Couldn't reach lumen")).toBeTruthy();
-		expect(error.getByText(/503 for \/admin-api\/posts/)).toBeTruthy();
-		expect(error.getByText('503 · x-request-id 9f3c21 · retried 2× · 14:02:11')).toBeTruthy();
-		expect(error.getByRole('button', { name: 'Try again' })).toBeTruthy();
+		const card = cardWhere((c) => c.textContent?.includes('x-request-id') ?? false);
+		expect(within(card).getByText("Couldn't reach lumen")).toBeTruthy();
+		expect(within(card).getByText(/503 for \/admin-api\/posts/)).toBeTruthy();
+		expect(
+			within(card).getByText('503 · x-request-id 9f3c21 · retried 2× · 14:02:11')
+		).toBeTruthy();
+		expect(within(card).getByRole('button', { name: 'Try again' })).toBeTruthy();
 	});
 
 	it('retries from the error state', async () => {
 		render(Fixture);
-		await fireEvent.click(within(table('Error posts')).getByRole('button', { name: 'Try again' }));
+		const card = cardWhere((c) => c.textContent?.includes('x-request-id') ?? false);
+		await fireEvent.click(within(card).getByRole('button', { name: 'Try again' }));
 		expect(screen.getByText('retries: 1, cancelled: 0')).toBeTruthy();
 	});
 
 	it('lets the error state win over the loading state', () => {
 		render(Fixture);
-		const both = within(table('Both states'));
-		expect(both.getByText("Couldn't reach lumen")).toBeTruthy();
-		expect(both.queryByText('Reading the corpus…')).toBeNull();
+		const card = cardWhere(
+			(c) =>
+				(c.textContent?.includes("Couldn't reach lumen") ?? false) &&
+				!(c.textContent?.includes('retried') ?? false)
+		);
+		expect(within(card).getByText("Couldn't reach lumen")).toBeTruthy();
+		expect(within(card).queryByText('Reading the corpus…')).toBeNull();
 	});
 
 	it('renders the footer strip inside the card', () => {
 		render(Fixture);
-		expect(within(table('Posts')).getByText('2 of 2')).toBeTruthy();
-		expect(within(table('Quiet posts')).queryByText('2 of 2')).toBeNull();
+		expect(within(cardOf('Posts')).getByText('2 of 2')).toBeTruthy();
+		expect(within(cardOf('Quiet posts')).queryByText('2 of 2')).toBeNull();
+	});
+
+	it('keeps the default header untouched without sort or head props', () => {
+		render(Fixture);
+		const posts = table('Posts');
+		for (const head of within(posts).getAllByRole('columnheader')) {
+			expect(head.querySelector('button')).toBeNull();
+			expect(head.getAttribute('aria-sort')).toBeNull();
+		}
+		const label = within(posts).getByRole('columnheader', { name: 'Title' });
+		expect(classes(label)).toContain('text-xs');
+		expect(classes(label)).toContain('font-medium');
+		expect(classes(label)).not.toContain('uppercase');
+		expect(classes(headerRow('Posts'))).toContain('bg-card');
+	});
+
+	it('renders the default header sort buttons with aria-sort', async () => {
+		render(Fixture);
+		const sorted = table('Sorted posts');
+		const updated = within(sorted).getByRole('columnheader', { name: /Updated/ });
+		expect(updated.getAttribute('aria-sort')).toBe('descending');
+		expect(within(updated).getByRole('button', { name: /Updated/ })).toBeTruthy();
+		const title = within(sorted).getByRole('columnheader', { name: 'Title' });
+		expect(title.getAttribute('aria-sort')).toBe('none');
+		const status = within(sorted).getByRole('columnheader', { name: 'Status' });
+		expect(status.getAttribute('aria-sort')).toBeNull();
+		await fireEvent.click(within(title).getByRole('button', { name: /Title/ }));
+		expect(title.getAttribute('aria-sort')).toBe('descending');
+		expect(updated.getAttribute('aria-sort')).toBe('none');
+	});
+
+	it('renders a custom head inside the kit band with its own sort cell', async () => {
+		render(Fixture);
+		const photos = table('Photos');
+		const head = headerRow('Photos');
+		// the band chrome stays the kit's; only the cells are the page's
+		expect(classes(head)).toContain('hidden');
+		expect(classes(head)).toContain('lg:grid');
+		expect(classes(head)).toContain('lg:grid-cols-[var(--cols)]');
+		// the subtle band (headTone="subtle")
+		expect(classes(head)).toContain('bg-muted');
+		expect(classes(head)).not.toContain('bg-card');
+		expect(within(photos).getAllByRole('columnheader')).toHaveLength(3);
+		const created = within(photos).getByRole('columnheader', { name: /Created/ });
+		expect(created.getAttribute('aria-sort')).toBe('descending');
+		expect(classes(created)).toContain('uppercase');
+		await fireEvent.click(within(created).getByRole('button', { name: /Created/ }));
+		expect(created.getAttribute('aria-sort')).toBe('ascending');
+	});
+
+	it('tints the footer band on tone', () => {
+		render(Fixture);
+		const photosFooter = within(cardOf('Photos')).getByText('2 images · 4.2 MB').closest('div')!;
+		expect(classes(photosFooter)).toContain('bg-muted');
+		const postsFooter = within(cardOf('Posts')).getByText('2 of 2').closest('div')!;
+		expect(classes(postsFooter)).not.toContain('bg-muted');
 	});
 });

@@ -743,6 +743,52 @@ route or wire contract, and it does not delete the doctrine.
 
 ---
 
+## 14. Kit scope and carve-outs
+
+The shared list kit lives in `src/lib/components/content/`. This section records
+what each part owns and where a screen deliberately does not use it. A
+carve-out here is a scope line, not a backlog item: the kit is not expected to
+grow the carved-out shape.
+
+### 14.1 The table kit
+
+`data-table.svelte` owns the card shell (8px radius, border, card surface), the
+header band, the rows and the footer strip. The header band has two grammars:
+
+- **The default:** 12px sentence-case labels on the card surface. A column with
+  `sortable` plus the table's `onSort` renders a sort button with `aria-sort`
+  (`sortKey`, `sortDir`). Posts, Users and Tags use this as-is.
+- **A page-owned `head` snippet** inside the kit's band, for headers with their
+  own label grammar. Photos is the reference use: a 40px `bg/subtle` band
+  (`headTone="subtle"`), 10px uppercase labels, and its own sortable CREATED
+  cell carrying `aria-sort`. Its footer rides the tinted band
+  (`footerTone="subtle"`).
+
+`role="table"` names only the header and the rows: the state snippets and the
+footer sit outside that role. Phones drop the header and every `hideOnMobile`
+column; rows keep the grow-left/trailing-right grammar (§9). The row click is
+pointer sugar; the keyboard path is the interactive control inside a cell. A
+selected-row wash re-asserts itself under the hover variant so hover cannot
+wash it out.
+
+### 14.2 The list states
+
+`empty-state.svelte`, `loading-state.svelte` and `error-state.svelte` own the
+centered block grammar: a 16px title, a 13px description and page-owned
+actions. The copy is always the page's: empty says why and what to do next,
+loading names what is loading, error says what failed and what to do next.
+Relayed lumen copy renders verbatim; no diagnostics are invented.
+
+### 14.3 Tasks keeps its own grouped list
+
+The Tasks screens are due-date grouped lists (OVERDUE, TODAY, THIS WEEK bands
+with checkboxes and per-row completion), not columnar tables. They stay on
+their own task-row components in `src/lib/components/tasks/`. `DataTable` is
+not required to grow group bands: a screen that needs grouped bands composes
+its own list, or one table per group.
+
+---
+
 ## Appendix A. Implementation map
 
 This is the durable plan for the portal redesign round. It records branch ownership and
