@@ -2,7 +2,7 @@
 DataTable: the shared table/list shell for the content screens.
 DESIGN-PORTAL §6.4 (card table, 8px radius, 40px header, 44px+ rows) and §9
 (phones keep grow-left/trailing-right rows, never horizontal scroll).
-Scope and carve-outs: §14.1; Tasks keeps its own grouped list (§14.3).
+Scope and carve-outs: §14.3; Tasks keeps its own grouped list (§14.3).
 
 Props
   columns     ContentColumn[]: key, label, width?, align?, grow?,
@@ -18,20 +18,26 @@ Props
   cell        Snippet<[Row, ContentColumn]>: renders one cell's content.
               The table wraps it in the column's track, alignment and
               responsive classes.
-  head        optional snippet replacing the DEFAULT header cells,
-              rendered inside the kit's header band: the band keeps its
-              height, border, tone, sticky and grid tracks, the snippet
-              supplies one role="columnheader" cell per column. Photos
-              uses it for its 10px uppercase labels and its own sortable
-              CREATED cell with aria-sort.
+  head        optional snippet receiving the columns array, rendered
+              inside the kit's header band: the band keeps its height,
+              border, tone, sticky and grid tracks, the snippet supplies
+              one role="columnheader" cell per column. Taking the columns
+              (not a hand-written list) is the contract that keeps the
+              header from drifting off the grid. Photos uses it for its
+              10px uppercase labels and its own sortable CREATED cell
+              with aria-sort.
   headTone    'card' (default) or 'subtle': the header band's surface.
-              'subtle' is the Photos grammar (§14.1).
+              'subtle' is the Photos grammar (§14.3).
   footerTone  'card' (default) or 'subtle': the footer band's surface.
+  footerCompact
+              slim footer band (min-h-8, the Photos grammar) instead of
+              the default 44px pager strip.
   sortKey     the currently sorted column key, for the default header.
   sortDir     'asc' | 'desc', the direction of sortKey.
   onSort      (key) => void. On a sortable column this renders the
-              default header's sort button and its aria-sort. Without a
-              handler no button renders (no dead control).
+              default header's sort button (44px hit frame) and its
+              aria-sort. Without a handler no button renders (no dead
+              control).
   sticky      opt-in sticky header (lg:sticky lg:top-0) for pages that
               scroll the list inside a pane. The page owns the scroll
               container; the band carries its own surface so rows pass
@@ -98,9 +104,10 @@ reflows between states.
 		rowKey: (row: Row, index: number) => string;
 		label: string;
 		cell: Snippet<[Row, ContentColumn]>;
-		head?: Snippet;
+		head?: Snippet<[ContentColumn[]]>;
 		headTone?: 'card' | 'subtle';
 		footerTone?: 'card' | 'subtle';
+		footerCompact?: boolean;
 		sortKey?: string;
 		sortDir?: 'asc' | 'desc';
 		onSort?: (key: string) => void;
@@ -122,6 +129,7 @@ reflows between states.
 		head,
 		headTone = 'card',
 		footerTone = 'card',
+		footerCompact = false,
 		sortKey,
 		sortDir,
 		onSort,
@@ -171,7 +179,7 @@ reflows between states.
 				)}
 			>
 				{#if head}
-					{@render head()}
+					{@render head(columns)}
 				{:else}
 					{#each columns as column (column.key)}
 						{@const sortable = column.sortable === true && onSort !== undefined}
@@ -183,9 +191,11 @@ reflows between states.
 								: ''}"
 						>
 							{#if sortable}
+								<!-- touch-target: the 44px hit frame is an invisible overlay,
+								     the visible box stays the label's height (§5.5). -->
 								<button
 									type="button"
-									class="inline-flex items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
+									class="touch-target inline-flex items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
 									onclick={() => onSort?.(column.key)}
 								>
 									{column.label}
@@ -210,7 +220,9 @@ reflows between states.
 				<div
 					role="row"
 					class={cn(
-						'flex min-h-11 items-center gap-3 border-b px-4 py-2 last:rounded-b-lg lg:grid lg:grid-cols-[var(--cols)]',
+						// border-border is load-bearing: preflight paints bare border-b
+						// with currentColor, which would ink every separator.
+						'flex min-h-11 items-center gap-3 border-b border-border px-4 py-2 last:rounded-b-lg lg:grid lg:grid-cols-[var(--cols)]',
 						// Without a footer the last row closes against the card edge;
 						// its border would double with the card's own border there.
 						footer ? '' : 'last:border-b-0',
@@ -241,7 +253,9 @@ reflows between states.
 		{#if footer}
 			<div
 				class={cn(
-					'flex min-h-11 items-center justify-between gap-2 rounded-b-lg px-4',
+					'flex items-center justify-between gap-2 rounded-b-lg px-4',
+					// The pager strip is 44px; the Photos count band is the slim one.
+					footerCompact ? 'min-h-8' : 'min-h-11',
 					footerTone === 'subtle' && 'bg-muted'
 				)}
 			>

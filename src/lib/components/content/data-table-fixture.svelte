@@ -99,37 +99,38 @@
 	{/if}
 {/snippet}
 
-{#snippet photosHead()}
-	<div
-		role="columnheader"
-		class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
-	>
-		File
-	</div>
-	<div
-		role="columnheader"
-		class="min-w-0 text-right font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
-	>
-		Size
-	</div>
-	<div
-		role="columnheader"
-		aria-sort={photosDir === 'asc' ? 'ascending' : 'descending'}
-		class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
-	>
-		<button
-			type="button"
-			class="inline-flex items-center gap-1"
-			onclick={() => (photosDir = photosDir === 'asc' ? 'desc' : 'asc')}
+{#snippet photosHead(cols: ContentColumn[])}
+	{#each cols as column (column.key)}
+		<div
+			role="columnheader"
+			aria-sort={column.key === 'uploaded'
+				? photosDir === 'asc'
+					? 'ascending'
+					: 'descending'
+				: undefined}
+			class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase {column.align ===
+			'right'
+				? 'text-right'
+				: ''}"
 		>
-			Created
-			{#if photosDir === 'asc'}
-				<ArrowUpNarrowWide class="size-3" aria-hidden="true" />
+			{#if column.key === 'uploaded'}
+				<button
+					type="button"
+					class="touch-target inline-flex items-center gap-1"
+					onclick={() => (photosDir = photosDir === 'asc' ? 'desc' : 'asc')}
+				>
+					{column.label}
+					{#if photosDir === 'asc'}
+						<ArrowUpNarrowWide class="size-3" aria-hidden="true" />
+					{:else}
+						<ArrowDownWideNarrow class="size-3" aria-hidden="true" />
+					{/if}
+				</button>
 			{:else}
-				<ArrowDownWideNarrow class="size-3" aria-hidden="true" />
+				{column.label}
 			{/if}
-		</button>
-	</div>
+		</div>
+	{/each}
 {/snippet}
 
 {#snippet emptyActions()}
@@ -188,6 +189,7 @@
 		label="Photos"
 		headTone="subtle"
 		footerTone="subtle"
+		footerCompact
 		head={photosHead}
 		cell={photosCell}
 	>

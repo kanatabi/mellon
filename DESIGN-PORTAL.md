@@ -743,49 +743,123 @@ route or wire contract, and it does not delete the doctrine.
 
 ---
 
-## 14. Kit scope and carve-outs
+## 14. Full-matrix round (approved 2026-12-03)
 
-The shared list kit lives in `src/lib/components/content/`. This section records
-what each part owns and where a screen deliberately does not use it. A
-carve-out here is a scope line, not a backlog item: the kit is not expected to
-grow the carved-out shape.
+The shell round is complete at `feat/portal-redesign` `3e32904`. This round covers
+every remaining frame in the `.fig`.
 
-### 14.1 The table kit
+### 14.1 Scope
 
-`data-table.svelte` owns the card shell (8px radius, border, card surface), the
-header band, the rows and the footer strip. The header band has two grammars:
+- Desktop 1440×900 and 1024×768.
+- Tablet 768×1024.
+- Mobile 390×844.
+- Content desks, compose, diff, settings, flows, palette, theming, login/error/states.
+- Editor behavior changes where the design requires them.
+- No backend/API/schema/lumen changes; real data only; QA fixtures dev-only.
 
-- **The default:** 12px sentence-case labels on the card surface. A column with
-  `sortable` plus the table's `onSort` renders a sort button with `aria-sort`
-  (`sortKey`, `sortDir`). Posts, Users and Tags use this as-is.
-- **A page-owned `head` snippet** inside the kit's band, for headers with their
-  own label grammar. Photos is the reference use: a 40px `bg/subtle` band
-  (`headTone="subtle"`), 10px uppercase labels, and its own sortable CREATED
-  cell carrying `aria-sort`. Its footer rides the tinted band
-  (`footerTone="subtle"`).
+### 14.2 Screen inventory
 
-`role="table"` names only the header and the rows: the state snippets and the
-footer sit outside that role. Phones drop the header and every `hideOnMobile`
-column; rows keep the grow-left/trailing-right grammar (§9). The row click is
-pointer sugar; the keyboard path is the interactive control inside a cell. A
-selected-row wash re-asserts itself under the hover variant so hover cannot
-wash it out.
+Desktop `Screens` page:
 
-### 14.2 The list states
+| Section            | Frames                                                                                                                                                                              |
+| :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01 System & shell  | Home, Login, Login light, Error · Not found, States · lists, User menu, Snackbars                                                                                                   |
+| 02 Content         | Posts, Post detail, Compose Editor, Tags, Photos, Photos table, Photo detail, Photos upload, Compose tags, Compose published, Posts share, Posts diff markdown, Posts diff metadata |
+| 03 Vault           | Browse, Values, Diff, Values editing                                                                                                                                                |
+| 04 Tasks           | Tasks, Tasks all, Tasks detail, project settings, new project                                                                                                                       |
+| 05 Finance         | Overview, Budget, Expenses, Analysis, Accounts, Settings, plans, contributions, workspace menu, new workspace and dialogs                                                           |
+| 06 Admin           | Users, Users manage, new user, temp password                                                                                                                                        |
+| 07 Flows           | Dialogs, Notifications                                                                                                                                                              |
+| 09 Theming         | Home light/dark, Finance light/dark                                                                                                                                                 |
+| 10 Command palette | Commands, content, pages, all                                                                                                                                                       |
+| 11 Settings        | Profile, Appearance, Editor, Security, Scopes, Theme editor                                                                                                                         |
 
-`empty-state.svelte`, `loading-state.svelte` and `error-state.svelte` own the
-centered block grammar: a 16px title, a 13px description and page-owned
-actions. The copy is always the page's: empty says why and what to do next,
-loading names what is loading, error says what failed and what to do next.
-Relayed lumen copy renders verbatim; no diagnostics are invented.
+Mobile `Mobile` page:
 
-### 14.3 Tasks keeps its own grouped list
+Home, More, Login, Finance, Settings, Profile, Compose A write/keyboard, Compose B
+write/keyboard, Compose preview/settings/publish confirm/recovered/link sheet, Diff
+inline/metadata/conflict/empty, Posts, Post, Finance accounts, Tasks, Task detail,
+Vault Values, Compose tablet, 1024 shell.
 
-The Tasks screens are due-date grouped lists (OVERDUE, TODAY, THIS WEEK bands
-with checkboxes and per-row completion), not columnar tables. They stay on
-their own task-row components in `src/lib/components/tasks/`. `DataTable` is
-not required to grow group bands: a screen that needs grouped bands composes
-its own list, or one table per group.
+Keyboard, status bar and gesture bar are mock chrome. The app never draws them.
+
+### 14.3 Shared content kit
+
+Freeze the API before page branches:
+
+- `PageHeader`
+- `ContentToolbar`
+- `FilterChips`
+- `StatusBadge`
+- `DataTable`
+- `EmptyState`
+- `LoadingState`
+- `ErrorState`
+- `SectionCard`
+
+Pages consume these; only the kit branches edit `src/lib/components/content/**`.
+
+The table kit is frozen as follows (`data-table.svelte`):
+
+- Two header grammars. The default is the 12px sentence-case band on the card
+  surface; a `sortable` column plus the table's `onSort` renders a sort button
+  with a 44px hit frame and `aria-sort` (`sortKey`, `sortDir`). Posts, Users and
+  Tags use this as-is. The second is a page-owned `head` snippet that receives
+  the columns array inside the kit's band, so the header cannot drift off the
+  grid. Photos is the reference use: the 40px `bg/subtle` band
+  (`headTone="subtle"`), 10px uppercase labels, its own sortable CREATED cell
+  with `aria-sort`, and the slim tinted footer (`footerTone="subtle"`,
+  `footerCompact`).
+- `role="table"` names only the header and the rows: the state snippets and the
+  footer sit outside that role. Phones drop the header and every `hideOnMobile`
+  column; rows keep the grow-left/trailing-right grammar (§9). The row click is
+  pointer sugar; the keyboard path is the interactive control inside a cell. A
+  selected-row wash re-asserts itself under the hover variant so hover cannot
+  wash it out.
+- The list states own the centered block grammar: a 16px title, a 13px
+  description and page-owned actions. Empty says why and what to do next,
+  loading names what is loading, error says what failed and what to do next.
+  Relayed lumen copy renders verbatim; no diagnostics are invented.
+
+Tasks keeps its own due-date grouped list (OVERDUE, TODAY, THIS WEEK bands with
+checkboxes and per-row completion) in `src/lib/components/tasks/`: it is a list,
+not a columnar table. `DataTable` is not required to grow group bands; a screen
+that needs them composes its own list, or one table per group.
+
+### 14.4 Content desk grammar
+
+- Page header: title, subtitle, page actions on the right.
+- Toolbar: search, filters, sort; compact on desktop, wrapping/scrollable on mobile.
+- Table/list: title first, metadata second, status last; rows keep a 44px hit.
+- Empty/loading/error states are explicit.
+- No page-level Content tab row; the rail is the section navigation.
+
+### 14.5 Compose and diff
+
+Compose:
+
+- Inline title and subtitle; no separate modal.
+- Formatting toolbar templates only: bold, italic, H2, list, quote, link, image.
+- Link opens a small sheet above the OS keyboard.
+- Publish confirm lists changed metadata and points to the body diff.
+- Recovered banner is 84px: Review 36 visible, Restore 40, Discard quiet; 44px
+  hit frames.
+- The OS keyboard is never drawn.
+
+Diff:
+
+- Desktop keeps the split table.
+- Mobile uses one content column with two line-number bars, − / + rows, tinted
+  regions and gap bands.
+- Markdown, metadata, share, inline, conflict and empty are separate states.
+
+### 14.6 QA
+
+- Export the frame, capture the app at the same viewport, overlay/diff.
+- Check the state, not only the default screen.
+- Keyboard, focus, touch, labels and empty/error/loading.
+- No fake OS chrome; no fabricated data.
+- If a state needs unavailable data, stop and report; do not invent it.
 
 ---
 

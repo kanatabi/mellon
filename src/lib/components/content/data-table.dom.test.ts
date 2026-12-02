@@ -68,6 +68,16 @@ describe('the content data table', () => {
 		expect(template).toContain('--cols: minmax(0,1fr) 110px 110px 96px');
 	});
 
+	it('paints row separators with the border token, not currentColor', () => {
+		render(Fixture);
+		for (const row of [...dataRows('Posts'), ...dataRows('Quiet posts')]) {
+			expect(classes(row)).toContain('border-b');
+			// preflight defaults a bare border-b to currentColor; the token is
+			// the difference between a hairline and an ink rule
+			expect(classes(row)).toContain('border-border');
+		}
+	});
+
 	it('hides the header and the mobile-dropped column below lg', () => {
 		render(Fixture);
 		const header = headerRow('Posts');
@@ -216,7 +226,9 @@ describe('the content data table', () => {
 		const sorted = table('Sorted posts');
 		const updated = within(sorted).getByRole('columnheader', { name: /Updated/ });
 		expect(updated.getAttribute('aria-sort')).toBe('descending');
-		expect(within(updated).getByRole('button', { name: /Updated/ })).toBeTruthy();
+		const updatedButton = within(updated).getByRole('button', { name: /Updated/ });
+		// the 44px hit frame is the invisible overlay, not a taller button
+		expect(classes(updatedButton)).toContain('touch-target');
 		const title = within(sorted).getByRole('columnheader', { name: 'Title' });
 		expect(title.getAttribute('aria-sort')).toBe('none');
 		const status = within(sorted).getByRole('columnheader', { name: 'Status' });
@@ -226,7 +238,7 @@ describe('the content data table', () => {
 		expect(updated.getAttribute('aria-sort')).toBe('none');
 	});
 
-	it('renders a custom head inside the kit band with its own sort cell', async () => {
+	it('renders a custom head from the columns array inside the kit band', async () => {
 		render(Fixture);
 		const photos = table('Photos');
 		const head = headerRow('Photos');
@@ -237,19 +249,30 @@ describe('the content data table', () => {
 		// the subtle band (headTone="subtle")
 		expect(classes(head)).toContain('bg-muted');
 		expect(classes(head)).not.toContain('bg-card');
+		// labels and alignment arrive from the columns the snippet receives,
+		// so the header cannot drift off the grid
 		expect(within(photos).getAllByRole('columnheader')).toHaveLength(3);
+		const file = within(photos).getByRole('columnheader', { name: 'File' });
+		expect(classes(file)).toContain('uppercase');
+		const size = within(photos).getByRole('columnheader', { name: 'Size' });
+		expect(classes(size)).toContain('text-right');
 		const created = within(photos).getByRole('columnheader', { name: /Created/ });
 		expect(created.getAttribute('aria-sort')).toBe('descending');
-		expect(classes(created)).toContain('uppercase');
+		expect(classes(within(created).getByRole('button', { name: /Created/ }))).toContain(
+			'touch-target'
+		);
 		await fireEvent.click(within(created).getByRole('button', { name: /Created/ }));
 		expect(created.getAttribute('aria-sort')).toBe('ascending');
 	});
 
-	it('tints the footer band on tone', () => {
+	it('tints and slims the footer band on tone and compact', () => {
 		render(Fixture);
 		const photosFooter = within(cardOf('Photos')).getByText('2 images · 4.2 MB').closest('div')!;
 		expect(classes(photosFooter)).toContain('bg-muted');
+		expect(classes(photosFooter)).toContain('min-h-8');
+		expect(classes(photosFooter)).not.toContain('min-h-11');
 		const postsFooter = within(cardOf('Posts')).getByText('2 of 2').closest('div')!;
 		expect(classes(postsFooter)).not.toContain('bg-muted');
+		expect(classes(postsFooter)).toContain('min-h-11');
 	});
 });
