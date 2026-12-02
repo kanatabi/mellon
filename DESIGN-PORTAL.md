@@ -147,12 +147,12 @@ Light mode is the canonical design. Dark mode is a complete theme, not a filter.
 
 Secondary accents:
 
-| Token          | Value     | Use                          |
-| :------------- | :-------- | :--------------------------- |
-| `accent/blue`  | `#6366F1` | Posts                        |
-| `accent/teal`  | `#0D9488` | Photos, gallery-visible      |
-| `accent/amber` | `#D97706` | Drafts and secrets           |
-| `accent/slate` | `#64748B` | Settings, deliberately quiet |
+| Token          | Value     | Use                                                           |
+| :------------- | :-------- | :------------------------------------------------------------ |
+| `accent/blue`  | `#6366F1` | Posts                                                         |
+| `accent/teal`  | `#0D9488` | Photos, gallery-visible                                       |
+| `accent/amber` | `#D97706` | Drafts, secrets, overdue markers (shipped; see contrast debt) |
+| `accent/slate` | `#64748B` | Settings, deliberately quiet                                  |
 
 Rules:
 
@@ -182,10 +182,15 @@ Rules:
   below the 4.5:1 normal-text floor. The design value `#6A6578` reaches 4.7:1. Until
   the shipped token is darkened, do not treat metadata as body-size reading text and
   do not claim 4.5:1 for it.
-- `attention #AD4E08` is warning text and stays distinct from `accent/amber #D97706`
-  (a wayfinding hue). `positive #166534` is a design intent for success text; the
-  shipped CSS exposes `--diff-add #15803d` for diff content, not a general status
-  token.
+- **Second known contrast debt:** `accent/amber #D97706` is the shipped
+  wayfinding/overdue hue. On the white card surface it measures **~3.19:1**, below
+  the 4.5:1 normal-text floor; overdue labels and similar normal-size text use
+  `text-accent-amber`. Do not claim amber text is compliant. Reserve it for large
+  text, icons/markers, or darken the token.
+- `attention #AD4E08` remains the design warning-text token. It is distinct from
+  `accent/amber #D97706` and is not shipped as a CSS variable. `positive #166534` is
+  a design intent for success text; the shipped CSS exposes `--diff-add #15803d` for
+  diff content, not a general status token.
 
 ### 3.2 Type
 
@@ -327,8 +332,8 @@ rail is neutral.
 
 - The topbar is global chrome: the desktop left zone is empty (page context and
   breadcrumbs live in the page, following `DESIGN.md` §11.1); the mobile left zone
-  carries the `m;` brand. Search (`⌘K` on desktop), notifications and account sit on
-  the right.
+  carries the `m;` brand. The `⌘K` search is centered on desktop; notifications and
+  account sit on the right.
 - No page-level tabs live in the topbar. The rejected D direction must not reappear.
 - Breadcrumbs live in the page, following the existing app pattern (`DESIGN.md` §11.1).
 - Content screens use the page title, subtitle, filters and table. Do not add a dedicated
@@ -430,8 +435,9 @@ branch lands on `feat/portal-redesign` with the integration merge.
 
 ### 5.3 Mobile topbar and Finance
 
-- The mobile topbar's left zone carries the `m;` brand; search, notifications and
-  account sit on the right. Page context and breadcrumbs live in the page.
+- The mobile topbar's left zone carries the `m;` brand; the search icon,
+  notifications and account sit on the right. Page context and breadcrumbs live in
+  the page.
 - The More slot owns navigation; there is no second hamburger navigation door on mobile.
 - Finance has a horizontally scrollable top strip: Overview, Budget, Expenses, Analysis,
   Accounts, Settings.
@@ -591,8 +597,10 @@ states the rules, the audit records the pass.
 - Touch targets: 44px minimum in the mock, 48dp Android slop in production.
 - Contrast: normal text 4.5:1; large text 3:1; non-text 3:1. `ink/3` is not reading
   text. The shipped metadata token `--muted-foreground #6f6a80` on `bg/subtle` is
-  **4.37:1** — known contrast debt (design `ink/2 #6A6578` is 4.7:1). Do not claim
-  4.5:1 for metadata or use it for body-size reading text until the token is darkened.
+  **4.37:1** — known contrast debt (design `ink/2 #6A6578` is 4.7:1). The shipped
+  `accent/amber #D97706` on the white card is **~3.19:1**; overdue labels use it at
+  normal size — second known contrast debt. Do not claim 4.5:1 for either metadata
+  or amber text until the tokens are darkened.
 - Active state is never colour alone: shape, weight or underline accompanies it.
 - Sheets trap focus, close on Escape, restore focus.
 - `prefers-reduced-motion` disables the dock slide and other non-essential motion.
