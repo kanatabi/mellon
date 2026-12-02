@@ -12,7 +12,11 @@
 	import { toggleMode, setTheme, themeState } from '#lib/theme-state.svelte.ts';
 	import { THEMES } from '#lib/theme-registry.ts';
 	import { baseCommands, recentCommands, type Command } from '#lib/commands.ts';
-	import { destinationCommands, visibleDestinationGroups } from '#lib/destinations.ts';
+	import {
+		destinationCommands,
+		visibleDestinationGroups,
+		visibleRailGroups
+	} from '#lib/destinations.ts';
 	import { pageCommands } from '#lib/page-commands.svelte.ts';
 	import AppSidebar from './app-sidebar.svelte';
 	import type { LayoutProps } from './$types';
@@ -55,20 +59,31 @@
 
 	// The scope gate is shared with the rail: the destination table is the one
 	// truth, and the palette derives its `go to` rows from the SAME filtered
-	// groups. A row that answers 403 is never offered.
+	// groups. A row that answers 403 is never offered. The rail drops the
+	// palette-only rows (Configs, Compare) and consolidates Vault behind one
+	// door; the palette keeps the complete directory.
 	const held = (scope: string) => data.principal?.scopes?.includes(scope) ?? false;
 	const navGroups = $derived(visibleDestinationGroups(held));
+	const railGroups = $derived(visibleRailGroups(held));
+	/** Compose is a content action, not a destination: New post is offered
+	 *  only to principals who can manage content (DESIGN-PORTAL §4.1). The
+	 *  desktop rail will reuse this flag for its plus button. */
+	const canCompose = $derived(held('content:manage'));
 
 	const commands = $derived<Command[]>([
 		...destinationCommands(navGroups, (href) => void goto(href)),
 		...baseCommands,
-		{
-			id: 'action.new-post',
-			title: 'New post',
-			group: 'actions',
-			shortcut: 'n',
-			run: () => void goto('/posts/new')
-		},
+		...(canCompose
+			? [
+					{
+						id: 'action.new-post',
+						title: 'New post',
+						group: 'actions' as const,
+						shortcut: 'n',
+						run: () => void goto('/posts/new')
+					}
+				]
+			: []),
 		// Global toggles: the hint column shows CURRENT STATE — the palette
 		// answers "what mode am I in?" before you flip it (owner call).
 		stateToggle({
@@ -164,7 +179,7 @@
 	<!-- The rail: brand header, three wayfinding groups, footer collapse
 	     toggle. Below lg the block renders the same tree inside a left sheet
 	     (the hamburger's drawer, contract unchanged). -->
-	<AppSidebar groups={navGroups} onMobileClose={() => burger?.focus()} />
+	<AppSidebar groups={railGroups} onMobileClose={() => burger?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 		<!-- Top bar: three-zone flow grid (§11.1) — the centered ⌘K field

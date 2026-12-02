@@ -7,6 +7,9 @@
 
 	interface NavItem {
 		href: string;
+		/** The rail target when it differs from the palette target (Vault:
+		 *  rail `/configs`, palette `/configs/vault`). */
+		railHref?: string;
 		icon: typeof House;
 		label: string;
 		hue: string;
@@ -39,16 +42,18 @@
 		sidebar.setOpenMobile(false);
 	});
 
-	// The longest matching href is the active row: on /configs/compare the
-	// 'compare' item wins, not both it and 'configs' (startsWith alone would
-	// light two rows once destinations nest under destinations).
+	// The longest matching RAIL target is the active row: Vault's railHref is
+	// `/configs`, so it stays lit on `/configs/vault` and `/configs/compare`
+	// without a second slot (the palette-only rows never render here). With
+	// the old `href`, `/configs/vault` would light no row on the rail.
 	const activeHref = $derived.by(() => {
 		const p = page.url.pathname;
 		let best = '';
 		for (const g of groups)
 			for (const it of g.items) {
-				const hit = it.href === '/' ? p === '/' : p === it.href || p.startsWith(it.href + '/');
-				if (hit && it.href.length > best.length) best = it.href;
+				const href = it.railHref ?? it.href;
+				const hit = href === '/' ? p === '/' : p === href || p.startsWith(href + '/');
+				if (hit && href.length > best.length) best = href;
 			}
 		return best;
 	});
@@ -115,7 +120,8 @@
 					<Sidebar.GroupContent id={sectionId}>
 						<Sidebar.Menu class="gap-1">
 							{#each group.items as item (item.href)}
-								{@const current = activeHref === item.href}
+								{@const href = item.railHref ?? item.href}
+								{@const current = activeHref === href}
 								<Sidebar.MenuItem>
 									<!-- The anchor IS the menu button (child snippet): it receives
 								     the block's data-active + the tooltip trigger. The built-in
@@ -131,7 +137,7 @@
 										{#snippet child({ props })}
 											<a
 												{...props}
-												href={item.href}
+												{href}
 												aria-label={item.label}
 												aria-current={current ? 'page' : undefined}
 												style={current ? activeSkin(item.hue) : undefined}
