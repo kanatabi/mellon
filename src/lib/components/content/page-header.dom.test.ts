@@ -1,5 +1,6 @@
 // The page header primitive (DESIGN-PORTAL §4.3): title block left, actions
-// right, and the 390 stack — below `sm` the actions drop under the copy.
+// right, and the 390 row — the verb stays on the title row, never stacked
+// under the subtitle. The h1 is Inter; Fraunces is the wordmark's face.
 import { render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +15,7 @@ const crumb = createRawSnippet(() => ({
 }));
 
 describe('the page header', () => {
-	it('renders the h1, subtitle and eyebrow as the page title block', () => {
+	it('renders the page title as an Inter h1, not the brand face', () => {
 		const { getByRole, getByText } = render(PageHeader, {
 			props: {
 				title: 'Posts',
@@ -24,20 +25,26 @@ describe('the page header', () => {
 		});
 		const heading = getByRole('heading', { level: 1 });
 		expect(heading.textContent?.trim()).toBe('Posts');
-		expect(heading.className).toContain('font-brand');
+		expect(heading.className).toContain('text-2xl');
+		expect(heading.className).not.toContain('font-brand');
 		expect(getByText('Write, publish, and tend the blog.')).toBeTruthy();
 		expect(getByText('Content')).toBeTruthy();
 	});
 
-	it('stacks by default (390) and becomes a row from sm up', () => {
+	it('keeps the 390 header a row: actions sit beside the title, top-aligned', () => {
 		const { container } = render(PageHeader, {
-			props: { title: 'Posts', subtitle: 'x' }
+			props: { title: 'Dashboard', subtitle: 'x', actions }
 		});
-		const header = container.querySelector('header');
-		expect(header, 'the header element').toBeTruthy();
-		expect(header!.className).toContain('flex-col');
-		expect(header!.className).toContain('sm:flex-row');
-		expect(header!.className).toContain('sm:items-end');
+		const header = container.querySelector('header')!;
+		const copy = header.children[0];
+		const actionZone = header.children[1];
+		expect(header.className).toContain('flex-row');
+		expect(header.className).toContain('items-start');
+		expect(header.className).not.toContain('flex-col');
+		expect(header.className).toContain('justify-between');
+		expect(copy.className).toContain('min-w-0');
+		expect(actionZone.className).toContain('shrink-0');
+		expect(header.className).toContain('sm:items-end');
 	});
 
 	it('renders the crumb above the title and the actions after the title block', () => {

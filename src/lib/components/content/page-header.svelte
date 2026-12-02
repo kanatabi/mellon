@@ -4,13 +4,16 @@
 
 	/**
 	 * The page header (DESIGN-PORTAL §3.2/§4.3): the title block every screen
-	 * opens with. Title (24/34 Fraunces 600) and optional subtitle sit left;
-	 * the action snippet owns the right edge and bottom-aligns with the block
-	 * on desktop. Below `sm` the two stack (390 phone), so actions drop under
-	 * the copy instead of squeezing it. `crumb` is the in-page parent crumb
-	 * (SubCrumb) rendered above the title, never in the topbar (§11.1);
-	 * `eyebrow` is the optional quiet group label above the title. Title is
-	 * the page's single h1.
+	 * opens with. Title (24/34 Inter 600) and optional subtitle sit left; the
+	 * action snippet owns the right edge and stays on the title row at every
+	 * width (the 390 refs keep their verb beside the title, never under the
+	 * subtitle). Below `sm` the action zone is top-aligned with the title;
+	 * from `sm` it bottom-aligns with the copy block (§11.2). `crumb` is the
+	 * in-page parent crumb (SubCrumb) above the title, never in the topbar;
+	 * `eyebrow` is an optional group label kept for the page slices (none of
+	 * the current tables pass it). The title is the page's single h1, and the
+	 * face is Inter — Fraunces is reserved for the wordmark and the
+	 * login/setup headings (§11.2).
 	 */
 	interface Props {
 		title: string;
@@ -29,7 +32,7 @@
 
 <header
 	data-slot="page-header"
-	class={cn('flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4', className)}
+	class={cn('flex flex-row items-start justify-between gap-3 sm:items-end sm:gap-4', className)}
 >
 	<div class="flex min-w-0 flex-col gap-1">
 		{#if crumb}
@@ -44,7 +47,7 @@
 				{eyebrow}
 			</p>
 		{/if}
-		<h1 class="font-brand text-2xl leading-[34px] font-semibold tracking-tight text-foreground">
+		<h1 class="text-2xl leading-[34px] font-semibold tracking-tight text-foreground">
 			{title}
 		</h1>
 		{#if subtitle}
@@ -52,7 +55,7 @@
 		{/if}
 	</div>
 	{#if actions}
-		<div class="flex flex-wrap items-center gap-2">
+		<div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
 			{@render actions()}
 		</div>
 	{/if}

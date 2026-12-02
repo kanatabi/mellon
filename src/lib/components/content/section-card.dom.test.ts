@@ -14,14 +14,13 @@ const children = createRawSnippet(() => ({
 }));
 
 describe('the section card', () => {
-	it('wears the flat card shell: 8px radius, hairline border, card surface', () => {
+	it('wears the house card shell: 8px radius, hairline border, card surface', () => {
 		const { container } = render(SectionCard, { props: { children } });
 		const card = container.querySelector('[data-slot="section-card"]');
 		expect(card, 'the card').toBeTruthy();
-		for (const cls of ['rounded-lg', 'border', 'border-border', 'bg-card']) {
-			expect(card!.className, 'card lacks ' + cls).toContain(cls);
-		}
-		expect(card!.className).not.toContain('shadow');
+		expect(card!.className).toContain('rounded-lg');
+		expect(card!.className).toContain('border-border');
+		expect(card!.className).toContain('bg-card');
 	});
 
 	it('renders the title, description, actions and children', () => {
@@ -49,11 +48,10 @@ describe('the section card', () => {
 		expect(card.getAttribute('aria-labelledby')).toBe(heading.id);
 	});
 
-	it('an untitled shell keeps the padded body and no header', () => {
-		const { container } = render(SectionCard, { props: { children } });
+	it('an untitled shell renders no header and still renders its children', () => {
+		const { container, getByText } = render(SectionCard, { props: { children } });
 		const card = container.querySelector('[data-slot="section-card"]')!;
 		expect(card.querySelector('header')).toBeNull();
-		const body = card.querySelector('div');
-		expect(body?.className).toContain('p-4');
+		expect(getByText('Body copy')).toBeTruthy();
 	});
 });

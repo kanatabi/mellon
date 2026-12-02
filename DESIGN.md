@@ -576,17 +576,25 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   dedicated `--chrome` for the shell (rail + topbar + sheets) — chrome recedes,
   content floats. Token NAMES remain the earendil contract; the VALUES are
   mellon's by owner decision (light/dark parity still mandatory, every pixel).
-- **A hue cast, one hue one job:** `--brand` violet (published, primary verbs,
-  focus, dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
-  (photos / gallery-visible) · `--accent-amber` (drafts / secrets vault) ·
+- **A hue cast, one hue one job:** `--brand` violet (primary verbs, focus,
+  dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
+  (photos / gallery-visible) · `--accent-amber` (legacy drafts / secrets vault) ·
   `--accent-slate` (settings — deliberately quiet). Cast members sit at equal
   chroma/lightness so the family reads as one voice set.
 - **Where color may live:** nav icons (72% opacity at rest, full + `color-mix`
   wash when active), status tags, keys/chips pressed states, selection
   tints. **Where it may not:** body/label text wholesale, backgrounds en masse,
-  tables striped by hue. `red` remains EXCLUSIVELY destructive; green never;
-  statuses speak the cast (published violet / draft amber / unpublished
-  dashed-neutral).
+  tables striped by hue. `red` remains EXCLUSIVELY destructive.
+  **Status doctrine split (2026-12-03):** the redesigned content tables use the
+  content kit's `StatusBadge` — published/positive green dot, draft/attention
+  amber dot, unpublished/neutral quiet ink on `--muted` — and that badge is the
+  only place green is allowed. The dots use the shipped `--diff-add` and
+  `--accent-amber`, not the design's unshipped `positive #166534` /
+  `attention #AD4E08` cores (delta in `DESIGN-PORTAL.md` §3.1). The legacy
+  `StatusPill` keeps its original voice (published violet / draft amber /
+  unpublished dashed-neutral) on the editor and dashboard until those surfaces
+  are redesigned in their own slices; do not recolor one side without the
+  other.
 - **Global finish (2026-11-28):** `::selection` takes the brand at 30%,
   scrollbars are thin/neutral in every theme, and `color-scheme` follows the
   mode (native controls + browser UI). The users table carries the 40px row
