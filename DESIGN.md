@@ -541,12 +541,17 @@ checkbox fieldset now, 2026-11-24.)
 | **brand moments**    | **Fraunces**       | the `mellon;` wordmark, the login and setup headings — and nowhere else. The instrument is Inter; the author's voice belongs to the public site |
 | anything data-like   | **JetBrains Mono** | slugs, dates, readTime, tags, secret keys/versions/values, shortcut hints                                                                       |
 
-**Page-title scale (2026-11-27, the title round):** the top-level desks carry
-`text-3xl` (30px, Inter semibold) — Dashboard, Posts, Photos, Tags, Tasks, Secrets,
-Configs, Compare, Users. Settings sub-pages and entity headers use `text-2xl`
-(24px); only the login/setup brand moment keeps `text-4xl`. The action cluster
-sits on the title's baseline on desktop; on mobile the title and its primary
-verb share ONE row (top-aligned) — the verb never stacks under the subtitle.
+**Page-title scale (2026-12-03, the content-kit round):** the redesigned top-level
+pages carry `text-2xl` (24px, Inter semibold) — Dashboard, Posts, Photos, Tags,
+Tasks, Vault/Secrets, Configs, Compare and Users; the `.fig` and
+`DESIGN-PORTAL` §3.2 are the source. Settings sub-pages and entity headers share the
+same 24px; only the login/setup brand moment keeps `text-4xl`. The pre-redesign
+`text-3xl` (30px) title survives only on surfaces whose slice has not moved to the
+content kit (the Finance header keeps its 30px desktop title until that slice
+lands). The action cluster sits on the title's baseline on desktop; on mobile the
+title and its primary verb share ONE row (top-aligned) — the verb never stacks
+under the subtitle and never lands on the crumb row (the crumb is a separate line
+above the title row).
 **Mono is data, not voice** (2026-11-27, the second wave): values,
 identifiers, dates, counts, keys/paths, statuses and shortcut hints ride
 JetBrains Mono; descriptions, hints, empty states and dialog explanations

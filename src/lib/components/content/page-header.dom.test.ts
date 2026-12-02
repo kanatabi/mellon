@@ -1,6 +1,5 @@
-// The page header primitive (DESIGN-PORTAL §4.3): title block left, actions
-// right, and the 390 row — the verb stays on the title row, never stacked
-// under the subtitle. The h1 is Inter; Fraunces is the wordmark's face.
+// The page header primitive (DESIGN-PORTAL §4.3): the crumb sits above the
+// title row, the title row stays a row at 390, and the h1 is Inter.
 import { render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it } from 'vitest';
@@ -31,38 +30,62 @@ describe('the page header', () => {
 		expect(getByText('Content')).toBeTruthy();
 	});
 
-	it('keeps the 390 header a row: actions sit beside the title, top-aligned', () => {
+	it('keeps the 390 title row: actions beside the title, top-aligned', () => {
 		const { container } = render(PageHeader, {
 			props: { title: 'Dashboard', subtitle: 'x', actions }
 		});
-		const header = container.querySelector('header')!;
-		const copy = header.children[0];
-		const actionZone = header.children[1];
-		expect(header.className).toContain('flex-row');
-		expect(header.className).toContain('items-start');
-		expect(header.className).not.toContain('flex-col');
-		expect(header.className).toContain('justify-between');
+		const row = container.querySelector('[data-slot="page-header-row"]')!;
+		const copy = row.children[0];
+		const actionZone = row.querySelector('[data-slot="page-header-actions"]')!;
+		expect(row.className).toContain('flex-row');
+		expect(row.className).toContain('items-start');
+		expect(row.className).not.toContain('flex-col');
+		expect(row.className).toContain('justify-between');
 		expect(copy.className).toContain('min-w-0');
 		expect(actionZone.className).toContain('shrink-0');
-		expect(header.className).toContain('sm:items-end');
+		expect(row.className).toContain('sm:items-end');
+		expect(row.children[1]).toBe(actionZone);
 	});
 
-	it('renders the crumb above the title and the actions after the title block', () => {
+	it('puts the crumb above the title row and keeps title + actions in that row', () => {
 		const { container, getByRole, getByText } = render(PageHeader, {
-			props: { title: 'Profile', crumb, actions }
+			props: {
+				title: 'Values',
+				subtitle: 'lumen / production',
+				eyebrow: 'Vault',
+				crumb,
+				actions
+			}
 		});
-		const header = container.querySelector('header')!;
-		const copy = header.children[0];
-		const actionZone = header.children[1];
-		expect(copy.querySelector('nav')?.getAttribute('aria-label')).toBe('Breadcrumb');
-		expect(copy.querySelector('nav')?.textContent).toContain('Posts');
-		expect(getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Profile');
+		const header = container.querySelector('[data-slot="page-header"]')!;
+		const meta = header.querySelector('[data-slot="page-header-meta"]')!;
+		const row = header.querySelector('[data-slot="page-header-row"]')!;
+		const heading = getByRole('heading', { level: 1 });
+		const actionZone = row.querySelector('[data-slot="page-header-actions"]')!;
+
+		// order: crumb/eyebrow block first, title row second
+		expect(header.children[0]).toBe(meta);
+		expect(header.children[1]).toBe(row);
+		expect(meta.querySelector('nav')?.getAttribute('aria-label')).toBe('Breadcrumb');
+		expect(meta.textContent).toContain('Vault');
+		expect(meta.contains(heading)).toBe(false);
+		expect(row.contains(meta)).toBe(false);
+
+		// row membership: title and actions in the row, action beside the copy
+		expect(row.contains(heading)).toBe(true);
+		expect(row.contains(actionZone)).toBe(true);
+		expect(row.contains(meta.querySelector('nav'))).toBe(false);
+		const copy = heading.parentElement!;
+		expect(copy.contains(actionZone)).toBe(false);
+		expect(copy.children[0]).toBe(heading);
+		expect(copy.children[1].textContent).toContain('lumen / production');
 		expect(actionZone.contains(getByText('New post'))).toBe(true);
-		expect(copy.contains(getByText('New post'))).toBe(false);
 	});
 
 	it('renders no action zone when the snippet is absent', () => {
 		const { container } = render(PageHeader, { props: { title: 'Tags' } });
-		expect(container.querySelector('header')!.children).toHaveLength(1);
+		const row = container.querySelector('[data-slot="page-header-row"]')!;
+		expect(row.querySelector('[data-slot="page-header-actions"]')).toBeNull();
+		expect(row.children).toHaveLength(1);
 	});
 });
