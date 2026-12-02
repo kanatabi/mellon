@@ -35,9 +35,10 @@ destination is searchable and scope-gated, even when the rail consolidates it.
 - **Vault:** one rail door at `/configs` with Browse / Values / Compare tabs.
   `/configs/vault` and `/configs/compare` stay valid direct routes and palette
   destinations.
-- **Mobile:** one global five-slot dock (Home, Posts, Finance, Tasks, More) plus
-  the page-owned FAB. More opens the More sheet (Photos, Tags, Vault, Users when
-  held, Settings, Theme). Compose, the editor and the diff hide the dock.
+- **Mobile:** one global mobile dock of up to five, scope-filtered doors (Home and
+  More always; Posts, Finance, Tasks only when held) plus the page-owned FAB. More
+  opens the More sheet (Photos, Tags, Vault, Users when held, Settings, Theme).
+  Compose, the editor and the diff hide the dock.
 - **Finance:** views ride a horizontally scrollable top strip (Overview, Budget,
   Expenses, Analysis, Accounts, Settings); the workspace chip in the header
   opens the workspace sheet. There is no Finance-only bottom bar.
@@ -45,7 +46,8 @@ destination is searchable and scope-gated, even when the rail consolidates it.
 The rail and palette both read one destination table
 (`src/lib/destinations.ts`) and one scope gate. The palette is the complete
 directory (including Configs and Compare); the rail is the scoped subset, and
-the dock is the fixed five-door subset plus More.
+the dock is the same scope-filtered subset of up to five doors (More always
+present).
 
 ## When code lands
 

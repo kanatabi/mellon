@@ -17,7 +17,7 @@
 		 *  bearing bindable, and `bind:trigger={undefined}` throws
 		 *  `props_invalid_value` at hydration (the v4.0.0 production 500 —
 		 *  the same rule as Trigger's `ref = $bindable(null)`, which the
-		 *  shell's burger comment (+layout.svelte) already documents). */
+		 *  shell's More-slot binding (+layout.svelte) already documents). */
 		trigger?: HTMLElement | null;
 		children: Snippet;
 	}

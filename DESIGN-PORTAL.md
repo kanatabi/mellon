@@ -377,12 +377,18 @@ palette cannot disagree about what exists or who may see it.
 
 ### 5.1 Global dock
 
-The mobile shell has one global five-slot dock:
+The mobile shell has one global mobile dock of up to five doors:
 
 ```
 Home   Posts   Finance   Tasks   More
 ```
 
+- Five is the maximum, not a fixed set. Only the doors the principal can open render:
+  Posts needs `content:manage`, Finance any finance scope, Tasks any of
+  `tasks:create`/`tasks:update`/`tasks:manage`. Home and More always remain.
+- The scope gate is the rail's gate: the dock takes the SAME filtered destination table
+  (`visibleDestinationGroups` in `src/lib/destinations.ts`), never a second list. A
+  scoped-out door is absent, never a dead slot that redirects or 403s.
 - Fixed bottom, one floating layer, 16px radius.
 - Visible slots 44px; 48px hit slop on Android. Labels are 9px.
 - Active slot: a 44px square with a 10px radius in `accent/subtle`, icon and label in
@@ -403,11 +409,15 @@ Active map:
 | `/tasks`, `/tasks/*`                                                      | Tasks       |
 | `/photos`, `/tags`, `/configs`, `/configs/*`, `/admin/users`, `/settings` | More        |
 
-`/photos` and `/tags` are content projections but live under More because the five-slot
+On a route whose matching door is scoped out, no slot lights: the dock stays neutral
+rather than inventing a hidden door.
+
+`/photos` and `/tags` are content projections but live under More because the five-door
 dock cannot hold every destination. The rail on desktop can show them separately.
 
 Implementation: `src/lib/components/MobileDock.svelte` renders the dock;
-`src/lib/mobile-dock.ts` is the route contract (active slot + hidden focus screens);
+`src/lib/mobile-dock.ts` is the route contract (active slot, hidden focus screens and
+`visibleMobileDockSlots`, which maps the scope-filtered destination groups to doors);
 `src/lib/dock-fab.svelte.ts` is the page-owned FAB seam; the `(app)` layout owns the
 bottom reserve.
 
@@ -664,22 +674,22 @@ conflict. Do not silently invent a workaround.
 
 ## 11. Decisions and rejected directions
 
-| Decision                    | Result                                                                           |
-| :-------------------------- | :------------------------------------------------------------------------------- |
-| Rail direction              | **E · conservative rail**                                                        |
-| A · pinned launcher         | Rejected                                                                         |
-| B · command-first           | Rejected as the primary rail                                                     |
-| C · surfaces                | Rejected as the final rail                                                       |
-| D · page tabs               | Rejected; no page-level Content tabs                                             |
-| Vault                       | Combined: Browse / Values / Compare under one door                               |
-| Configs / Compare           | Palette and Vault internals; no rail slots                                       |
-| Mobile dock                 | Global five-slot dock with labels; More sheet; Finance views move to a top strip |
-| Shape                       | Desktop house language: 6 / 8 / 16; no pill factory                              |
-| Touch                       | 40 visible primary, 36 chips, 44 hit, 48dp Android slop                          |
-| Platform                    | Neutral: labels, safe areas, no fake OS chrome                                   |
-| Plus                        | 12px below the wordmark and above Home                                           |
-| Recovered banner            | 84px; Review 36, Restore 40, Discard text; 44 hit                                |
-| Status / gesture / keyboard | Mock chrome only; not app code                                                   |
+| Decision                    | Result                                                                                                   |
+| :-------------------------- | :------------------------------------------------------------------------------------------------------- |
+| Rail direction              | **E · conservative rail**                                                                                |
+| A · pinned launcher         | Rejected                                                                                                 |
+| B · command-first           | Rejected as the primary rail                                                                             |
+| C · surfaces                | Rejected as the final rail                                                                               |
+| D · page tabs               | Rejected; no page-level Content tabs                                                                     |
+| Vault                       | Combined: Browse / Values / Compare under one door                                                       |
+| Configs / Compare           | Palette and Vault internals; no rail slots                                                               |
+| Mobile dock                 | Global scope-filtered dock (up to five doors) with labels; More sheet; Finance views move to a top strip |
+| Shape                       | Desktop house language: 6 / 8 / 16; no pill factory                                                      |
+| Touch                       | 40 visible primary, 36 chips, 44 hit, 48dp Android slop                                                  |
+| Platform                    | Neutral: labels, safe areas, no fake OS chrome                                                           |
+| Plus                        | 12px below the wordmark and above Home                                                                   |
+| Recovered banner            | 84px; Review 36, Restore 40, Discard text; 44 hit                                                        |
+| Status / gesture / keyboard | Mock chrome only; not app code                                                                           |
 
 Known limits in the current `.fig`:
 
@@ -738,11 +748,11 @@ route or wire contract, and it does not delete the doctrine.
 This is the durable plan for the portal redesign round. It records branch ownership and
 the merge gate without committing the owner's local `PLAN.md`.
 
-State at promotion (2026-12-03): `feat/portal-redesign` is based on `ac99863`; the
-tokens, nav, platform, vault, desktop-rail, finance-tabs and mobile-dock branches are
-merged into it. `feat/portal-redesign-mobile-more` implements the More sheet at
-`d937214` and lands on `feat/portal-redesign` with the integration merge; this docs
-branch follows it.
+State at promotion (2026-12-03): `feat/portal-redesign` is at `cd23dbc`; the tokens,
+nav, platform, vault, desktop-rail, finance-tabs, mobile-dock, mobile-more and docs
+branches are merged into it. `feat/portal-redesign-final-fixes` follows `cd23dbc` with
+the dock scope gates, the stale rail paragraph and the final cleanups; it is not merged
+yet.
 
 | Branch                              | Owns                                                                                                                                            |
 | :---------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -755,6 +765,7 @@ branch follows it.
 | `feat/portal-redesign-mobile-dock`  | The global dock (`src/lib/components/MobileDock.svelte`), route contract (`src/lib/mobile-dock.ts`), FAB seam and shell reserve                 |
 | `feat/portal-redesign-mobile-more`  | The More sheet (`src/lib/components/MobileMoreSheet.svelte`): Content / Control plane / Admin / Settings / Theme, scope gating and focus return |
 | `feat/portal-redesign-docs`         | This document plus the `DESIGN.md`, `AGENTS.md` and `README.md` pointers. No runtime code.                                                      |
+| `feat/portal-redesign-final-fixes`  | Dock scope gates (`MobileDock.svelte`, `mobile-dock.ts`), the stale rail paragraph in `DESIGN.md` §11.1 and final cleanups.                     |
 
 Review and merge gate:
 
