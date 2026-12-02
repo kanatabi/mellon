@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	changedFieldNames,
 	fieldRows,
+	postMetaRows,
+	postRows,
 	splitMarkdown,
 	splitRegions,
 	toDraft,
@@ -172,5 +174,46 @@ describe('toDraft', () => {
 		const copy = toDraft(detail);
 		copy.tags.push('b');
 		expect(detail.tags).toEqual(['a']);
+	});
+});
+
+describe('postRows — the normalized model bridge (the full-matrix seam)', () => {
+	it('is the same LCS the legacy split walks, one normalized row per line', () => {
+		const rows = postRows(draft(), draft({ content: 'one\nTWO\nthree' }));
+		expect(rows.map((r) => [r.kind, r.marker, r.lnOld, r.lnNew, r.content])).toEqual([
+			['unchanged', '', 1, 1, 'one'],
+			['remove', '−', 2, null, 'two'],
+			['add', '+', null, 2, 'TWO'],
+			['unchanged', '', 3, 3, 'three']
+		]);
+	});
+});
+
+describe('postMetaRows — the metadata grain bridge', () => {
+	it('emits the rail fields minus the body, tags joined, the cover flagged', () => {
+		const pending = draft({ title: 'New', tags: ['x', 'y'], thumbnail: 'cover.jpg' });
+		const rows = postMetaRows(pending, draft());
+		expect(rows.map((r) => r.key)).toEqual([
+			'title',
+			'subtitle',
+			'preview',
+			'date',
+			'tags',
+			'thumbnail'
+		]);
+		expect(rows.some((r) => r.key === 'content')).toBe(false); // the body's home is the markdown body
+		expect(rows.find((r) => r.key === 'tags')).toMatchObject({
+			from: 'x',
+			to: 'x, y',
+			status: 'changed'
+		});
+		expect(rows.find((r) => r.key === 'thumbnail')).toMatchObject({
+			from: '',
+			to: 'cover.jpg',
+			status: 'changed',
+			thumb: true
+		});
+		expect(rows.filter((r) => r.status === 'unchanged')).toHaveLength(3); // subtitle, preview, date
+		expect(rows.every((r) => r.kind === 'meta')).toBe(true);
 	});
 });

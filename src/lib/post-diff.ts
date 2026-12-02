@@ -6,6 +6,7 @@
  * lumen holds post history. Everything offline-testable, like the house.
  */
 import { alignDiff, diffLines, type SplitRow } from './diff.ts';
+import { diffRows, metaRow, type DiffMetaRow, type DiffRow } from './diff-rows.ts';
 import type { PostDraft } from './api/types.ts';
 
 /** Field order = rail order. `slug` is absent: immutable after creation,
@@ -166,4 +167,27 @@ export function splitRegions(base: PostDraft, pending: PostDraft, context = 2): 
 	}
 	if (buf.length) regions.push({ kind: 'rows', rows: buf });
 	return regions;
+}
+
+// ── the full-matrix bridges (DESIGN-PORTAL §14.5) ────────────────────────────
+// The normalized row model (diff-rows.ts) is the seam the split and unified
+// bodies share; these two adapters are the POST domain's only door into it.
+// The legacy composers above stay: the shipped page still speaks SplitRow /
+// UnifiedLine, and its swap onto the bridges is the page-shell round's
+// move, not this core's.
+
+/** The markdown body over the raw content — the same LCS the legacy
+ *  splitMarkdown walks, one normalized row per line. */
+export function postRows(base: PostDraft, pending: PostDraft): DiffRow[] {
+	return diffRows(base.content, pending.content);
+}
+
+/** The metadata state's rows: the rail fields minus the body (its home is
+ *  the markdown body), tags comma-joined, the cover flagged `thumb` so the
+ *  field cards draw its image. Fixed-shape fields — the metadata grain
+ *  carries only unchanged/changed. */
+export function postMetaRows(pending: PostDraft, head: PostDraft): DiffMetaRow[] {
+	return METADATA_FIELDS.map(({ key, label }) =>
+		metaRow(key, label, fieldValue(head, key), fieldValue(pending, key), key === 'thumbnail')
+	);
 }
