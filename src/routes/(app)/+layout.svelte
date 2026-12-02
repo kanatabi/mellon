@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { navigating } from '$app/state';
-	import { Command as CommandIcon, Menu, Search } from 'lucide-svelte';
+	import { navigating, page } from '$app/state';
+	import { Command as CommandIcon, Search } from 'lucide-svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import Palette from '#lib/components/Palette.svelte';
 	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
@@ -19,6 +19,9 @@
 	} from '#lib/destinations.ts';
 	import { pageCommands } from '#lib/page-commands.svelte.ts';
 	import AppSidebar from './app-sidebar.svelte';
+	import MobileDock from '#lib/components/MobileDock.svelte';
+	import { setDockFab } from '#lib/dock-fab.svelte.ts';
+	import { isMobileDockHidden } from '#lib/mobile-dock.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -30,7 +33,18 @@
 	// HYDRATION — the throw lands inside the error-boundary render, and the
 	// client router then falls back to the ROOT boundary: the error page
 	// loses the shell (observed live, S2 round). null satisfies the contract.
-	let burger = $state<HTMLButtonElement | null>(null);
+	// This one belongs to the dock's More slot now: it is the only mobile
+	// navigation door, so the sheet returns focus here.
+	let moreButton = $state<HTMLButtonElement | null>(null);
+
+	// One registry per shell render (and per client navigation). Pages paint
+	// the FAB they own through this context; the chrome never guesses.
+	setDockFab();
+
+	// Focus screens hide the dock (Compose, editor, diff) and give its bottom
+	// reserve back to the page. Everything else keeps the reserve so the last
+	// row never sits under the dock.
+	const dockVisible = $derived(!isMobileDockHidden(page.url.pathname));
 
 	// Route-progress bar — ported from earendil's shell: a three-phase state
 	// machine (active sweep → guaranteed finishing beat → idle). Preloaded
@@ -177,16 +191,16 @@
 	<div class="route-progress" data-phase={barState} aria-hidden="true"></div>
 
 	<!-- The rail: brand header, three wayfinding groups, footer collapse
-	     toggle. Below lg the block renders the same tree inside a left sheet
-	     (the hamburger's drawer, contract unchanged). -->
-	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => burger?.focus()} />
+	     toggle. Below lg the block renders the same tree inside a left sheet,
+	     opened by the dock's More slot (the mobile sheet keeps its contract). -->
+	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => moreButton?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 		<!-- Top bar: three-zone flow grid (§11.1) — the centered ⌘K field
 		     reserves its space in the middle zone (absolute centering doesn't
 		     truncate siblings). Breadcrumbs live IN-PAGE (owner call
-		     2026-11-17). The hamburger is the block's Trigger wearing mellon's
-		     glyph: below lg it opens the sheet; at lg+ it never renders. -->
+		     2026-11-17). The mobile hamburger is gone: the dock's More slot
+		     owns navigation below lg (DESIGN-PORTAL §5.3). -->
 		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
 		     HERE (min-h, not h: the inset must add height, never squeeze the
 		     56px row). env() = 0 wherever the device reports no inset. -->
@@ -194,13 +208,15 @@
 			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-chrome px-4 safe-top lg:px-6"
 		>
 			<div class="col-start-1 flex min-w-0 items-center gap-1.5">
-				<Sidebar.Trigger
-					bind:ref={burger}
-					aria-label="Open navigation"
-					class="touch-target -ml-2 shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
+				<!-- Phones: the brand mark leads the topbar. Desktop keeps the
+				     rail's wordmark and leaves this zone empty. -->
+				<a
+					href="/"
+					aria-label="mellon dashboard"
+					class="touch-target -ml-1 flex h-11 items-center px-1 font-brand text-[22px] leading-none font-semibold tracking-tight lg:hidden"
 				>
-					<Menu class="size-5" />
-				</Sidebar.Trigger>
+					m<span class="text-brand">;</span>
+				</a>
 			</div>
 			<button
 				type="button"
@@ -242,10 +258,19 @@
 		     container, so sticky children keep working. S2/D9: rounded-lg —
 		     the doctrine ceiling; the drifted rounded-2xl + shadow-sm are gone
 		     (the border is the edge; a shadow would make the box an overlay). -->
-		<Sidebar.Inset>
+		<Sidebar.Inset
+			class={dockVisible ? 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))]' : undefined}
+		>
 			{@render children()}
 		</Sidebar.Inset>
 	</div>
+
+	<!-- The global mobile dock, one per shell. Hidden entirely on focus
+	     screens; on every other route it carries the five primary doors and
+	     the page-owned FAB. -->
+	{#if dockVisible}
+		<MobileDock bind:moreRef={moreButton} />
+	{/if}
 </Sidebar.Provider>
 
 {#if paletteOpen}

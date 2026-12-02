@@ -33,6 +33,7 @@
 	import { editField, vocabSubmenu } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import { parseDateExpr } from '#lib/date-expr.ts';
+	import { registerDockFab } from '#lib/dock-fab.svelte.ts';
 	import type { Command } from '#lib/commands.ts';
 	import type { PostStatus } from '#lib/api/types.ts';
 	import type { PageData } from './$types';
@@ -42,6 +43,12 @@
 	}
 
 	let { data }: Props = $props();
+
+	// The list keeps its desktop New Post button and hands the same action to
+	// the mobile dock's FAB, gated on content:manage exactly as the rail's
+	// Compose plus and the palette's New post row (DESIGN-PORTAL §4.1/§5.1).
+	const canManage = $derived(page.data?.principal?.scopes?.includes('content:manage') ?? false);
+	registerDockFab({ id: 'posts.new-post', label: 'New post', href: '/posts/new' }, () => canManage);
 
 	$effect(() => postsRail.init());
 
@@ -366,7 +373,7 @@
 					/>
 					<a
 						href="/posts/new"
-						class="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98]"
+						class="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] max-lg:hidden"
 					>
 						<Plus class="size-4" /> New Post
 					</a>

@@ -41,6 +41,7 @@
 	import WorkspaceSheet from '#lib/components/finance/WorkspaceSheet.svelte';
 	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
 	import StatCard from '#lib/components/finance/StatCard.svelte';
+	import { registerDockFab } from '#lib/dock-fab.svelte.ts';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
 	import { copyModeLabel } from '#lib/finance/labels.ts';
@@ -141,6 +142,18 @@
 		availableViews.some((item) => item.id === view) ? view : (availableViews[0]?.id ?? null)
 	);
 	const viewTitle = $derived(views.find((item) => item.id === effectiveView)?.label ?? 'Finance');
+
+	// The mobile FAB is the page's own Add expense action: same permission
+	// gate and same sheet as the desktop header button, so there is exactly
+	// one visible action per viewport (DESIGN-PORTAL §5.1).
+	const canAddExpense = $derived(
+		Boolean(selected?.permissions.expenseWrite) &&
+			availableViews.some((item) => item.id === 'expenses')
+	);
+	registerDockFab(
+		{ id: 'finance.add-expense', label: 'Add expense', onclick: addExpense },
+		() => canAddExpense
+	);
 	$effect(() => {
 		if (availableViews.length === 0) return;
 		if (availableViews.some((item) => item.id === view)) return;
@@ -1173,9 +1186,12 @@
 					{#if plansError}
 						<p class="max-w-56 text-[11px] text-danger">{plansError}</p>
 					{/if}
-					{#if selected.permissions.expenseWrite && availableViews.some((item) => item.id === 'expenses')}
-						<Button variant="primary" size="mobile" class="h-9 px-3" onclick={addExpense}
-							><Plus size={14} /> Add expense</Button
+					{#if canAddExpense}
+						<Button
+							variant="primary"
+							size="mobile"
+							class="h-9 px-3 max-lg:hidden"
+							onclick={addExpense}><Plus size={14} /> Add expense</Button
 						>
 					{/if}
 				</div>
