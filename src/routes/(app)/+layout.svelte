@@ -191,8 +191,9 @@
 	<div class="route-progress" data-phase={barState} aria-hidden="true"></div>
 
 	<!-- The rail: brand header, three wayfinding groups, footer collapse
-	     toggle. Below lg the block renders the same tree inside a left sheet,
-	     opened by the dock's More slot (the mobile sheet keeps its contract). -->
+	     toggle. Below lg AppSidebar renders the More bottom sheet instead,
+	     opened by the dock's More slot (Ctrl+B still toggles the same
+	     sidebar-context state, so the shortcut keeps its mobile behavior). -->
 	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => moreButton?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
