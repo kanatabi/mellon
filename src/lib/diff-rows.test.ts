@@ -101,7 +101,7 @@ describe('pairRows — the split table’s visual pairing', () => {
 });
 
 describe('collapseRegions — the Changed-only composition', () => {
-	it('stamps kept context lines and collapses the silence between regions', () => {
+	it('stamps kept context lines; a lone region bands nothing and the edges stay silent', () => {
 		const base = 'l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9';
 		const rows = collapseRegions(diffRows(base, base.replace('l4', 'EDIT')), 2);
 		// one region: l2 l3 l4(-/+) l5 l6 — the kept unchanged lines are CONTEXT
@@ -153,15 +153,26 @@ describe('collapseRegions — the Changed-only composition', () => {
 });
 
 describe('diffStats — the furniture’s counts', () => {
-	it('counts adds, dels and change REGIONS (blocks, not collapsed groups)', () => {
-		// the shipped page's fixture: a middle edit plus a trailing token
+	it('counts adds, dels and the regions the Changed-only view SHOWS', () => {
+		// the shipped page's fixture: a middle edit plus a trailing token —
+		// two collapsed regions (a band between the kept windows)
 		const base = 'l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9';
 		const after = base.replace('l4', 'EDITED') + '\n\nasdkjasdkj';
 		expect(diffStats(diffRows(base, after))).toEqual({ adds: 3, dels: 1, regions: 2 });
-		// two edits close together: one collapsed group can hold TWO regions
-		const near = diffRows(base, base.replace('l3', 'A').replace('l5', 'B'));
-		expect(diffStats(near)).toEqual({ adds: 2, dels: 2, regions: 2 });
+		// far-apart edits: two regions, the view bands the silence between
+		const far = diffRows(base, base.replace('l1', 'ONE').replace('l8', 'EIGHT'));
+		expect(diffStats(far)).toEqual({ adds: 2, dels: 2, regions: 2 });
 		expect(diffStats(diffRows(base, base))).toEqual({ adds: 0, dels: 0, regions: 0 });
+	});
+
+	it('near edits merge into ONE region — the count never overcounts the view', () => {
+		// two edits two lines apart: context 2 keeps their windows touching,
+		// collapseRegions paints ONE region, and the stat agrees
+		const base = 'l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9';
+		const near = diffRows(base, base.replace('l3', 'A').replace('l5', 'B'));
+		expect(diffStats(near)).toEqual({ adds: 2, dels: 2, regions: 1 });
+		// and it stays honest at a tighter context, where the view splits them
+		expect(diffStats(near, 0)).toEqual({ adds: 2, dels: 2, regions: 2 });
 	});
 });
 

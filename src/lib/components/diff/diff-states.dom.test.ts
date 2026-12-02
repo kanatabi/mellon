@@ -56,6 +56,38 @@ describe('DiffMetaCards — the metadata grain, stacked', () => {
 		expect(cards.getAllByText('unchanged')).toHaveLength(3);
 	});
 
+	it('a CHANGED card keeps the del/add grammar: tinted blocks, red/green ink', () => {
+		render(Fixture);
+		const cards = state('meta');
+		const title = cards.getByText('title').closest('article') as HTMLElement;
+		expect(title.classList.contains('opacity-60')).toBe(false);
+		const blocks = title.querySelectorAll(':scope > div');
+		expect(blocks[0].classList.contains('bg-diff-del/15')).toBe(true); // saved block
+		expect(blocks[1].classList.contains('bg-diff-add/15')).toBe(true); // pending block
+		expect(cards.getByText('A post').classList.contains('text-diff-del')).toBe(true);
+		expect(cards.getByText('A renamed post').classList.contains('text-diff-add')).toBe(true);
+	});
+
+	it('an UNCHANGED card never wears the change grammar — dim, not red/green', () => {
+		render(Fixture);
+		const cards = state('meta');
+		// subtitle is identical on both sides; Hide unchanged is off by default,
+		// so the card is reachable and must not fake an edit
+		const subtitle = cards.getByText('subtitle').closest('article') as HTMLElement;
+		expect(subtitle.classList.contains('opacity-60')).toBe(true); // the same-row dim
+		for (const block of subtitle.querySelectorAll(':scope > div')) {
+			expect(block.classList.contains('bg-diff-del/15')).toBe(false);
+			expect(block.classList.contains('bg-diff-add/15')).toBe(false);
+		}
+		const values = subtitle.querySelectorAll('p');
+		expect(values).toHaveLength(2);
+		for (const value of values) {
+			expect(value.classList.contains('text-diff-del')).toBe(false);
+			expect(value.classList.contains('text-diff-add')).toBe(false);
+			expect(value.classList.contains('text-muted-foreground')).toBe(true);
+		}
+	});
+
 	it('the cover card draws the pending thumbnail and keeps the value verbatim', () => {
 		render(Fixture);
 		const cards = state('meta');
@@ -68,13 +100,15 @@ describe('DiffMetaCards — the metadata grain, stacked', () => {
 		expect(cover.textContent).toContain('https://cdn.example/cover.jpg');
 	});
 
-	it('tags render comma-joined, and an absent value is the em dash placeholder', () => {
+	it('tags render comma-joined; an absent value is the em dash placeholder', () => {
 		render(Fixture);
 		const cards = state('meta');
 		const tags = cards.getByText('tags').closest('article') as HTMLElement;
 		expect(tags.textContent).toContain('estate, infra');
-		// the subtitle row is unchanged with empty values on both sides
-		const subtitle = cards.getByText('subtitle').closest('article') as HTMLElement;
-		expect(subtitle.textContent).toContain('sub');
+		// preview is empty on both sides — the placeholder, never a bare void
+		const preview = cards.getByText('preview').closest('article') as HTMLElement;
+		const values = preview.querySelectorAll('p');
+		expect(values).toHaveLength(2);
+		for (const value of values) expect(value.textContent).toBe('—');
 	});
 });

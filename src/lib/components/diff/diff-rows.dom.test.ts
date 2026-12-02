@@ -15,16 +15,17 @@ function body(id: string) {
 }
 
 describe('DiffRowsSplit — the desktop split body', () => {
-	it('renders an unchanged line on BOTH panes, each with its own number', () => {
+	it('renders an unchanged line on BOTH panes of the same row', () => {
 		render(Fixture);
 		const split = body('split-full');
-		// l0 exists on the old pane and the new pane of the same row
+		// l0 exists on the old pane and the new pane of one row, each pane
+		// carrying its own number bar (both are line 1 here; the model's
+		// two-bar grammar is pinned by the pure suite)
 		expect(split.getAllByText('l0')).toHaveLength(2);
 		const cells = split
 			.getAllByText('l0')
-			.map((n) => n.closest('div'))
+			.map((n) => n.closest('[role="cell"]'))
 			.filter(Boolean) as HTMLElement[];
-		// each pane's cell carries its own number bar
 		expect(cells[0]?.textContent).toContain('1');
 		expect(cells[1]?.textContent).toContain('1');
 	});
@@ -53,6 +54,51 @@ describe('DiffRowsSplit — the desktop split body', () => {
 		expect(collapsed.getAllByText('l2')).toHaveLength(2);
 		expect(collapsed.queryByText('l0')).toBeNull();
 		expect(collapsed.queryByText('l1')).toBeNull();
+	});
+});
+
+describe('DiffRowsSplit — the split body’s table semantics (DESIGN-PORTAL §8)', () => {
+	it('is a named role=table whose two columns carry the pane header names', () => {
+		render(Fixture);
+		const split = body('split-full');
+		const table = split.getByRole('table');
+		expect(table.getAttribute('aria-label')).toBe('Body diff');
+		// the columns are named once, in the header rowgroup — the shell's
+		// VISIBLE pane headers are the sighted echo of these names
+		const groups = split.getAllByRole('rowgroup');
+		expect(groups).toHaveLength(2);
+		const headers = within(groups[0]).getAllByRole('columnheader');
+		expect(headers.map((h) => h.textContent)).toEqual(['saved (head)', 'pending']);
+		expect(within(groups[0]).getAllByRole('row')).toHaveLength(1);
+		// the body rowgroup holds rows and cells only — no headers drift into it
+		expect(within(groups[1]).queryByRole('columnheader')).toBeNull();
+	});
+
+	it('every visual row is a row of two cells, old pane first', () => {
+		render(Fixture);
+		const split = body('split-full');
+		const rows = split.getAllByRole('row');
+		// 12 pair rows (the fixture's full pairing) + the header row
+		expect(rows).toHaveLength(13);
+		const bodyRows = rows.filter((r) => r.querySelectorAll('[role="cell"]').length > 0);
+		expect(bodyRows).toHaveLength(12);
+		for (const row of bodyRows) {
+			const cells = row.querySelectorAll(':scope > [role="cell"]');
+			expect(cells).toHaveLength(2);
+			// the divider rides the OLD pane only — column one, always first
+			expect(cells[0].classList.contains('border-r')).toBe(true);
+			expect(cells[1].classList.contains('border-r')).toBe(false);
+		}
+	});
+
+	it('a gap band rides as an announced single-cell row, not skipped furniture', () => {
+		render(Fixture);
+		const collapsed = body('split-collapsed');
+		const band = collapsed.getByText('⋯ 1 unchanged line');
+		const row = band.closest('[role="row"]') as HTMLElement;
+		expect(row).toBeTruthy();
+		expect(row.querySelectorAll(':scope > [role="cell"]')).toHaveLength(1);
+		expect(row.querySelector('[role="cell"]')?.textContent).toContain('⋯ 1 unchanged line');
 	});
 });
 

@@ -163,24 +163,33 @@ export function collapseRegions(rows: DiffRow[], context = 2): DiffRow[] {
 }
 
 /** The counts the diff furniture quotes: additions, deletions, and the
- *  change REGIONS — maximal runs of add/remove rows (two edits five lines
- *  apart are two regions even when one collapsed block shows both). */
-export function diffStats(rows: DiffRow[]): { adds: number; dels: number; regions: number } {
+ *  change REGIONS the Changed-only view SHOWS — anchors within
+ *  2·context+1 of each other keep into ONE region (their kept windows
+ *  touch, no band between), the same grouping collapseRegions paints, so
+ *  the number beside the body agrees with what the eye counts there.
+ *  Raw change blocks would disagree whenever two near edits merge into
+ *  one region — the number must never overcount the view. */
+export function diffStats(
+	rows: DiffRow[],
+	context = 2
+): { adds: number; dels: number; regions: number } {
 	let adds = 0;
 	let dels = 0;
-	let regions = 0;
-	let inBlock = false;
-	for (const row of rows) {
-		if (row.kind === 'add' || row.kind === 'remove') {
-			if (row.kind === 'add') adds++;
-			else dels++;
-			if (!inBlock) {
-				regions++;
-				inBlock = true;
-			}
-		} else {
-			inBlock = false;
+	const anchors: number[] = [];
+	rows.forEach((row, i) => {
+		if (row.kind === 'add') {
+			adds++;
+			anchors.push(i);
+		} else if (row.kind === 'remove') {
+			dels++;
+			anchors.push(i);
 		}
+	});
+	let regions = 0;
+	let prev = -1;
+	for (const i of anchors) {
+		if (prev < 0 || i - prev > 2 * context + 1) regions++;
+		prev = i;
 	}
 	return { adds, dels, regions };
 }

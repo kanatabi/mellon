@@ -18,6 +18,11 @@
 	 * Brand marks: the five glyphs the frame specifies (simple-icons), as
 	 * inline paths — vendored CC0 shapes (simple-icons v13.0.0), no runtime
 	 * dependency, `fill="currentColor"` so they ride the theme ink.
+	 *
+	 * Hit frames: the frame draws compact chips (Copy 22px, the close 32,
+	 * the native row 30) — desktop-popover geometry. §8 still wants 44px
+	 * touch targets, so each sub-44 control stretches its hit frame with
+	 * an invisible ::before; the visible shape stays the frame's.
 	 */
 	interface Props {
 		/** The shared post's title — the popover's subject line. */
@@ -117,7 +122,7 @@
 				type="button"
 				aria-label="Close share"
 				onclick={onclose}
-				class="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				class="relative grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors before:absolute before:inset-x-[-6px] before:inset-y-[-6px] before:content-[''] hover:bg-accent/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 			>
 				<X class="size-3.5" aria-hidden="true" />
 			</button>
@@ -130,7 +135,7 @@
 		<button
 			type="button"
 			onclick={() => void copy()}
-			class="h-[22px] shrink-0 rounded border border-border bg-card px-2 text-[8px] font-medium text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			class="relative h-[22px] shrink-0 rounded border border-border bg-card px-2 text-[8px] font-medium text-foreground transition-colors before:absolute before:inset-x-[-10px] before:inset-y-[-11px] before:content-[''] hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			{copyState === 'copied' ? 'Copied' : copyState === 'blocked' ? 'Blocked' : 'Copy'}
 		</button>
@@ -161,7 +166,7 @@
 		<button
 			type="button"
 			onclick={() => void nativeShare()}
-			class="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card text-[10px] font-medium text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			class="relative flex h-[30px] w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card text-[10px] font-medium text-foreground transition-colors before:absolute before:inset-x-0 before:inset-y-[-7px] before:content-[''] hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<Share2 class="size-3" aria-hidden="true" />
 			Native share…
