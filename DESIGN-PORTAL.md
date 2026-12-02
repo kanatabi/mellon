@@ -191,13 +191,22 @@ Rules:
   `accent/amber #D97706` and is not shipped as a CSS variable. `positive #166534` is
   a design intent for success text; the shipped CSS exposes `--diff-add #15803d` for
   diff content, not a general status token.
+- **Status-badge delta (2026-12-03):** the content kit's `StatusBadge` maps
+  published/positive to the shipped `--diff-add #15803d` and draft/attention to
+  `--accent-amber #D97706`. The design cores (`positive #166534`,
+  `attention #AD4E08`) are not shipped CSS variables, so the dot is the **nearest
+  shipped hue, not byte-equal**. The pill surface is `bg/subtle` on desktop and
+  tone-tinted below `lg` (the phone reference); its label stays ink until a
+  compliant tone-text token ships, unlike the reference's tone-coloured label.
+  The legacy editor/dashboard `StatusPill` keeps violet published until its
+  slice moves to the kit (the split is recorded in `DESIGN.md` §11.3).
 
 ### 3.2 Type
 
 | Role          | Family                 | Size / line | Weight |
 | :------------ | :--------------------- | ----------: | -----: |
 | Wordmark      | Fraunces               |     28 / 34 |    600 |
-| Page title    | Fraunces               |     24 / 34 |    600 |
+| Page title    | Inter                  |     24 / 34 |    600 |
 | Section title | Inter                  |     14 / 20 |    600 |
 | Body          | Inter                  |     13 / 18 |    400 |
 | Body strong   | Inter                  |     13 / 18 |    500 |
@@ -530,7 +539,11 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 ### 6.3 Chips and badges
 
 - Interactive filter chips: 36px visible, 8px radius, 44px hit.
-- Status badges: small pill with a dot or label, 18-22px; not a button.
+- Status badges: small pill with a dot or label, 18-22px; not a button. Desktop
+  keeps the neutral `bg/subtle` surface; below `lg` the pill surface carries the
+  tone (the phone reference). The label stays ink; the dot marks the state.
+  `unpublished`/`neutral` may use the quiet ink. The users table's dot+label state
+  is the same primitive's `plain` variant, not a second badge.
 - Pin chips: quiet surface, 8px radius.
 - Do not put a decorative dot in a badge. The dot marks a real state.
 

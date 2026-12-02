@@ -541,12 +541,17 @@ checkbox fieldset now, 2026-11-24.)
 | **brand moments**    | **Fraunces**       | the `mellon;` wordmark, the login and setup headings — and nowhere else. The instrument is Inter; the author's voice belongs to the public site |
 | anything data-like   | **JetBrains Mono** | slugs, dates, readTime, tags, secret keys/versions/values, shortcut hints                                                                       |
 
-**Page-title scale (2026-11-27, the title round):** the top-level desks carry
-`text-3xl` (30px, Inter semibold) — Dashboard, Posts, Photos, Tags, Tasks, Secrets,
-Configs, Compare, Users. Settings sub-pages and entity headers use `text-2xl`
-(24px); only the login/setup brand moment keeps `text-4xl`. The action cluster
-sits on the title's baseline on desktop; on mobile the title and its primary
-verb share ONE row (top-aligned) — the verb never stacks under the subtitle.
+**Page-title scale (2026-12-03, the content-kit round):** the redesigned top-level
+pages carry `text-2xl` (24px, Inter semibold) — Dashboard, Posts, Photos, Tags,
+Tasks, Vault/Secrets, Configs, Compare and Users; the `.fig` and
+`DESIGN-PORTAL` §3.2 are the source. Settings sub-pages and entity headers share the
+same 24px; only the login/setup brand moment keeps `text-4xl`. The pre-redesign
+`text-3xl` (30px) title survives only on surfaces whose slice has not moved to the
+content kit (the Finance header keeps its 30px desktop title until that slice
+lands). The action cluster sits on the title's baseline on desktop; on mobile the
+title and its primary verb share ONE row (top-aligned) — the verb never stacks
+under the subtitle and never lands on the crumb row (the crumb is a separate line
+above the title row).
 **Mono is data, not voice** (2026-11-27, the second wave): values,
 identifiers, dates, counts, keys/paths, statuses and shortcut hints ride
 JetBrains Mono; descriptions, hints, empty states and dialog explanations
@@ -576,17 +581,25 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   dedicated `--chrome` for the shell (rail + topbar + sheets) — chrome recedes,
   content floats. Token NAMES remain the earendil contract; the VALUES are
   mellon's by owner decision (light/dark parity still mandatory, every pixel).
-- **A hue cast, one hue one job:** `--brand` violet (published, primary verbs,
-  focus, dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
-  (photos / gallery-visible) · `--accent-amber` (drafts / secrets vault) ·
+- **A hue cast, one hue one job:** `--brand` violet (primary verbs, focus,
+  dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
+  (photos / gallery-visible) · `--accent-amber` (legacy drafts / secrets vault) ·
   `--accent-slate` (settings — deliberately quiet). Cast members sit at equal
   chroma/lightness so the family reads as one voice set.
 - **Where color may live:** nav icons (72% opacity at rest, full + `color-mix`
   wash when active), status tags, keys/chips pressed states, selection
   tints. **Where it may not:** body/label text wholesale, backgrounds en masse,
-  tables striped by hue. `red` remains EXCLUSIVELY destructive; green never;
-  statuses speak the cast (published violet / draft amber / unpublished
-  dashed-neutral).
+  tables striped by hue. `red` remains EXCLUSIVELY destructive.
+  **Status doctrine split (2026-12-03):** the redesigned content tables use the
+  content kit's `StatusBadge` — published/positive green dot, draft/attention
+  amber dot, unpublished/neutral quiet ink on `--muted` — and that badge is the
+  only place green is allowed. The dots use the shipped `--diff-add` and
+  `--accent-amber`, not the design's unshipped `positive #166534` /
+  `attention #AD4E08` cores (delta in `DESIGN-PORTAL.md` §3.1). The legacy
+  `StatusPill` keeps its original voice (published violet / draft amber /
+  unpublished dashed-neutral) on the editor and dashboard until those surfaces
+  are redesigned in their own slices; do not recolor one side without the
+  other.
 - **Global finish (2026-11-28):** `::selection` takes the brand at 30%,
   scrollbars are thin/neutral in every theme, and `color-scheme` follows the
   mode (native controls + browser UI). The users table carries the 40px row
