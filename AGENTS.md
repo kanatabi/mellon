@@ -37,7 +37,9 @@ workspace-wide non-negotiables.
 1. `git log --oneline -15` — recent themes (upstream split, pin-lock, the estate
    matrix).
 2. **`DESIGN.md`** — §2 doctrine, §6 route table (incl. §6.1 secrets control
-   plane), §8/§9 wire contracts, §11 shell + view anatomy.
+   plane), §8/§9 wire contracts, §11 shell + view anatomy. Its visual companion
+   is [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md): tokens, Rail E, the Vault surface,
+   the global dock + More sheet, responsive rules and the visual QA gate.
 3. Code spine: `src/routes/(app)/` shell (+layout) → per-route `+page.server.ts` →
    `src/lib/api/` (`fetch-adapter.ts` maps every `AdminApi` method 1:1 onto §8/§9)
    → `src/lib/components/`.
@@ -81,6 +83,10 @@ still feeds both planes (single-binary dev shape); unset everywhere falls back t
   `pinned at vN — unpin first`). Never paraphrase or "improve" the wire.
 - **Markdown stack is bundled + lazy-loaded** on purpose — one broken chunk once
   killed the ENTIRE relay; keep that chunk boundary when touching imports.
+- **Portal visual spec:** [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md) is the visual
+  contract for the redesigned shell (tokens, Rail E, Vault, dock + More sheet,
+  responsive and visual QA). Where it and `DESIGN.md` §11 disagree on the
+  redesign, DESIGN-PORTAL wins; doctrine, routes and wire stay `DESIGN.md`'s.
 - **Keyboard-first** (§2.4): anything reachable by mouse is reachable by keyboard;
   no hover-only affordances.
 - Validation rules the relay renders (pin locks, CAS 409s, key-set mirror
@@ -95,7 +101,8 @@ Conventional Commits; club related changes into one commit, no micro-commits.
 commit per round (`git merge --squash <branch>` + one commit); never
 fast-forward a branch merge, never rebase.**
 `PLAN.md` is the owner's local-only journal: gitignored, never committed, never
-recreated in Git.
+recreated in Git. Portal redesign branches merge into `feat/portal-redesign`
+after a fresh reviewer's pass, with `--no-ff` and no squash (merge commits kept).
 
 ## 7. Context sync (workspace rule, 2026-11-15)
 

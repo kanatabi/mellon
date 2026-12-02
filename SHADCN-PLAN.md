@@ -8,6 +8,10 @@ is committed with the slice, so the ledger is the audit trail.
 > Not to be confused with `PLAN.md`: that name is reserved for the owner's
 > local-only journal (gitignored, never committed — AGENTS §1/§6).
 
+> **Navigation note (2026-12-03):** the mobile navigation is the global
+> `MobileDock` plus the More sheet ([`DESIGN-PORTAL.md`](DESIGN-PORTAL.md) §5).
+> The `Sidebar.Trigger` items below are history, not the current mobile door.
+
 ## How to work this plan
 
 - **One slice = one branch, merged into the INTEGRATION branch.**
