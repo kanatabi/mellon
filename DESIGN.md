@@ -14,7 +14,15 @@ env/secret management. It is a UI — the only server it ever talks to is
 > backend stays behind the relay — **lumen/Meilisearch/Bao have no public address, ever**.
 > "Speak, friend, and enter" still holds; the friend just arrived over TLS now.
 
-Status: **design only** — implementation not started. Conventions (git discipline, gates,
+> **Portal visual contract:** [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md) is the promoted
+> visual specification for the redesigned shell (tokens, Rail E, the combined Vault
+> surface, the global mobile dock and More sheet, responsive behaviour and visual QA).
+> This file stays the code, route and wire contract; DESIGN-PORTAL §12 states the
+> precedence.
+
+Status: **living contract** — the doctrine, route table and wire contracts remain
+binding; the redesigned visual layer is specified in
+[`DESIGN-PORTAL.md`](DESIGN-PORTAL.md). Conventions (git discipline, gates,
 branch-per-milestone, pinned versions) are inherited from `earendil`.
 
 ---
@@ -422,6 +430,10 @@ The brief: _"like any other CMS, but simple and modern."_ The resolution: earend
 editorial artifact; mellon is an **instrument**. Not its antithesis — the same maker's
 tool, a different posture. Every rule below serves that sentence.
 
+The redesigned visual layer — tokens, Rail E, the Vault surface, the mobile dock and
+More sheet — is specified in [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md). Where a rule below
+predates the portal redesign, DESIGN-PORTAL wins.
+
 ### 11.1 The shell
 
 ```
@@ -460,7 +472,7 @@ starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
 **Breadcrumbs live IN-PAGE, not in the topbar** (owner call 2026-11-17): the
-topbar's left zone is the hamburger's home below `lg` and empty at desktop — the
+topbar's left zone is the brand mark's home below `lg` and empty at desktop — the
 ⌘K field stays dead-center via the three-zone grid. Only SUB-pages carry a crumb,
 rendered above the title block and naming only the PARENT (the title itself is
 the current crumb — showing it twice is noise): the post editor (`posts ›`, the
@@ -488,22 +500,23 @@ holds: arrows rove, Enter selects, Esc closes, focus returns to the trigger.
 (The users-page ROLE field died with the RBAC spine — the grant is a
 checkbox fieldset now, 2026-11-24.)
 
-- **Left nav**: grouped sections — Content (dashboard · posts · photos · tags),
-  Control plane (configs · vault · compare), Admin (users, users:manage
+- **Left nav**: the Rail E groups — Home (unlabeled), Content (posts · photos · tags),
+  Tools (tasks · finance), Control plane (vault) and Admin (users, users:manage
   scope-holders — the RBAC spine). Section
   labels are mono, uppercase, `text-xs tracking-widest`, one hue per destination
   (§11.3). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
-  is gone — a hamburger in the topbar slides the same menu in as a left drawer**
-  (X/Esc/backdrop dismiss, closes on navigation). The drawer is wayfinding only —
-  identity, Settings, theme and sign-out live in the account menu (§11.1 top bar).
+  is gone — the global dock's More slot opens the More sheet** (X/Esc/backdrop
+  dismiss, closes on navigation; DESIGN-PORTAL §5.1-§5.2). The sheet is wayfinding
+  only — identity, Settings, theme and sign-out live in the account menu (§11.1 top
+  bar). The dock and its More sheet are the mobile navigation.
   **The rail's footer carries exactly one row: the collapse toggle** (owner call
   2026-11-16, current-GitLab grammar) — a labeled nav-row ("Collapse sidebar") when
   expanded, icon + tooltip ("Expand sidebar") when collapsed, same slot in both
   states; the brand owns the header row alone. Collapsed rail icons get CSS tooltips
   on hover AND focus-visible — `aria-label`s stay regardless (the a11y-trap lesson:
   nothing fades into an unfocusable blank).
-- **Top bar**: a three-zone flow grid — context left (hamburger below `lg`, then the
-  breadcrumb, truncating BEFORE the middle zone), the **⌘K affordance centered** (a
+- **Top bar**: a three-zone flow grid — context left (brand mark below `lg`; empty at
+  desktop), the **⌘K affordance centered** (a
   VS Code/Raycast convention — the shell _advertises_ the keyboard-first promise
   rather than burying it; it reserves its space, never floats over content), and
   right: the **account avatar** (owner amendment 2026-11-16 — the identity dot left
@@ -557,7 +570,7 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
 
 - **Whisper-indigo neutrals:** the whole surface scale is zinc shifted a hair
   toward indigo (`--background/--card/--muted/--border/--accent`), plus a
-  dedicated `--chrome` for the shell (rail + topbar + drawer) — chrome recedes,
+  dedicated `--chrome` for the shell (rail + topbar + sheets) — chrome recedes,
   content floats. Token NAMES remain the earendil contract; the VALUES are
   mellon's by owner decision (light/dark parity still mandatory, every pixel).
 - **A hue cast, one hue one job:** `--brand` violet (published, primary verbs,
@@ -799,18 +812,18 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   in `PlanDialog`; expense create/edit lives in `ExpenseDialog` (desktop
   dialog, mobile bottom Sheet) opened by New expense or the header/FAB
   action. The workspace selector is the themed Select in the desktop
-  sub-sidebar; on mobile the dock avatar (left cap) opens `WorkspaceSheet`
-  (switch, Workspace settings, New workspace) and `CreateWorkspaceSheet`
-  performs creation inline — no route through Settings. Plan/period are
-  separate; portal shape and mono money grammar hold. **M8 UI**: a generic
-  `AppTabBar` (fixed bottom, safe-area padding), hidden at `lg`; mobile renders
-  it as a floating dock — workspace avatar cap, four icon destinations
-  (Overview/Budget/Expenses/Analysis), a sliding active pill and a separate
-  raised Create FAB gated on a readable+writable Add expense. Settings is
-  reached through the avatar's workspace sheet, not an icon slot. The finance
-  header keeps its 24px title on mobile while desktop keeps the
+  sub-sidebar; on mobile the Finance header's workspace chip opens
+  `WorkspaceSheet` (switch, Workspace settings, New workspace) and
+  `CreateWorkspaceSheet` performs creation inline — no route through Settings.
+  Plan/period are separate; portal shape and mono money grammar hold. **M8 UI**:
+  Finance views ride `FinanceTabs`, a horizontally scrollable top strip; the
+  global mobile `MobileDock` is the only bottom navigation (DESIGN-PORTAL
+  §5.1/§5.3). The old Finance-only bottom dock is gone: Settings is a Finance
+  view inside the strip, the page-owned FAB carries Add expense when
+  readable+writable, and the strip scrolls instead of squeezing the action.
+  The finance header keeps its 24px title on mobile while desktop keeps the
   sub-sidebar/30px title.
-  Cards stack and the section reserves tab-bar space. **M11 visuals:** Overview
+  Cards stack and the section reserves dock space. **M11 visuals:** Overview
   and Analysis use custom SVG rings and 4px bars (no chart library) — the
   plan budget ring with pace, cash-vs-debt, the plan funding target with
   milestone copy/dots, workspace savings and per-plan spend bars, and
@@ -826,14 +839,14 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   dialogs plus rich cards; Budget uses stat cards, collapsible sub-items and
   one-click money saves; finance money fields use `MoneyInput` (text, no
   stepper); labels never expose wire enums; Generate periods is gone from
-  Budget; the mobile dock is icon-only with a sliding active pill, avatar cap
-  and a separate raised FAB; ring values are centered with captions outside.
+  Budget; the global mobile dock is icon-only with a separate page-owned FAB
+  (DESIGN-PORTAL §5.1); ring values are centered with captions outside.
   M13 adds fixed table column widths (`colgroup` + `table-fixed`), clipped cells
   with titles, a 760px table floor, ghost auto-width money fields in Budget, and
-  an auto-fit Accounts card grid. The workspace avatar opens
+  an auto-fit Accounts card grid. The Finance header's workspace chip opens
   WorkspaceSheet/CreateWorkspaceSheet; sub-items animate with a grid-rows panel;
   Plan settings refreshes the CURRENT plan instead of reselecting. M14 aligns the
-  dock/FAB centers and reserves 7rem of mobile content bottom space behind a bottom
+  dock/FAB centers and reserves mobile content bottom space behind a bottom
   fade; the workspace sheet uses an inset visible border; stat cards scale instead
   of truncating; the Budget allocation table scrolls horizontally with a sticky
   category column; Expenses toolbar controls share h-9. M15 switches Budget

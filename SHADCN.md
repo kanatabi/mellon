@@ -17,6 +17,11 @@
 > Until then: no cross-links from DESIGN.md or AGENTS.md, because an experiment
 > that edits the constitution stops being an experiment.
 
+> **Navigation superseded (2026-12-03):** the mobile navigation is now the global
+> `MobileDock` plus its More sheet ([`DESIGN-PORTAL.md`](DESIGN-PORTAL.md)
+> §5.1-§5.2), not the sidebar trigger/sheet. The component-layer rules below
+> remain the experiment's record.
+
 ---
 
 ## 0. Why we are doing this

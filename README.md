@@ -10,14 +10,40 @@ management for the cluster — one keyboard-first web app, talking only to
 > remains break-glass.
 
 Read [`DESIGN.md`](DESIGN.md) first — the doctrine section is
-load-bearing (UI-only, no credentials, relay-forwards-never-decides). The
-working guide for agents is [AGENTS.md](AGENTS.md).
+load-bearing (UI-only, no credentials, relay-forwards-never-decides). The visual
+contract for the redesigned shell is [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md):
+tokens, Rail E, the combined Vault surface, the mobile dock and More sheet,
+responsive behaviour and the visual QA gate. The working guide for agents is
+[AGENTS.md](AGENTS.md).
 
 The landing view (`/`) is the **widget home** — a per-user customizable
 canvas (the Grafana custom-grid model). Adding a widget = one folder +
 one registry line: the walkthrough is the omicron runbook's
 [ch. 15](https://github.com/kanatabi/omicron/blob/main/runbook/15-portal-widgets.md),
 the contract is [`DESIGN.md`](DESIGN.md) §11.4.
+
+## Routes and shell
+
+The command palette (<kbd>⌘K</kbd>) remains the **complete directory**: every
+destination is searchable and scope-gated, even when the rail consolidates it.
+
+- **Desktop rail (E):** Home; Content (Posts, Photos, Tags); Tools (Tasks,
+  Finance); Control plane (Vault); Admin (Users, `users:manage`). Compose
+  (`/posts/new`) is the plus under the wordmark and appears only with
+  `content:manage`. Settings lives in the account menu, not the rail.
+- **Vault:** one rail door at `/configs` with Browse / Values / Compare tabs.
+  `/configs/vault` and `/configs/compare` stay valid direct routes and palette
+  destinations.
+- **Mobile:** one global five-slot dock (Home, Posts, Finance, Tasks, More) plus
+  the page-owned FAB. More opens the More sheet (Photos, Tags, Vault, Users when
+  held, Settings, Theme). Compose, the editor and the diff hide the dock.
+- **Finance:** views ride a horizontally scrollable top strip (Overview, Budget,
+  Expenses, Analysis, Accounts, Settings); the workspace chip in the header
+  opens the workspace sheet. There is no Finance-only bottom bar.
+
+The rail and palette both read one destination table
+(`src/lib/destinations.ts`), so a door the rail hides is never offered by
+<kbd>⌘K</kbd>; the dock is the fixed five-door subset plus More.
 
 ## When code lands
 
