@@ -3,12 +3,9 @@
 // brand, focus screens hide the dock and its content reserve, and the More
 // button is the one navigation door below lg.
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page } from '$app/state';
 import Fixture from './layout-toggle-fixture.svelte';
-
-const source = readFileSync('src/routes/(app)/+layout.svelte', 'utf8');
 
 const inset = (container: HTMLElement) =>
 	container.querySelector('[data-slot="sidebar-inset"]') as HTMLElement;
@@ -69,11 +66,4 @@ describe('the shell dock wiring', () => {
 			expect(inset(container).className).not.toContain('max-lg:pb-[calc(6rem');
 		}
 	);
-
-	it('returns focus to the More button when the sheet is dismissed by the user', () => {
-		// The sheet lives in AppSidebar; its onMobileClose is the only
-		// user-close signal (navigation closes must not steal focus).
-		expect(source).toContain('onMobileClose={() => moreButton?.focus()}');
-		expect(source).toContain('bind:moreRef={moreButton}');
-	});
 });

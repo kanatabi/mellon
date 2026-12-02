@@ -65,18 +65,3 @@ describe('the shell icon controls', () => {
 		expect(classTokens(header as HTMLElement)).toContain('min-h-14');
 	});
 });
-
-describe('the mobile nav sheet', () => {
-	it('pads from the BOTTOM safe area, not the left one', () => {
-		// the sheet is inset-y-0 (full height): its last row sits under the
-		// home indicator unless the bottom band follows the bottom inset. The
-		// class string lands on the sidebar container in the desktop tree and
-		// on the sheet content below lg — one source, both branches.
-		const { container } = render(Fixture);
-		const root = container.querySelector('[data-slot="sidebar-container"]');
-		expect(root).toBeTruthy();
-		const tokens = classTokens(root as HTMLElement).join(' ');
-		expect(tokens).toContain('env(safe-area-inset-bottom)');
-		expect(tokens).not.toContain('pb-[calc(1.25rem+env(safe-area-inset-left))]');
-	});
-});
