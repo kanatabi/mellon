@@ -163,7 +163,7 @@
 </script>
 
 <svelte:head>
-	<title>Compare · Configs · mellon</title>
+	<title>Compare · Vault · mellon</title>
 </svelte:head>
 
 <section class="flex flex-col gap-4">
@@ -181,7 +181,7 @@
 			href="/configs/vault?app={data.app}&env={data.env}"
 			class="self-start rounded-md border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground md:self-auto"
 		>
-			← editor
+			← Values
 		</a>
 	</div>
 

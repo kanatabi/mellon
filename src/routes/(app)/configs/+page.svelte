@@ -36,26 +36,18 @@
 </script>
 
 <svelte:head>
-	<title>Configs · mellon</title>
+	<title>Browse · Vault · mellon</title>
 </svelte:head>
 
 <section class="flex flex-col gap-5">
-	<div class="flex flex-wrap items-end justify-between gap-4">
-		<div class="flex flex-col gap-1">
-			<h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight">
-				<LayoutGrid class="size-5 text-muted-foreground" aria-hidden="true" />
-				Secrets summary
-			</h1>
-			<p class="text-xs leading-relaxed text-muted-foreground">
-				{apps.length} apps · {data.rows.length} paths — versions, pins, key counts; values stay in Bao
-			</p>
-		</div>
-		<a
-			href="/configs/vault"
-			class="self-start rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-		>
-			← Vault
-		</a>
+	<div class="flex flex-col gap-1">
+		<h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight">
+			<LayoutGrid class="size-5 text-muted-foreground" aria-hidden="true" />
+			Secrets summary
+		</h1>
+		<p class="text-xs leading-relaxed text-muted-foreground">
+			{apps.length} apps · {data.rows.length} paths — versions, pins, key counts; values stay in Bao
+		</p>
 	</div>
 
 	<div class="overflow-x-auto rounded-lg border border-border bg-card">
