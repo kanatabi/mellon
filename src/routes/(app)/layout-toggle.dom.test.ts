@@ -6,6 +6,9 @@
 // the second click"). This drives the REAL layout's footer toggle and
 // asserts one click = one flip, in both directions, with persistence
 // following every click.
+//
+// Rail E (DESIGN-PORTAL §4.1) starts the nav rail COLLAPSED on a fresh visit,
+// so the first click here EXPANDS — the second collapses again.
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
@@ -17,20 +20,25 @@ function railState(): string | undefined {
 }
 
 describe('the rail toggle loop (one click, one flip)', () => {
-	it('flips on EVERY click and persists each time', async () => {
+	it('starts collapsed, then flips on EVERY click and persists each time', async () => {
 		const { getByRole } = render(Fixture);
-		const toggle = getByRole('button', { name: 'Collapse sidebar' });
 
-		// click 1 — collapse, immediately
-		toggle.click();
-		await tick();
+		// fresh visit: the design's 56px rail
 		expect(railState()).toBe('collapsed');
 		expect(navRail.collapsed).toBe(true);
 
-		// click 2 — expand again (the bug left this click doing nothing)
-		toggle.click();
+		// click 1 — expand, immediately
+		getByRole('button', { name: 'Expand sidebar' }).click();
 		await tick();
 		expect(railState()).toBe('expanded');
 		expect(navRail.collapsed).toBe(false);
+		expect(localStorage.getItem('mellon.rail.nav')).toBe('0');
+
+		// click 2 — collapse again (the bug left the second click doing nothing)
+		getByRole('button', { name: 'Collapse' }).click();
+		await tick();
+		expect(railState()).toBe('collapsed');
+		expect(navRail.collapsed).toBe(true);
+		expect(localStorage.getItem('mellon.rail.nav')).toBe('1');
 	});
 });

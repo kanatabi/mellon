@@ -4,9 +4,12 @@ import { browser } from '$app/env';
  * Collapsible-rail state (DESIGN §11.1): every sidebar — the left nav and the
  * right rails on posts/editor — folds to the side and remembers it. Pure
  * client preference (localStorage, not a cookie): nothing server-side reads
- * it, so it must not ride request state. Initial value is expanded; the real
- * value is adopted on mount before paint-sensitive code runs — a one-frame
- * widening is invisible next to the width transition itself.
+ * it, so it must not ride request state.
+ *
+ * The NAV rail starts COLLAPSED (DESIGN-PORTAL §4.1: the 1440 and 1024
+ * screens are the 56px rail; expanded is a deliberate 240px state). The
+ * other rails keep starting expanded. A stored preference still wins on
+ * mount; with no stored key the default above stands.
  *
  * Lesson (2026-11-08): init/toggle are arrow-bound fields, NOT prototype
  * methods — the markup passes them by reference (`onclick={rail.toggle}`),
@@ -16,7 +19,9 @@ class Rail {
 	collapsed = $state(false);
 
 	init = () => {
-		if (browser) this.collapsed = localStorage.getItem(`mellon.rail.${this.key}`) === '1';
+		if (!browser) return;
+		const stored = localStorage.getItem(`mellon.rail.${this.key}`);
+		if (stored !== null) this.collapsed = stored === '1';
 	};
 
 	toggle = () => {
@@ -35,10 +40,15 @@ class Rail {
 		if (browser) localStorage.setItem(`mellon.rail.${this.key}`, this.collapsed ? '1' : '0');
 	};
 
-	constructor(private key: string) {}
+	constructor(
+		private key: string,
+		defaultCollapsed = false
+	) {
+		this.collapsed = defaultCollapsed;
+	}
 }
 
-export const navRail = new Rail('nav');
+export const navRail = new Rail('nav', true);
 export const postsRail = new Rail('posts');
 export const photosRail = new Rail('photos');
 export const editorRail = new Rail('editor');
