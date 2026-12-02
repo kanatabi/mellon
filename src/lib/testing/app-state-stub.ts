@@ -22,6 +22,10 @@ export async function invalidateAll() {}
 export async function invalidate() {}
 export async function goto() {}
 export function beforeNavigate() {}
+// Finance view changes ride pushState/replaceState; the DOM harness has no
+// router history, so they are quiet no-ops (the page's view state carries).
+export function pushState() {}
+export function replaceState() {}
 
 // $app/forms — the enhance stub passes the action through untouched (the
 // dialog tests don't submit).

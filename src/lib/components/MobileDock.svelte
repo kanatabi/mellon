@@ -33,14 +33,17 @@
 </script>
 
 <!-- One floating layer (DESIGN-PORTAL §3.5): the dock and its context FAB.
-     The outer nav is pointer-transparent so the transparent gutter never
-     steals taps from the page; only the controls are hit targets. -->
-<nav
-	aria-label="Mobile navigation"
+     The outer frame is pointer-transparent so the transparent gutter never
+     steals taps from the page; only the dock and FAB are hit targets. The
+     FAB is a sibling of the nav, not a child: navigation semantics stay the
+     dock's alone. -->
+<div
+	data-dock-frame
 	class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden"
 >
 	<div class="pointer-events-auto flex items-end gap-3">
-		<div
+		<nav
+			aria-label="Mobile navigation"
 			data-dock
 			class="flex h-14 items-center rounded-2xl border border-border bg-card p-1.5 shadow-lg"
 		>
@@ -51,7 +54,7 @@
 						data-dock-slot={item.id}
 						aria-current={active === item.id ? 'page' : undefined}
 						class="{slotClass} touch-target {active === item.id
-							? 'bg-brand/10 text-brand'
+							? 'bg-accent-subtle text-brand'
 							: 'text-muted-foreground hover:text-foreground'}"
 					>
 						<item.icon class="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
@@ -67,7 +70,7 @@
 						aria-current={active === item.id ? 'page' : undefined}
 						onclick={() => sidebar.setOpenMobile(true)}
 						class="{slotClass} touch-target {active === item.id
-							? 'bg-brand/10 text-brand'
+							? 'bg-accent-subtle text-brand'
 							: 'text-muted-foreground hover:text-foreground'}"
 					>
 						<item.icon class="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
@@ -75,7 +78,7 @@
 					</button>
 				{/if}
 			{/each}
-		</div>
+		</nav>
 
 		{#if fab}
 			<!-- A separate FAB, never a notch in the dock: 52px, 14px radius,
@@ -103,4 +106,4 @@
 			{/if}
 		{/if}
 	</div>
-</nav>
+</div>

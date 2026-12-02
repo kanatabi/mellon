@@ -12,14 +12,21 @@
 		collapsible = 'offcanvas',
 		class: className,
 		children,
+		/** Forwarded to the mobile sheet's focus scope. The shell uses it to
+		 *  take over close restoration (preventDefault + focus its own More
+		 *  trigger); on navigation closes the shell leaves restoration alone. */
+		onCloseAutoFocus,
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		side?: 'left' | 'right';
 		variant?: 'sidebar' | 'floating' | 'inset';
 		collapsible?: 'offcanvas' | 'icon' | 'none';
 		/** A2: forwarded to the mobile `Sheet.Root` — mellon returns focus to
-		 *  the hamburger when the USER closes the sheet (X / Esc / backdrop). */
+		 *  the dock's More trigger when the USER closes the sheet (X / Esc /
+		 *  backdrop). */
 		onOpenChange?: (open: boolean) => void;
+		/** Bits UI's close-auto-focus hook on the mobile sheet. */
+		onCloseAutoFocus?: (event: Event) => void;
 	} = $props();
 
 	const sidebar = useSidebar();
@@ -43,6 +50,7 @@
 			data-sidebar="sidebar"
 			data-slot="sidebar"
 			data-mobile="true"
+			{onCloseAutoFocus}
 			class={cn(
 				'w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden',
 				className

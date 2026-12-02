@@ -42,7 +42,7 @@ describe('the mobile dock anatomy', () => {
 
 	it('uses the designed floating shape: 16px dock, hairline, 44px slots, 9px labels', () => {
 		render(Fixture);
-		const bar = dock().querySelector('[data-dock]') as HTMLElement;
+		const bar = dock();
 
 		expect(bar.className).toContain('rounded-2xl');
 		expect(bar.className).toContain('border-border');
@@ -61,8 +61,10 @@ describe('the mobile dock anatomy', () => {
 
 	it('sits above the safe-area inset and only exists below lg', () => {
 		render(Fixture);
-		expect(dock().className).toContain('lg:hidden');
-		expect(dock().className).toContain('env(safe-area-inset-bottom)');
+		const frame = dock().closest('[data-dock-frame]') as HTMLElement;
+		expect(frame).toBeTruthy();
+		expect(frame.className).toContain('lg:hidden');
+		expect(frame.className).toContain('env(safe-area-inset-bottom)');
 	});
 });
 
@@ -88,7 +90,7 @@ describe('the dock active map', () => {
 			(id) => slot(id).getAttribute('aria-current') === 'page'
 		);
 		expect(lit).toEqual([active]);
-		expect(slot(active).className).toContain('bg-brand/10');
+		expect(slot(active).className).toContain('bg-accent-subtle');
 		expect(slot(active).className).toContain('text-brand');
 	});
 
@@ -135,8 +137,10 @@ describe('the route-owned FAB', () => {
 		expect(fab.className).toContain('size-[52px]');
 		expect(fab.className).toContain('rounded-[14px]');
 		expect(fab.className).toContain('bg-brand');
-		// separate from the dock, one gap to its right
+		// separate from the dock, one gap to its right, and outside the nav
+		// landmark: navigation semantics belong to the five slots alone
 		expect(fab.closest('[data-dock]')).toBeNull();
+		expect(fab.closest('nav')).toBeNull();
 		expect(fab.parentElement?.className).toContain('gap-3');
 	});
 
@@ -150,7 +154,7 @@ describe('the route-owned FAB', () => {
 
 	it('paints no FAB when the route registers none', () => {
 		render(Fixture);
-		expect(dock().querySelector('[data-dock-fab]')).toBeNull();
+		expect(document.querySelector('[data-dock-fab]')).toBeNull();
 		expect(screen.queryByRole('link', { name: 'New post' })).toBeNull();
 	});
 

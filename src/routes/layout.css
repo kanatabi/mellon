@@ -37,6 +37,10 @@
 	--muted: #edeaf6;
 	--muted-foreground: #6f6a80;
 	--accent: #ece8f4;
+	/* accent/subtle (DESIGN-PORTAL §3.1): the active dock tile wash. The
+	   canonical light value is the design literal; dark derives from each
+	   theme's own brand + card so it stays a wash, not a light chip. */
+	--accent-subtle: #f1eafe;
 	--border: #dcd6e9;
 	/* the shell surface: rail + topbar sit a step apart from the canvas */
 	--chrome: #f1eef8;
@@ -194,6 +198,9 @@
 
 [data-mode='dark'] {
 	color-scheme: dark;
+	/* the dock/rail active wash on every dark family: the brand at a low
+	   mix over that family's card (the light literal above would glare). */
+	--accent-subtle: color-mix(in oklab, var(--brand) 16%, var(--card));
 }
 
 @custom-variant dark (&:where([data-mode='dark'], [data-mode='dark'] *));
@@ -213,6 +220,7 @@
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
+	--color-accent-subtle: var(--accent-subtle);
 	--color-border: var(--border);
 	--color-chrome: var(--chrome);
 	--color-brand: var(--brand);

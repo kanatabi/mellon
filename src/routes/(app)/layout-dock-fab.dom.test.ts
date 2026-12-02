@@ -1,7 +1,7 @@
 // The page-owned FAB contract at the real seam (PLAN §5.7): the Posts list
 // registers New post through the shell's per-render registry, and only
 // content:manage brings it. The header duplicate stays desktop-only.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page } from '$app/state';
 import Fixture from './layout-posts-fixture.svelte';
@@ -14,18 +14,18 @@ describe('the Posts mobile FAB', () => {
 	it('renders the New post link when content:manage is held', () => {
 		render(Fixture, { scopes: ['content:manage'] });
 
-		const nav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-		const fab = within(nav).getByRole('link', { name: 'New post' });
+		const fab = document.querySelector('[data-dock-fab]') as HTMLAnchorElement;
+		expect(fab).toBeTruthy();
 		expect(fab.getAttribute('href')).toBe('/posts/new');
-		expect(fab.hasAttribute('data-dock-fab')).toBe(true);
+		expect(fab.getAttribute('aria-label')).toBe('New post');
+		expect(fab.closest('nav')).toBeNull();
 	});
 
 	it('paints no FAB without content:manage', () => {
 		render(Fixture, { scopes: ['tasks:manage'] });
 
-		const nav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-		expect(within(nav).queryByRole('link', { name: 'New post' })).toBeNull();
-		expect(nav.querySelector('[data-dock-fab]')).toBeNull();
+		expect(document.querySelector('[data-dock-fab]')).toBeNull();
+		expect(screen.queryByRole('link', { name: 'New post' })).toBeNull();
 	});
 
 	it('keeps the header New Post door on desktop only', () => {
