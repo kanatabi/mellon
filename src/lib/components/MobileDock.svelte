@@ -19,7 +19,7 @@
 	const fab = $derived(dockFab.current);
 
 	// Dock E (DESIGN-PORTAL §5.1): five doors, fixed order. More is the only
-	// slot that is not a destination — it opens the existing navigation sheet.
+	// slot that is not a destination: it opens the More bottom sheet.
 	const items: Array<{ id: MobileDockSlot; label: string; icon: typeof House; href?: string }> = [
 		{ id: 'home', label: 'Home', icon: House, href: '/' },
 		{ id: 'posts', label: 'Posts', icon: FileText, href: '/posts' },

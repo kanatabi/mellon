@@ -106,7 +106,7 @@ describe('the dock active map', () => {
 });
 
 describe('the More door', () => {
-	it('opens the existing sidebar sheet through the sidebar context', async () => {
+	it('opens the More sheet through the sidebar context', async () => {
 		render(Fixture);
 		const more = slot('more');
 

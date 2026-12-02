@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import MobileMoreSheet from '#lib/components/MobileMoreSheet.svelte';
 	import type { Destination, DestinationGroup } from '#lib/destinations.ts';
 
 	interface Props {
@@ -17,19 +18,14 @@
 
 	let { groups, canCompose = false, onMobileClose }: Props = $props();
 
-	// A user close (X / Escape / backdrop) arrives through onOpenChange; a
-	// navigation close is the effect below writing setOpenMobile directly.
-	// Only the user close takes focus back to the dock's More trigger — the
-	// close-autofocus hook fires for both, so the flag tells them apart.
-	let userDismissed = false;
-
 	// The sidebar context is only readable BELOW the Provider, and the footer
-	// toggle + the sheet dismissal both need it. The layout renders this next
+	// toggle + the mobile sheet both need it. The layout renders this next
 	// to the Inset.
 	const sidebar = Sidebar.useSidebar();
 
 	// Navigation dismisses the sheet (today's contract — and no focus
-	// ping-pong: setOpenMobile does not fire the sheet's onOpenChange).
+	// ping-pong: setOpenMobile does not fire the sheet's onOpenChange, so
+	// MobileMoreSheet keeps focus on the new page instead of the dock).
 	$effect(() => {
 		void page.url.pathname;
 		sidebar.setOpenMobile(false);
@@ -102,31 +98,18 @@
 	</Sidebar.GroupLabel>
 {/snippet}
 
-<!-- Mobile-sheet chrome only (the sheet renders below lg by IsMobile):
-     today's drawer paddings, verbatim — safe-area insets included. The
-     pl-[max()] overrides px-4's left, as the inline style did before; the
-     bottom band follows the BOTTOM inset (the sheet is full-height, so its
-     last row would otherwise sit under the home indicator), and the top
-     band adds the top inset to the designed 16px. -->
-<Sidebar.Root
-	side="left"
-	variant="sidebar"
-	collapsible="icon"
-	onOpenChange={(open) => {
-		if (!open) userDismissed = true;
-	}}
-	onCloseAutoFocus={(event) => {
-		if (!userDismissed) return;
-		userDismissed = false;
-		// Bits UI would restore focus to whatever held it before the sheet
-		// opened (body after Ctrl+B); the dock's More trigger is the door.
-		// preventDefault stops that restore, and the microtask lands the
-		// focus after the sheet's teardown.
-		event.preventDefault();
-		queueMicrotask(() => onMobileClose?.());
-	}}
-	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-[calc(1rem+env(safe-area-inset-top))] max-lg:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
->
+<!-- Below lg the More slot owns mobile navigation: the bottom sheet is the
+     mobile counterpart of the expanded rail, not a full-height drawer. The
+     block's own mobile branch stays available for the other rails; this one
+     opts out and renders the designed More sheet instead. -->
+{#if sidebar.isMobile}
+	<MobileMoreSheet
+		bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)}
+		{groups}
+		onDismiss={onMobileClose}
+	/>
+{/if}
+<Sidebar.Root side="left" variant="sidebar" collapsible="icon" mobileSheet={false}>
 	<!-- Brand, then Compose. The plus sits 12px below the wordmark and 12px
 	     above Home (the Home group's pt-3). Compose is an action, never an
 	     active rail door. -->
