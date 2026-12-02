@@ -12,6 +12,7 @@ Artefacts (local to the round, never committed):
 | Machine matrix            | `~/tmp-jsx/qa/fidelity-matrix.json`        |
 | Human summary             | `~/tmp-jsx/reviews/fidelity-matrix.md`     |
 | Frame inventory           | `~/tmp-jsx/qa/fidelity-frames.json`        |
+| Export evidence           | `~/tmp-jsx/qa/fidelity-export.json`        |
 | Full-size refs            | `~/tmp-jsx/design-refs/full/`              |
 | Cropped phone/tablet refs | `~/tmp-jsx/design-refs/full/cropped/`      |
 | Data probe                | `~/tmp-jsx/reviews/fidelity-data-probe.md` |
@@ -38,9 +39,9 @@ Viewports: 67 desktop (1440×900), 25 phone (390×844), 1 tablet (768×1024),
 | tasks          |       7 |
 | users          |       4 |
 | settings       |       8 |
-| flows          |       6 |
+| flows          |       4 |
 | palette        |       4 |
-| theming-auth   |       7 |
+| theming-auth   |       9 |
 | finance-states |      19 |
 | vault-states   |       5 |
 | compose-core   |      13 |
@@ -59,18 +60,42 @@ Viewports: 67 desktop (1440×900), 25 phone (390×844), 1 tablet (768×1024),
   earlier slices already pinned (`home-desktop`, `compose-desktop`,
   `diff-inline-phone`, `palette-all-desktop`, …). Existing refs are never
   overwritten with different pixels: an export that disagrees with the file on
-  disk is reported, not applied.
+  disk is reported, not applied. `--force` is the explicit override — it replaces
+  the ref through the same atomic rename and re-crops it, so a forced run leaves
+  no temp files behind and works the same on an empty refs directory.
 - **`route: null`.** Kit sheets and component families (dialog, snackbar,
   palette) are not routes; the matrix marks them with an em dash instead of
   inventing a path. Owner still applies.
 - **Keying.** Frames are keyed by id, not name — `Home` is light, dark, desktop
   and phone.
+- **Evidence.** Export status (`written` / `identical` / `preserved` /
+  `replaced`) is written to `fidelity-export.json`; `matrix` replays it, so a
+  regeneration never forgets how the refs got on disk.
+- **Sanity.** Every run asserts the declared sizes: desktop refs must be exactly
+  1440×900, phone 390×844, tablet 768×1024, the 1024 shell 1024×768, cropped
+  refs exactly the frame, and kit sheets within a 16px effect bleed. Findings
+  land in `matrix.sanity` and the summary rather than throwing.
+
+## Pages outside the census
+
+The census is deliberately 97 screens. Three pages are listed in
+`matrix.pagesNotWalked` with their reason:
+
+- **Archive** (`1964935870:56111`) — 8 parked screens: 4 Analysis variants plus
+  `Accounts · Reconcile`, `Posts · card list`, `Tasks · projects B` and its
+  settings. They are explicitly superseded alternatives, not the design the
+  slices implement; walking them would inflate the matrix with screens nobody
+  builds.
+- **Rail studies** (`1198671927:14641`) — one 1520×6120 study board of rail
+  explorations, not a portal screen.
+- **Page 1** (`1964935870:4`) — empty.
 
 ## Regenerate
 
 ```bash
 node scripts/fidelity-matrix.mjs export   # walk pages, export, crop, write matrix
-node scripts/fidelity-matrix.mjs matrix   # rewrite json + md from the cached inventory
+node scripts/fidelity-matrix.mjs matrix   # rewrite json + md from inventory + evidence
+node scripts/fidelity-matrix.mjs export --force   # replace every ref from the document
 ```
 
 The exporter drives the OpenPencil MCP over stdio (no extra dependencies), calls

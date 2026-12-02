@@ -35,11 +35,19 @@
  *   --qa <dir>        machine artefacts (default /home/fzr/tmp-jsx/qa)
  *   --reviews <dir>   the markdown summary (default /home/fzr/tmp-jsx/reviews)
  *   --mcp <bin>       MCP server binary (default $OPENPENCIL_MCP_BIN or openpencil-mcp)
- *   --force           re-export even when the PNG already exists
+ *   --force           re-export even when the PNG already exists (the fresh
+ *                     render replaces the ref; same rename, same crop path)
+ *   --help            print the usage line
  *
- * Existing PNGs are NEVER overwritten with different bytes: an export that
- * differs from the file on disk is reported in the matrix, not applied
- * (other slices already pinned those refs). Identical bytes are a no-op.
+ * Export evidence lands in `qa/fidelity-export.json`; `matrix` replays it, so
+ * a later regeneration keeps each frame's export status instead of forgetting
+ * how the refs on disk got there.
+ *
+ * Existing PNGs are NEVER overwritten with different bytes absent `--force`:
+ * an export that differs from the file on disk is reported in the matrix, not
+ * applied (other slices already pinned those refs). Identical images are a
+ * no-op — comparison is by pixels, so a re-encode by another tool is not a
+ * conflict.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -73,6 +81,43 @@ const BOARDS = [/^mobile · responsive$/i];
 
 /** The shadow bleed around phone/tablet renders: 60px on every side. */
 const SHADOW_PAD = 60;
+
+/** Kit sheets are not viewport-sized; their renders may carry a few px of effect bleed. */
+const SHEET_BLEED_MAX = 16;
+
+/** The canonical viewport sizes — a screen in one of these frames must carry it. */
+const VIEWPORT_SIZE = {
+	desktop: { width: 1440, height: 900 },
+	phone: { width: 390, height: 844 },
+	tablet: { width: 768, height: 1024 },
+	'tablet-landscape': { width: 1024, height: 768 }
+};
+
+/**
+ * Pages deliberately outside the census, with the reason. The Archive holds
+ * the design's parked alternatives — real frames, but explicitly superseded
+ * directions, so counting them would inflate the matrix with screens no slice
+ * implements. The reason ships in the matrix so "why is X missing?" has an
+ * answer that is not a shrug.
+ */
+const PAGES_NOT_WALKED = [
+	{
+		id: '1964935870:56111',
+		name: 'Archive',
+		frames: 12,
+		screens: 8,
+		reason:
+			'parked alternatives, not the current design: 4 Analysis variants plus Accounts · Reconcile, Posts · card list, Tasks · projects B and its settings (plus notes and a section head)'
+	},
+	{
+		id: '1198671927:14641',
+		name: 'Rail studies',
+		frames: 1,
+		screens: 0,
+		reason: 'one 1520×6120 study board of rail explorations — not a portal screen'
+	},
+	{ id: '1964935870:4', name: 'Page 1', frames: 0, screens: 0, reason: 'empty page' }
+];
 
 /**
  * Canonical ref names already pinned by earlier slices (the design-refs
@@ -135,11 +180,11 @@ const FRAME_META = {
 	// 01 · System & shell
 	'1964935870:2126': { route: '/', state: 'dashboard canvas', owner: 'home' },
 	'1964935870:2385': { route: '/login', state: 'password gate', owner: 'theming-auth' },
-	'1964935870:2408': { route: null, state: '404 · not found', owner: 'flows' },
+	'1964935870:2408': { route: null, state: '404 · not found', owner: 'theming-auth' },
 	'1964935870:4007': {
 		route: null,
 		state: 'list states · empty / loading / error',
-		owner: 'flows'
+		owner: 'theming-auth'
 	},
 	'1964935870:34051': { route: null, state: 'topbar user menu', owner: 'flows' },
 	'1964935870:34226': { route: null, state: 'snackbars', owner: 'flows' },
@@ -304,23 +349,75 @@ const FRAME_META = {
 
 // ------------------------------------------------------------------- flags
 
-const args = process.argv.slice(2);
-const command = args.find((a) => !a.startsWith('--')) ?? 'all';
-const flag = (name, fallback) => {
-	const i = args.indexOf(`--${name}`);
-	if (i < 0) return fallback;
-	const next = args[i + 1];
-	return next && !next.startsWith('--') ? next : true;
-};
+/** The verbs. Anything else is a typo, not a command. */
+const VERBS = new Set(['inventory', 'export', 'matrix', 'all', 'help']);
+/** Flags that take a value; every other `--flag` is boolean. */
+const VALUE_FLAGS = new Set(['refs', 'qa', 'reviews', 'mcp']);
+
+function parseArgs(argv) {
+	const positionals = [];
+	const flags = new Map();
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (!arg.startsWith('--')) {
+			positionals.push(arg);
+			continue;
+		}
+		const eq = arg.indexOf('=');
+		const name = eq >= 0 ? arg.slice(2, eq) : arg.slice(2);
+		if (eq >= 0) {
+			flags.set(name, arg.slice(eq + 1));
+			continue;
+		}
+		const next = argv[i + 1];
+		if (VALUE_FLAGS.has(name)) {
+			if (next === undefined || next.startsWith('--')) {
+				throw new Error(`--${name} needs a value`);
+			}
+			flags.set(name, next);
+			i++;
+			continue;
+		}
+		flags.set(name, true);
+	}
+	return { positionals, flags };
+}
+
+const { positionals, flags } = parseArgs(process.argv.slice(2));
+const command = positionals[0] ?? 'all';
+if (!VERBS.has(command)) {
+	console.error(`unknown command "${command}" — use one of: ${[...VERBS].join(', ')}`);
+	process.exit(2);
+}
+if (positionals.length > 1) {
+	console.error(`unexpected argument "${positionals[1]}" — one verb per run`);
+	process.exit(2);
+}
+const known = new Set([...VALUE_FLAGS, 'force', 'help']);
+for (const name of flags.keys()) {
+	if (!known.has(name)) {
+		console.error(`unknown flag --${name} — known flags: ${[...known].join(', ')}`);
+		process.exit(2);
+	}
+}
+const flag = (name, fallback) => (flags.has(name) ? flags.get(name) : fallback);
+
+if (flags.has('help') || command === 'help') {
+	console.log(
+		'usage: node scripts/fidelity-matrix.mjs [inventory|export|matrix|all] [--refs <dir>] [--qa <dir>] [--reviews <dir>] [--mcp <bin>] [--force]'
+	);
+	process.exit(0);
+}
 
 const REFS_DIR = String(flag('refs', '/home/fzr/tmp-jsx/design-refs/full'));
 const QA_DIR = String(flag('qa', '/home/fzr/tmp-jsx/qa'));
 const REVIEWS_DIR = String(flag('reviews', '/home/fzr/tmp-jsx/reviews'));
 const MCP_BIN = String(flag('mcp', process.env.OPENPENCIL_MCP_BIN ?? 'openpencil-mcp'));
-const FORCE = flag('force', false) === true;
+const FORCE = flags.has('force') && flags.get('force') !== 'false';
 
 const CROPPED_DIR = join(REFS_DIR, 'cropped');
 const INVENTORY_PATH = join(QA_DIR, 'fidelity-frames.json');
+const EVIDENCE_PATH = join(QA_DIR, 'fidelity-export.json');
 const MATRIX_PATH = join(QA_DIR, 'fidelity-matrix.json');
 const SUMMARY_PATH = join(REVIEWS_DIR, 'fidelity-matrix.md');
 
@@ -714,6 +811,21 @@ function settle(target, temp) {
 	return same ? 'identical' : 'preserved';
 }
 
+/** `--force`: the fresh render replaces the ref outright (same atomic rename). */
+function replace(target, temp) {
+	if (!existsSync(target)) {
+		renameSync(temp, target);
+		return 'written';
+	}
+	renameSync(temp, target);
+	return 'replaced';
+}
+
+/** The one place the flag picks the write: every path lands the temp on disk. */
+function land(target, temp) {
+	return FORCE ? replace(target, temp) : settle(target, temp);
+}
+
 function cropTarget(frame) {
 	return frame.viewport === 'desktop' || frame.viewport === 'sheet' ? null : frame;
 }
@@ -740,7 +852,7 @@ async function exportFrames(mcp, frames) {
 		});
 		const fresh = readPng(tempPath);
 		row.exported = `${fresh.width}×${fresh.height}`;
-		row.status = FORCE ? 'exported' : settle(fullPath, tempPath);
+		row.status = land(fullPath, tempPath);
 		if (row.status === 'preserved') {
 			row.note = 'existing ref differs from the fresh export — kept the pinned file';
 			rmSync(tempPath, { force: true });
@@ -757,7 +869,7 @@ async function exportFrames(mcp, frames) {
 			const cropPath = join(CROPPED_DIR, `${base}.png`);
 			const cropTemp = join(CROPPED_DIR, `.${base}.crop.png`);
 			writePng(cropTemp, crop);
-			const croppedStatus = settle(cropPath, cropTemp);
+			const croppedStatus = land(cropPath, cropTemp);
 			row.cropped = cropPath;
 			row.crop = `${crop.width}×${crop.height}`;
 			row.bleed = `${bleedX}×${bleedY}`;
@@ -792,8 +904,71 @@ const OWNER_ORDER = [
 	'kit-primitives'
 ];
 
-function buildMatrix(inventoryData, exportRows) {
-	const byId = new Map((exportRows ?? []).map((row) => [row.id, row]));
+/**
+ * The size assertions the census depends on. A desktop ref that is not
+ * 1440×900, a cropped phone that is not 390×844, or a sheet that grew past its
+ * effect bleed means the wrong node was exported — catch it here, not in a
+ * slice's diff.
+ */
+function sanityCheck(frames) {
+	const findings = [];
+	let checks = 0;
+	for (const frame of frames) {
+		const canon = VIEWPORT_SIZE[frame.viewport];
+		if (canon) {
+			checks++;
+			if (frame.width !== canon.width || frame.height !== canon.height) {
+				findings.push(
+					`${frame.name} (${frame.id}): declared ${frame.width}×${frame.height}, but ${frame.viewport} is ${canon.width}×${canon.height}`
+				);
+			}
+		}
+		if (!existsSync(frame.png)) continue;
+		let image;
+		try {
+			image = readPng(frame.png);
+		} catch (error) {
+			findings.push(`${basename(frame.png)}: unreadable (${error.message})`);
+			continue;
+		}
+		checks++;
+		if (frame.viewport === 'desktop') {
+			if (image.width !== frame.width || image.height !== frame.height) {
+				findings.push(
+					`${basename(frame.png)}: rendered ${image.width}×${image.height}, a desktop ref must be ${frame.width}×${frame.height}`
+				);
+			}
+		} else if (frame.viewport === 'sheet') {
+			const bleedX = image.width - frame.width;
+			const bleedY = image.height - frame.height;
+			const ok =
+				bleedX >= 0 && bleedY >= 0 && bleedX <= SHEET_BLEED_MAX && bleedY <= SHEET_BLEED_MAX;
+			if (!ok) {
+				findings.push(
+					`${basename(frame.png)}: rendered ${image.width}×${image.height} for a ${frame.width}×${frame.height} sheet (+${bleedX}×${bleedY}) — exceeds the ${SHEET_BLEED_MAX}px effect bleed`
+				);
+			}
+		}
+		if (frame.croppedPng) {
+			checks++;
+			if (!existsSync(frame.croppedPng)) {
+				findings.push(`${basename(frame.croppedPng)}: cropped ref missing`);
+				continue;
+			}
+			const crop = readPng(frame.croppedPng);
+			if (crop.width !== frame.width || crop.height !== frame.height) {
+				findings.push(
+					`${basename(frame.croppedPng)}: cropped ${crop.width}×${crop.height}, must be ${frame.width}×${frame.height}`
+				);
+			}
+		}
+	}
+	return { ok: findings.length === 0, checks, findings };
+}
+
+function buildMatrix(inventoryData, evidence) {
+	const exportRows = evidence?.rows ?? [];
+	const byId = new Map(exportRows.map((row) => [row.id, row]));
 	const frames = inventoryData.frames.map((frame) => {
 		const meta = FRAME_META[frame.id] ?? null;
 		const row = byId.get(frame.id);
@@ -815,7 +990,7 @@ function buildMatrix(inventoryData, exportRows) {
 			croppedPng: cropped,
 			exported: existsSync(exported),
 			croppedExists: cropped ? existsSync(cropped) : false,
-			exportStatus: row?.status ?? 'not in this run',
+			exportStatus: row?.status ?? 'no export evidence for this run',
 			exportedSize: row?.exported ?? null,
 			bleed: row?.bleed ?? null,
 			note: row?.note ?? row?.cropNote ?? row?.padNote ?? null
@@ -835,6 +1010,15 @@ function buildMatrix(inventoryData, exportRows) {
 		generatedAt: new Date().toISOString(),
 		source: inventoryData.document,
 		shadowPad: SHADOW_PAD,
+		pagesNotWalked: PAGES_NOT_WALKED,
+		lastExport: evidence
+			? {
+					generatedAt: evidence.generatedAt,
+					refsDir: evidence.refsDir,
+					force: evidence.force === true,
+					rows: exportRows.length
+				}
+			: null,
 		counts: {
 			screens: frames.length,
 			exported: frames.filter((f) => existsSync(f.png)).length,
@@ -853,6 +1037,7 @@ function buildMatrix(inventoryData, exportRows) {
 		},
 		frames,
 		skipped: inventoryData.skipped,
+		sanity: sanityCheck(frames),
 		unmapped: unmapped.map((f) => f.id),
 		missing: missing.map((f) => f.id)
 	};
@@ -893,6 +1078,16 @@ function renderSummary(matrix) {
 		'',
 		`Exported: **${counts.exported}/${counts.screens}** full refs, **${counts.cropped}** cropped phone/tablet refs. ` +
 			`Skipped non-screens: ${counts.skipped}. Unmapped: ${counts.unmapped}.`,
+		''
+	);
+	if (matrix.lastExport) {
+		lines.push(
+			`Last export: ${matrix.lastExport.generatedAt} (${matrix.lastExport.rows} frames, force: ${matrix.lastExport.force ? 'yes' : 'no'}).`,
+			''
+		);
+	}
+	lines.push(
+		`Sanity: ${matrix.sanity.checks} size checks, ${matrix.sanity.findings.length} finding(s).`,
 		''
 	);
 
@@ -942,6 +1137,22 @@ function renderSummary(matrix) {
 		lines.push('');
 	}
 
+	if (matrix.pagesNotWalked.length) {
+		lines.push('## Pages not walked', '');
+		lines.push('| Page | Frames | Screens | Why it stays out of the census |');
+		lines.push('| :--- | ---: | ---: | :--- |');
+		for (const page of matrix.pagesNotWalked) {
+			lines.push(`| ${page.name} | ${page.frames} | ${page.screens} | ${page.reason} |`);
+		}
+		lines.push('');
+	}
+
+	if (matrix.sanity.findings.length) {
+		lines.push('## Sanity findings', '');
+		for (const finding of matrix.sanity.findings) lines.push(`- ${finding}`);
+		lines.push('');
+	}
+
 	lines.push('## Notes', '');
 	lines.push(
 		`- Phone and tablet renders carry a ${matrix.shadowPad}px shadow bleed on every side; the cropped refs are centre-cropped to the frame's true viewport (390×844, 768×1024, 1024×768). Desktop refs are already 1440×900.`,
@@ -961,6 +1172,11 @@ function readInventory() {
 	return JSON.parse(readFileSync(INVENTORY_PATH, 'utf8'));
 }
 
+function readEvidence() {
+	if (!existsSync(EVIDENCE_PATH)) return null;
+	return JSON.parse(readFileSync(EVIDENCE_PATH, 'utf8'));
+}
+
 function writeMatrix(matrix) {
 	mkdirSync(dirname(MATRIX_PATH), { recursive: true });
 	mkdirSync(dirname(SUMMARY_PATH), { recursive: true });
@@ -968,11 +1184,15 @@ function writeMatrix(matrix) {
 	writeFileSync(SUMMARY_PATH, `${renderSummary(matrix)}\n`);
 	console.log(`matrix: ${MATRIX_PATH}`);
 	console.log(`summary: ${SUMMARY_PATH}`);
+	console.log(
+		`sanity: ${matrix.sanity.checks} checks, ${matrix.sanity.findings.length} finding(s)`
+	);
+	for (const finding of matrix.sanity.findings) console.warn(`  ! ${finding}`);
 }
 
 async function main() {
 	if (command === 'matrix') {
-		writeMatrix(buildMatrix(readInventory(), []));
+		writeMatrix(buildMatrix(readInventory(), readEvidence()));
 		return;
 	}
 
@@ -989,7 +1209,14 @@ async function main() {
 
 		console.log(`export: ${inv.frames.length} frames → ${REFS_DIR}`);
 		const rows = await exportFrames(mcp, inv.frames);
-		writeMatrix(buildMatrix(inv, rows));
+		const evidence = {
+			generatedAt: new Date().toISOString(),
+			refsDir: REFS_DIR,
+			force: FORCE,
+			rows
+		};
+		writeFileSync(EVIDENCE_PATH, `${JSON.stringify(evidence, null, '\t')}\n`);
+		writeMatrix(buildMatrix(inv, evidence));
 	} finally {
 		mcp.stop();
 	}
