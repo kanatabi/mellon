@@ -115,6 +115,16 @@ describe('rail E active map (§4.2)', () => {
 		expect(active?.getAttribute('style')).toBeNull();
 		expect(icon?.getAttribute('style')).toBeNull();
 	});
+
+	it('mutes inactive rows and lifts the active one to ink', () => {
+		page.url = new URL('http://localhost/posts');
+		const { container } = render(Fixture, { open: true });
+
+		// The active wash carries the foreground token; an inactive row must
+		// NOT inherit it (review round 2: both painted rgb(23,21,33)).
+		expect(row(container, 'Photos')?.className).toContain('text-muted-foreground');
+		expect(row(container, 'Posts')?.className).toContain('data-active:text-foreground');
+	});
 });
 
 describe('rail E compose', () => {
@@ -170,5 +180,24 @@ describe('rail E collapsed and expanded', () => {
 
 		const collapse = getByRole('button', { name: 'Collapse' });
 		expect(collapse.textContent).toContain('Collapse');
+	});
+
+	it('collapsed content scrolls vertically (short 1024×560 windows keep Vault/Users reachable)', () => {
+		const { container } = render(Fixture, { open: false });
+		const content = container.querySelector('[data-slot="sidebar-content"]');
+
+		// The block shipped `overflow-hidden` in icon mode, clipping the last
+		// doors on a short window; only the x-axis is locked now.
+		expect(content?.className).toContain('group-data-[collapsible=icon]:overflow-y-auto');
+		expect(content?.className).not.toContain('group-data-[collapsible=icon]:overflow-hidden');
+	});
+
+	it('carries the pre-paint script that stamps the stored expanded state before hydration', () => {
+		const { container } = render(Fixture, { open: false });
+		const script = container.querySelector('script');
+
+		expect(script?.textContent).toContain('mellon.rail.nav');
+		expect(script?.textContent).toContain('data-collapsible');
+		expect(script?.textContent).toContain('data-state');
 	});
 });

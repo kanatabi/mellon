@@ -58,7 +58,7 @@
 	// column. The active state is the neutral `bg/active` wash with an ink
 	// icon — no destination hue stripe, no hue icon (DESIGN-PORTAL §4.2).
 	const rowClass =
-		'h-11 gap-3 rounded-lg px-2.5 text-sm transition-[width,height,padding,background-color,color] group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! [&_svg]:size-[19px]! hover:bg-accent/60 hover:text-foreground data-active:bg-accent data-active:text-foreground';
+		'h-11 gap-3 rounded-lg px-2.5 text-sm text-muted-foreground transition-[width,height,padding,background-color,color] group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! [&_svg]:size-[19px]! hover:bg-accent/60 hover:text-foreground data-active:bg-accent data-active:text-foreground';
 </script>
 
 {#snippet navRow(item: Destination)}
@@ -108,6 +108,17 @@
 	}}
 	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-4 max-lg:pb-[calc(1.25rem+env(safe-area-inset-left))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
 >
+	<!-- PRE-PAINT (review round 2): SSR cannot know localStorage, so the
+	     server always ships the collapsed default. This inline script runs
+	     while THAT sidebar markup is being parsed — before first paint — and
+	     stamps the stored state onto the block's own attributes, so the
+	     expanded rail paints its real 240px width, labels and Compose button
+	     immediately. Hydration reads the same key in the Rail constructor
+	     (before the mount effect), so Svelte arrives at the same state and
+	     later toggles never fight this stamp. No duplicated expanded CSS. -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- static script, no interpolated values -->
+	{@html `<script>try{var s=document.currentScript,r=s&&s.closest('[data-slot="sidebar"]');if(r&&localStorage.getItem("mellon.rail.nav")==="0"){r.setAttribute("data-state","expanded");r.setAttribute("data-collapsible","")}}catch{/* storage blocked: keep the SSR collapsed rail */}</script>`}
+
 	<!-- Brand, then Compose. The plus sits 12px below the wordmark and 12px
 	     above Home (the Home group's pt-3). Compose is an action, never an
 	     active rail door. -->
@@ -139,6 +150,10 @@
 		{/if}
 	</Sidebar.Header>
 
+	<!-- A short viewport (1024×560) is shorter than the rail's doors: the
+	     content box keeps vertical scrolling in icon mode instead of the
+	     block's `overflow-hidden`, so Vault/Users stay reachable. The header
+	     and footer stay pinned. -->
 	<Sidebar.Content>
 		{#if homeGroup}
 			<Sidebar.Group class="p-0 px-3 pt-3 group-data-[collapsible=icon]:px-1.5">
