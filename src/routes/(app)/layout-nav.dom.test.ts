@@ -113,4 +113,20 @@ describe('the shell rail and palette (one destination table)', () => {
 			})
 		).toBeNull();
 	});
+
+	// The rail seam, not just the palette: `canCompose` travels layout →
+	// AppSidebar and the plus must disappear for a principal without
+	// content:manage (review round 2, LOW).
+	it('renders the rail Compose plus only with content:manage', () => {
+		const { container } = render(Fixture, { scopes: ['content:manage'] });
+		const compose = within(container).getByRole('link', { name: 'New post' });
+
+		expect(compose.getAttribute('href')).toBe('/posts/new');
+	});
+
+	it('hides the rail Compose plus without content:manage', () => {
+		const { container } = render(Fixture, { scopes: ['tasks:manage'] });
+
+		expect(within(container).queryByRole('link', { name: 'New post' })).toBeNull();
+	});
 });

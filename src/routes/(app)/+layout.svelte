@@ -179,7 +179,7 @@
 	<!-- The rail: brand header, three wayfinding groups, footer collapse
 	     toggle. Below lg the block renders the same tree inside a left sheet
 	     (the hamburger's drawer, contract unchanged). -->
-	<AppSidebar groups={railGroups} onMobileClose={() => burger?.focus()} />
+	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => burger?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 		<!-- Top bar: three-zone flow grid (§11.1) — the centered ⌘K field

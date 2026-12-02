@@ -15,8 +15,6 @@ function firstRow() {
 	return row as HTMLElement;
 }
 
-const tokens = (el: HTMLElement) => el.className.split(/\s+/);
-
 describe('the rail’s carried classes (live S2 reports)', () => {
 	it('data-active is PRESENT only on the active row (presence-variant semantics)', () => {
 		// the bolder-font bug: MenuButton wrote data-active="false", and the
@@ -54,19 +52,6 @@ describe('the rail’s carried classes (live S2 reports)', () => {
 		expect(firstRow().className).toContain('group-data-[collapsible=icon]:mx-auto');
 	});
 
-	it('leaves the rows’ focus ring clearance inside the collapsible clipper', () => {
-		// the rows are full-bleed inside Collapsible.Content, whose
-		// overflow-hidden is needed by the height animation — without the
-		// -2px/+2px pair the 2px focus ring is cut in half on every edge.
-		// The box grows 4px, the rows do not move: no visual change.
-		const { container } = render(Fixture);
-		const content = container.querySelector('[data-slot="collapsible-content"]');
-		expect(content, 'the collapsible content wrapper').toBeTruthy();
-		const c = tokens(content as HTMLElement);
-		expect(c).toContain('overflow-hidden'); // the animation still clips
-		expect(c).toContain('-mx-0.5');
-		expect(c).toContain('px-0.5');
-		expect(c).toContain('-my-0.5');
-		expect(c).toContain('py-0.5');
-	});
+	// The S2 collapsible-group clipper is gone in Rail E: groups are plain,
+	// so there is no overflow-hidden ancestor to clip a row's focus ring.
 });

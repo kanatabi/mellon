@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plus, SquarePlus } from 'lucide-svelte';
+	import { SquarePlus } from 'lucide-svelte';
 	import DashboardGrid from '#lib/dashboard/DashboardGrid.svelte';
 	import WidgetPicker from '#lib/dashboard/WidgetPicker.svelte';
 	import { dashboardLayout } from '#lib/dashboard/dashboard.svelte.ts';
@@ -38,21 +38,16 @@
 				Your estate at a glance — the work, the content, the state.
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<button
-				type="button"
-				onclick={() => (pickerOpen = true)}
-				class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
-			>
-				<SquarePlus class="size-4" /> Add Widget
-			</button>
-			<a
-				href="/posts/new"
-				class="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-brand/90 sm:px-4"
-			>
-				<Plus class="size-4" /> New Post
-			</a>
-		</div>
+		<!-- The Home header carries ONE action (DESIGN-PORTAL §4.1): Compose
+		     lives on the rail and is gated there; a second New Post here was
+		     ungated and duplicated it. -->
+		<button
+			type="button"
+			onclick={() => (pickerOpen = true)}
+			class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
+		>
+			<SquarePlus class="size-4" /> Add Widget
+		</button>
 	</div>
 
 	{#if !anyAvailable}
