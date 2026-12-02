@@ -41,13 +41,34 @@ export function toDraft(detail: PostDraft): PostDraft {
 	};
 }
 
-/** The save-confirm dialog's list — attribute NAMES only (owner call
- *  2026-11-21): the values live on the diff page, the dialog just answers
- *  "what would this save touch?". */
-export function changedFieldNames(draft: PostDraft, head: PostDraft): string[] {
-	return FIELD_LABELS.filter(({ key }) => fieldValue(draft, key) !== fieldValue(head, key)).map(
-		({ label }) => label
-	);
+/** The publish/save confirm's field universe (DESIGN-PORTAL §5.4): the
+ *  METADATA names — Title, Subtitle, Tags, Cover — while the body's exact
+ *  lines live on the diff page, which the confirm points at. Preview and
+ *  date stay diff-page truths; the confirm names what its four fields
+ *  changed, never the whole rail. */
+export const CONFIRM_FIELDS: Array<{ key: keyof PostDraft; label: string }> = [
+	{ key: 'title', label: 'Title' },
+	{ key: 'subtitle', label: 'Subtitle' },
+	{ key: 'tags', label: 'Tags' },
+	{ key: 'thumbnail', label: 'Cover' }
+];
+
+export interface ConfirmShape {
+	/** Display names of the changed metadata fields, in CONFIRM_FIELDS order. */
+	metadata: string[];
+	/** Whether the body changed — the confirm's pointer to the diff page. */
+	body: boolean;
+}
+
+/** The confirm's rows: the changed metadata names plus the body's changed
+ *  flag — one pure call for both the save and the publish gate. */
+export function changedConfirmFields(draft: PostDraft, head: PostDraft): ConfirmShape {
+	return {
+		metadata: CONFIRM_FIELDS.filter(
+			({ key }) => fieldValue(draft, key) !== fieldValue(head, key)
+		).map(({ label }) => label),
+		body: draft.content !== head.content
+	};
 }
 
 /** The metadata tab's field universe: the rail fields MINUS the body — the

@@ -1,11 +1,18 @@
 <script lang="ts">
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import { ArrowLeftRight } from 'lucide-svelte';
 
 	interface Props {
 		heading: string;
-		/** Changed attribute NAMES only — the values live on the diff page. */
+		/** Changed METADATA names (Title/Subtitle/Tags/Cover) — the values
+		 *  live on the diff page; the dialog answers "what did this touch?". */
 		changed: string[];
+		/** Whether the body changed — the confirm points at the diff page
+		 *  for the exact lines instead of listing them. */
+		bodyChanged: boolean;
+		/** The head revision the names are relative to; null in create mode. */
+		rev?: number | null;
 		/** The verb on the arming control ('Save draft' | 'Save Post' | 'Publish'). */
 		confirmLabel: string;
 		/** False in create mode: nothing is saved yet, so there is nothing to diff against. */
@@ -18,6 +25,8 @@
 	let {
 		heading,
 		changed,
+		bodyChanged,
+		rev = null,
 		confirmLabel,
 		canDiff = true,
 		onConfirm,
@@ -26,11 +35,31 @@
 	}: Props = $props();
 
 	// The save-confirm gate (owner call 2026-11-21): every save/publish with
-	// pending changes asks WHAT changed first — names only — and offers the
-	// full diff page instead of a blind write. Same busy-aware dismissal as
-	// the house Confirm: a half-run confirm must not be stray-keyed away.
+	// pending changes asks WHAT changed first — the changed metadata by
+	// name, the body as a pointer to the diff page (its lines are the diff
+	// page's truth, never a dialog list). Same busy-aware dismissal as the
+	// house Confirm: a half-run confirm must not be stray-keyed away.
 	let open = $state(true);
 	let busy = $state(false);
+
+	const rows = $derived([
+		...changed.map((label) => ({ label, changed: true })),
+		...(bodyChanged ? [{ label: 'Body', changed: true }] : [])
+	]);
+	const count = $derived(rows.length);
+	const verb = $derived(confirmLabel === 'Publish' ? 'publish' : 'save');
+	// One string, one text node — the app compiles with preserved
+	// whitespace, so a multi-line template would render literal tabs into
+	// the sentence.
+	const summary = $derived(
+		count === 0
+			? 'no changes detected'
+			: `${count} ${count === 1 ? 'field' : 'fields'} changed${rev !== null ? ` since rev ${rev}` : ''}. ${
+					canDiff
+						? `Check the diff for the exact lines, or ${verb} now.`
+						: 'Nothing is saved yet — there is no head to diff against.'
+				}`
+	);
 
 	function confirm() {
 		if (busy) return;
@@ -49,25 +78,24 @@
 		<AlertDialog.Title class="text-xl leading-snug font-semibold tracking-tight">
 			{heading}
 		</AlertDialog.Title>
-		<!-- the changed list: ONE ATTRIBUTE PER LINE (owner feedback — the comma
-		     string read as noise); Description goes sr-only (a <ul> may not
-		     live inside the dialog's <p> description). -->
 		<AlertDialog.Description class="sr-only">
 			The attributes changed since the last save are listed below.
 		</AlertDialog.Description>
 		<div class="mt-3 text-sm leading-relaxed text-muted-foreground">
-			{#if changed.length > 0}
-				<p>Changed:</p>
-				<ul class="mt-1.5 space-y-1">
-					{#each changed as attr (attr)}
-						<li class="font-mono text-foreground"><span class="text-brand">+</span> {attr}</li>
+			<p>{summary}</p>
+			{#if count > 0}
+				<ul class="mt-2 divide-y divide-border rounded-lg border border-border">
+					{#each rows as row (row.label)}
+						<li class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+							<span class="text-foreground">{row.label}</span>
+							<span
+								class="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
+							>
+								changed
+							</span>
+						</li>
 					{/each}
 				</ul>
-			{:else}
-				<p>no changes detected</p>
-			{/if}
-			{#if !canDiff}
-				<p class="mt-2">Nothing is saved yet — there is no head to diff against.</p>
 			{/if}
 		</div>
 		<!-- UNIFORM BUTTON ROW (owner feedback): same height/padding/type across
@@ -94,6 +122,7 @@
 						onCheckDiff();
 					}}
 				>
+					<ArrowLeftRight class="size-3.5" aria-hidden="true" />
 					Check diff
 				</Button>
 			{/if}

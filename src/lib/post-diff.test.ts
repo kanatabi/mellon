@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-	changedFieldNames,
+	CONFIRM_FIELDS,
+	changedConfirmFields,
 	fieldRows,
 	splitMarkdown,
 	splitRegions,
@@ -21,16 +22,26 @@ const draft = (over: Partial<PostDraft> = {}): PostDraft => ({
 	...over
 });
 
-describe('changedFieldNames — the dialog list (names only)', () => {
-	it('lists exactly the changed attributes, in rail order', () => {
+describe('changedConfirmFields — the save/publish confirm (names only)', () => {
+	it('names the changed metadata in CONFIRM_FIELDS order, and the body rides as a flag', () => {
 		const pending = draft({ title: 'New', tags: ['x', 'y'], content: 'one\ntwo\nTHREE' });
-		expect(changedFieldNames(pending, draft())).toEqual(['title', 'tags', 'body']);
+		expect(changedConfirmFields(pending, draft())).toEqual({
+			metadata: ['Title', 'Tags'],
+			body: true
+		});
 	});
 	it('an identical draft changes nothing', () => {
-		expect(changedFieldNames(draft(), draft())).toEqual([]);
+		expect(changedConfirmFields(draft(), draft())).toEqual({ metadata: [], body: false });
+	});
+	it('a body-only edit leaves the metadata list empty but flags the body', () => {
+		const shape = changedConfirmFields(draft({ content: 'changed' }), draft());
+		expect(shape).toEqual({ metadata: [], body: true });
 	});
 	it('a null cover counts as a change', () => {
-		expect(changedFieldNames(draft({ thumbnail: 'img' }), draft())).toEqual(['cover']);
+		expect(changedConfirmFields(draft({ thumbnail: 'img' }), draft()).metadata).toEqual(['Cover']);
+	});
+	it('the confirm universe is exactly Title, Subtitle, Tags, Cover — preview and date stay diff-page truths', () => {
+		expect(CONFIRM_FIELDS.map((f) => f.label)).toEqual(['Title', 'Subtitle', 'Tags', 'Cover']);
 	});
 });
 
