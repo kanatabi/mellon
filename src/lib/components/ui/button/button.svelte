@@ -3,6 +3,14 @@
 	import { cn, type WithElementRef } from '#lib/utils.js';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
+	// The registry default, reused as the desktop half of every mobile size:
+	// a call site can apply `size="mobile*"` unconditionally and the 1024+
+	// shell keeps exactly the box it had before (the portal spec puts the
+	// 1024 layout on desktop controls).
+	const defaultSizeClass =
+		'h-8 gap-1.5 rounded-lg px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2';
+	const defaultIconClass = 'size-8 rounded-full';
+
 	export const buttonVariants = tv({
 		base: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
@@ -12,16 +20,28 @@
 			// RADIUS LIVES ON THE SIZE, never the base: Tailwind's radius
 			// utilities are ordered by scale, so a base `rounded-lg` would beat
 			// a variant's `rounded-md` regardless of class order. One radius
-			// class per button keeps the shape deterministic.
+			// class per button PER BREAKPOINT keeps the shape deterministic;
+			// the mobile sizes' `max-lg` pair is the second breakpoint.
 			size: {
-				default:
-					'h-8 gap-1.5 rounded-lg px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+				default: defaultSizeClass,
 				xs: "h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
 				lg: 'h-9 gap-1.5 rounded-lg px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-				icon: 'size-8 rounded-full',
+				icon: defaultIconClass,
 				'icon-xs': "size-6 rounded-full [&_svg:not([class*='size-'])]:size-3",
 				'icon-sm': 'size-7 rounded-full',
-				'icon-lg': 'size-9 rounded-full'
+				'icon-lg': 'size-9 rounded-full',
+				// Mobile targets (portal spec §5.5/§6.1): opt-in per call site,
+				// never a global restyle. Each value starts with the desktop box
+				// and adds a `max-lg` pair, so it can be applied unconditionally:
+				// below 1024 the mobile box wins, at 1024+ the desktop box holds.
+				// Visible heights only — 40 primary/secondary/tab, 36 filter/env
+				// chip, 44 icon. The 44px hit frame (and 48dp Android slop) is an
+				// overlay the platform branch adds; it must not grow the visible
+				// control. All mobile radii are the house 8px except the primary
+				// action's 6px, which is a compound below.
+				mobile: `${defaultSizeClass} max-lg:h-10`,
+				'mobile-chip': `${defaultSizeClass} max-lg:h-9`,
+				'mobile-icon': `${defaultIconClass} max-lg:size-11`
 			},
 			variant: {
 				// ── mellon's cast (the 2026-11-27 Linear round): the pill was
@@ -55,6 +75,24 @@
 				link: 'text-primary underline-offset-4 hover:underline'
 			}
 		},
+		// Compound variants emit AFTER the variant block, which is where the
+		// mobile box has to live: the cast's padding-sized variants set
+		// `h-auto`/`py-2` (primary, quiet, danger, soft) and `soft` sets its
+		// own 6px radius. A class on the size alone would lose to those. The
+		// `max-lg` prefix is also load-bearing on the primary: a plain
+		// `rounded-md` would rewrite the desktop primary to 6px, because
+		// tailwind-merge keeps one radius class per element.
+		compoundVariants: [
+			{ size: 'mobile', class: 'max-lg:h-10' },
+			{ size: 'mobile-chip', class: 'max-lg:h-9' },
+			{ size: 'mobile-icon', class: 'max-lg:size-11 max-lg:rounded-lg max-lg:p-0' },
+			// `soft` is the only construct with its own radius; every other
+			// variant inherits the size's 8px, so the primary's 6px stays the
+			// sole `max-lg` radius on that pair (no radius-vs-radius order).
+			{ variant: 'soft', size: 'mobile', class: 'max-lg:rounded-lg' },
+			{ variant: 'soft', size: 'mobile-chip', class: 'max-lg:rounded-lg' },
+			{ variant: 'primary', size: 'mobile', class: 'max-lg:rounded-md' }
+		],
 		defaultVariants: {
 			variant: 'default',
 			size: 'default'
