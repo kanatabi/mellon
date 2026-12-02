@@ -60,9 +60,9 @@ describe('finance desktop shell source contract', () => {
 		expect(accountsLedger).toContain('role="tablist"');
 		expect(accountsLedger).toContain("tab = 'ledger'");
 	});
-	it('filters the sub-nav and write actions by effective permissions', () => {
+	it('filters the view strip and write actions by effective permissions', () => {
 		expect(source).toContain('visibleFinanceViews(');
-		expect(source).toContain('{#each availableViews as item');
+		expect(source).toContain('items={availableViews}');
 		expect(source).toContain('(planCanWrite || (selected?.permissions.budgetWrite ?? false))');
 		expect(source).toContain("availableViews.some((item) => item.id === 'expenses')");
 		expect(source).toContain("class:hidden={effectiveView !== 'budget'}");
@@ -70,7 +70,7 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('!selected.permissions.workspaceManage');
 		expect(source).not.toContain('<select');
 		expect(source).toContain('<WorkspaceSheet');
-		expect(source).toContain('<CreateSheet');
+		expect(source).toContain('<FinanceTabs');
 		expect(source).toContain('<CreateWorkspaceSheet');
 		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
 		expect(source).not.toContain("onNewWorkspace={() => setView('settings')}");
@@ -148,26 +148,45 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('{selectedPlan.budgetCopyMode}');
 	});
 
-	it('feeds the dock four per-view icons and hides Settings behind the avatar', () => {
+	it('moves the views into the top strip and drops the Finance bottom dock', () => {
 		expect(source).toContain(
-			"const navItems = $derived(availableViews.filter((item) => item.id !== 'settings'))"
+			"import FinanceTabs from '#lib/components/finance/FinanceTabs.svelte'"
 		);
-		expect(source).toContain('icon: viewIcons[item.id]');
-		expect(source).toContain('overview: LayoutDashboard');
-		expect(source).toContain('budget: Wallet');
-		expect(source).toContain('expenses: Receipt');
-		expect(source).toContain('analysis: ChartPie');
-		expect(source).toContain('workspaceInitials={workspaceInitials(selected.name)}');
-		expect(source).toContain('onWorkspace={() => (workspaceSheetOpen = true)}');
-		expect(source).toContain("fabLabel={canAddExpense ? 'Create' : undefined}");
-		expect(source).toContain('onFab={canAddExpense ? () => (createSheetOpen = true) : undefined}');
-		expect(source).not.toContain('canOpenCreate');
+		expect(source).toContain(
+			'<FinanceTabs items={availableViews} active={effectiveView} onSelect={setView} />'
+		);
+		expect(source).not.toContain('AppTabBar');
+		expect(source).not.toContain('createSheetOpen');
+		expect(source).not.toContain('lg:grid-cols-[280px_1fr]');
+		expect(source).not.toContain('Finance sections');
+		// No dead dock reserve: the global dock branch owns the next inset.
+		expect(source).not.toContain('7rem');
+		expect(source).not.toContain('env(safe-area-inset-bottom)');
 	});
 
-	it('mounts the dock for the avatar even with no readable surface', () => {
-		// The avatar/sheet opener is gated on the workspace, not on views.
-		expect(source).toContain('{#if selected}\n\t\t<AppTabBar');
-		expect(source).not.toContain('{#if selected && availableViews.length > 0}');
+	it('puts the workspace chip in the header and opens the existing sheet', () => {
+		expect(source).toContain('aria-label={`Workspace: ${selected.name}`}');
+		expect(source).toContain('aria-haspopup="dialog"');
+		expect(source).toContain('aria-expanded={workspaceSheetOpen}');
+		expect(source).toContain('onclick={() => (workspaceSheetOpen = true)}');
+		expect(source).toContain('workspaceInitial(selected.name)');
+		expect(source).toContain('<WorkspaceSheet');
+	});
+
+	it('loads the current month independently of the active view', () => {
+		expect(source).toContain('.financeOverview(workspaceID)');
+		expect(source).toContain('headerMonth = overview.month');
+		expect(source).toContain('monthLabel(selectedPeriod?.startsOn ?? headerMonth)');
+	});
+
+	it('uses the design header grammar: Finance, metadata, tabs', () => {
+		expect(source).toContain('<span class="lg:hidden">{viewTitle}</span>');
+		expect(source).toContain('<span class="hidden lg:inline">Finance</span>');
+		expect(source).toContain('subtitleParts');
+		expect(source).toContain('periodLabel');
+		expect(source).toContain('selected?.defaultCurrency ?? data.meta.defaultCurrency');
+		expect(source).not.toContain('API {data.meta.apiVersion}');
+		expect(source).not.toContain('Workspace selector');
 	});
 
 	it('marks destructive allocation actions as danger and labels the plan door honestly', () => {

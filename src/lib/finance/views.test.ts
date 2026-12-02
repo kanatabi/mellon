@@ -39,6 +39,25 @@ describe('finance desktop views', () => {
 		});
 		expect(writeOnly).toHaveLength(0);
 	});
+	it('separates Accounts (read) from workspace Settings (manage/read)', () => {
+		const expenseOnly = visibleFinanceViews({
+			...all,
+			workspaceRead: false,
+			workspaceManage: false
+		}).map((row) => row.id);
+		expect(expenseOnly).toContain('accounts');
+		expect(expenseOnly).not.toContain('settings');
+
+		const workspaceReadOnly = visibleFinanceViews({
+			...all,
+			read: false,
+			planRead: false,
+			expenseRead: false,
+			analysisRead: false,
+			workspaceManage: false
+		}).map((row) => row.id);
+		expect(workspaceReadOnly).toEqual(['accounts', 'settings']);
+	});
 	it('shows only readable surfaces', () => {
 		expect(visibleFinanceViews(all).map((row) => row.id)).toEqual(
 			FINANCE_VIEWS.map((row) => row.id)
@@ -66,6 +85,6 @@ describe('finance desktop views', () => {
 				workspaceRead: false,
 				workspaceManage: false
 			}).map((row) => row.id)
-		).toContain('settings');
+		).toContain('accounts');
 	});
 });

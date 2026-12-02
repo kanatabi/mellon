@@ -1,10 +1,11 @@
-export type FinanceView = 'overview' | 'budget' | 'expenses' | 'analysis' | 'settings';
+export type FinanceView = 'overview' | 'budget' | 'expenses' | 'analysis' | 'accounts' | 'settings';
 
 export const FINANCE_VIEWS: Array<{ id: FinanceView; label: string }> = [
 	{ id: 'overview', label: 'Overview' },
 	{ id: 'budget', label: 'Budget' },
 	{ id: 'expenses', label: 'Expenses' },
 	{ id: 'analysis', label: 'Analysis' },
+	{ id: 'accounts', label: 'Accounts' },
 	{ id: 'settings', label: 'Settings' }
 ];
 
@@ -34,10 +35,13 @@ export function visibleFinanceViews(permissions: FinanceViewPermissions) {
 				return permissions.expenseRead;
 			case 'analysis':
 				return permissions.analysisRead;
+			case 'accounts':
+				// Accounts & ledger is the expense-side read surface: an
+				// expense-only member keeps it (the old Settings surface carried
+				// the same ledger), while workspace settings stays manage/read.
+				return permissions.workspaceRead || permissions.expenseRead;
 			case 'settings':
-				// Accounts & Ledger live here; an expense-only member still needs
-				// them (the old Expenses surface exposed the same ledger).
-				return permissions.workspaceRead || permissions.workspaceManage || permissions.expenseRead;
+				return permissions.workspaceRead || permissions.workspaceManage;
 		}
 	});
 }
