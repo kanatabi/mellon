@@ -68,6 +68,52 @@ describe('the mobile dock anatomy', () => {
 	});
 });
 
+describe('the dock scope gates', () => {
+	// The dock takes the destination table's scope gate, so a principal
+	// without a door never sees it (no redirect/403 slot). Home and More are
+	// the fixed ends; the middle three follow the rail.
+	const matrix: Array<[string[], string[]]> = [
+		[
+			['content:manage', 'tasks:manage', 'finance:read', 'secrets:admin', 'users:manage'],
+			['Home', 'Posts', 'Finance', 'Tasks', 'More']
+		],
+		[[], ['Home', 'More']],
+		[['content:manage'], ['Home', 'Posts', 'More']],
+		[['finance:read'], ['Home', 'Finance', 'More']],
+		[['tasks:update'], ['Home', 'Tasks', 'More']]
+	];
+
+	it.each(matrix)('renders only the doors the principal can open (%j)', (scopes, doors) => {
+		render(Fixture, { scopes });
+
+		expect(labels()).toEqual(doors);
+		// No dead slots: the rendered ids are exactly the visible doors.
+		expect(
+			[...dock().querySelectorAll('[data-dock-slot]')].map((el) =>
+				el.getAttribute('data-dock-slot')
+			)
+		).toEqual(doors.map((door) => door.toLowerCase()));
+
+		for (const label of ['Home', 'Posts', 'Finance', 'Tasks']) {
+			const link = within(dock()).queryByRole('link', { name: label });
+			if (doors.includes(label)) {
+				expect(link, `${label} door`).toBeTruthy();
+			} else {
+				expect(link, `${label} door`).toBeNull();
+			}
+		}
+		expect(within(dock()).getByRole('button', { name: 'More' })).toBeTruthy();
+	});
+
+	it('leaves the dock neutral when the active route has no visible door', () => {
+		page.url = new URL('http://localhost/finance');
+		render(Fixture, { scopes: ['content:manage'] });
+
+		expect(dock().querySelector('[data-dock-slot="finance"]')).toBeNull();
+		expect(dock().querySelector('[aria-current="page"]')).toBeNull();
+	});
+});
+
 describe('the dock active map', () => {
 	it.each([
 		['/', 'home'],

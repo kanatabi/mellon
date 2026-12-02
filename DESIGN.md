@@ -483,14 +483,14 @@ PARENT pages show none. The Secrets page's kv-path line (`kv / <app> / <env> ·
 v<cas>` — a record identifier, not wayfinding) rides the same grammar: crumb line
 first, title under it.
 
-**The collapsed rail is a centered icon column** (owner call 2026-11-17):
-each collapsed row is a 36px square centered in the rail (`mx-auto w-9
-justify-center px-0`) — icon dead-center, hover/active wash a centered square
-around it, equal left/right gaps BY CONSTRUCTION (the old full-width anchor
-sat the icon 24px from the left edge with ~28px dead space right). Labels
-leave the layout when collapsed (`display` owned by one ternary — never two
-competing `lg:` display classes); group headers and the `m;` mark center
-too; the footer's collapse toggle is the same square.
+**The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
+contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
+with a 44px hit — a 44px square carrying a 19px icon in the collapsed rail, a
+44px row carrying its Inter label when expanded. Group labels exist only in
+expanded mode: 11px, uppercase, muted. The active state is the neutral active
+wash with an ink icon — no destination hue stripe and no hue icon. The footer
+carries exactly one row, `Collapse` / `Expand sidebar`, in the same slot
+shape; collapsed doors keep their hover and focus-visible tooltips.
 
 **Dropdowns are themed, not stock** (owner call 2026-11-16): a native `<select>`
 renders the OS's own popup — off-theme by construction. The house `Select`
@@ -504,16 +504,16 @@ checkbox fieldset now, 2026-11-24.)
 
 - **Left nav**: the Rail E groups — Home (unlabeled), Content (posts · photos · tags),
   Tools (tasks · finance), Control plane (vault) and Admin (users, users:manage
-  scope-holders — the RBAC spine). Section
-  labels are mono, uppercase, `text-xs tracking-widest`, one hue per destination
-  (§11.3). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
+  scope-holders — the RBAC spine). Group
+  labels are 11px uppercase muted Inter, expanded mode only (DESIGN-PORTAL
+  §4.1/§6.7). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
   is gone — the global dock's More slot opens the More sheet** (X/Esc/backdrop
   dismiss, closes on navigation; DESIGN-PORTAL §5.1-§5.2). The sheet carries
   navigation plus the Settings and Theme rows; identity and sign-out stay in the
   account menu (§11.1 top bar). The dock and its More sheet are the mobile navigation.
   **The rail's footer carries exactly one row: the collapse toggle** (owner call
-  2026-11-16, current-GitLab grammar) — a labeled nav-row ("Collapse sidebar") when
-  expanded, icon + tooltip ("Expand sidebar") when collapsed, same slot in both
+  2026-11-16, current-GitLab grammar) — a labeled nav-row (`Collapse`) when
+  expanded, icon + tooltip (`Expand sidebar`) when collapsed, same slot in both
   states; the brand owns the header row alone. Collapsed rail icons get CSS tooltips
   on hover AND focus-visible — `aria-label`s stay regardless (the a11y-trap lesson:
   nothing fades into an unfocusable blank).

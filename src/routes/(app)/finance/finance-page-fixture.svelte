@@ -6,6 +6,8 @@
 	import MobileDock from '#lib/components/MobileDock.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { setDockFab } from '#lib/dock-fab.svelte.ts';
+	import { visibleDestinationGroups } from '#lib/destinations.ts';
+	import { visibleMobileDockSlots } from '#lib/mobile-dock.ts';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import type { FinancePermissions, FinanceWorkspace } from '#lib/api/types.ts';
@@ -17,6 +19,11 @@
 
 	let { expenseWrite = true, expenseRead = true }: Props = $props();
 	const initial = untrack(() => ({ expenseWrite, expenseRead }));
+
+	// The fixture principal holds finance:read only: Home, Finance, More.
+	const dockSlots = visibleMobileDockSlots(
+		visibleDestinationGroups((scope) => scope === 'finance:read')
+	);
 
 	setDockFab();
 
@@ -64,5 +71,5 @@
 
 <Sidebar.Provider>
 	<FinancePage {data} />
-	<MobileDock />
+	<MobileDock slots={dockSlots} />
 </Sidebar.Provider>

@@ -1,13 +1,45 @@
 /**
- * The global five-slot mobile dock (DESIGN-PORTAL §5.1): Home, Posts,
- * Finance, Tasks, More. The rail's long tail (Photos, Tags, Vault, Users,
- * Settings) lives under More; the dock never grows a sixth slot.
+ * The global mobile dock (DESIGN-PORTAL §5.1): up to five doors — Home,
+ * Posts, Finance, Tasks, More. The rail's long tail (Photos, Tags, Vault,
+ * Users, Settings) lives under More; the dock never grows a sixth slot.
  *
- * This module is the route contract only — icons and labels live with the
- * component so the node tests can pin the active map without a DOM.
+ * Posts, Finance and Tasks are the rail's own doors, so the dock takes the
+ * shell's scope-filtered destination groups and paints only the ones the
+ * principal can open. Home and More always remain. Icons and labels live
+ * with the component so the node tests can pin the active map without a DOM.
  */
 
+import type { DestinationGroup } from './destinations.ts';
+
 export type MobileDockSlot = 'home' | 'posts' | 'finance' | 'tasks' | 'more';
+
+/** The fixed dock order: the full five-door set for fixtures and anatomy. */
+export const MOBILE_DOCK_SLOTS: MobileDockSlot[] = ['home', 'posts', 'finance', 'tasks', 'more'];
+
+/** The three dock doors that are real destinations, in fixed order. The
+ *  href is the destination table's palette target, so the scope gate stays
+ *  in `destinations.ts` — this list only names the slot. */
+const DESTINATION_DOORS: Array<{ slot: MobileDockSlot; href: string }> = [
+	{ slot: 'posts', href: '/posts' },
+	{ slot: 'finance', href: '/finance' },
+	{ slot: 'tasks', href: '/tasks' }
+];
+
+/**
+ * The visible dock doors, derived from the SAME filtered table the rail and
+ * palette consume (`visibleDestinationGroups(held)`). Home and More are not
+ * destinations in the dock's sense: Home's group is ungated and More opens
+ * the sheet, so both always remain. A scoped-out door is absent, never a
+ * dead link to a redirect or 403.
+ */
+export function visibleMobileDockSlots(groups: DestinationGroup[]): MobileDockSlot[] {
+	const open = new Set(groups.flatMap((group) => group.items.map((item) => item.href)));
+	return [
+		'home',
+		...DESTINATION_DOORS.filter((door) => open.has(door.href)).map((door) => door.slot),
+		'more'
+	];
+}
 
 /** Trailing slashes are SvelteKit's `trailingSlash: 'never'` default, but a
  *  hand-typed URL must not fall out of the active map on the way to the

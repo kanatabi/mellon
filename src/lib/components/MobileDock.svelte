@@ -9,24 +9,30 @@
 		/** The shell needs the More button to return focus when the sheet is
 		 *  dismissed by the user (X / Escape / backdrop). */
 		moreRef?: HTMLButtonElement | null;
+		/** The doors this principal can open, in fixed dock order. The shell
+		 *  derives them from the destination table; a scoped-out door never
+		 *  renders, so it can never redirect or 403. */
+		slots: MobileDockSlot[];
 	}
 
-	let { moreRef = $bindable(null) }: Props = $props();
+	let { moreRef = $bindable(null), slots }: Props = $props();
 
 	const sidebar = Sidebar.useSidebar();
 	const dockFab = useDockFab();
 	const active = $derived(activeMobileDockSlot(page.url.pathname));
 	const fab = $derived(dockFab.current);
 
-	// Dock E (DESIGN-PORTAL §5.1): five doors, fixed order. More is the only
-	// slot that is not a destination: it opens the More bottom sheet.
-	const items: Array<{ id: MobileDockSlot; label: string; icon: typeof House; href?: string }> = [
-		{ id: 'home', label: 'Home', icon: House, href: '/' },
-		{ id: 'posts', label: 'Posts', icon: FileText, href: '/posts' },
-		{ id: 'finance', label: 'Finance', icon: Wallet, href: '/finance' },
-		{ id: 'tasks', label: 'Tasks', icon: ListTodo, href: '/tasks' },
-		{ id: 'more', label: 'More', icon: Ellipsis }
-	];
+	// Dock E (DESIGN-PORTAL §5.1): up to five doors, fixed order. More is the
+	// only slot that is not a destination: it opens the More bottom sheet.
+	const allItems: Array<{ id: MobileDockSlot; label: string; icon: typeof House; href?: string }> =
+		[
+			{ id: 'home', label: 'Home', icon: House, href: '/' },
+			{ id: 'posts', label: 'Posts', icon: FileText, href: '/posts' },
+			{ id: 'finance', label: 'Finance', icon: Wallet, href: '/finance' },
+			{ id: 'tasks', label: 'Tasks', icon: ListTodo, href: '/tasks' },
+			{ id: 'more', label: 'More', icon: Ellipsis }
+		];
+	const items = $derived(allItems.filter((item) => slots.includes(item.id)));
 
 	const slotClass =
 		'flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:outline-none';

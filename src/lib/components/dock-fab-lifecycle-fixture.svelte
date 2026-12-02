@@ -5,6 +5,7 @@
 	import Probe from './dock-fab-probe.svelte';
 	import * as Sidebar from './ui/sidebar/index.js';
 	import { setDockFab } from '#lib/dock-fab.svelte.ts';
+	import { MOBILE_DOCK_SLOTS } from '#lib/mobile-dock.ts';
 
 	interface Props {
 		page?: 'probe' | 'plain';
@@ -21,5 +22,5 @@
 	{:else}
 		<span>plain page</span>
 	{/if}
-	<MobileDock />
+	<MobileDock slots={MOBILE_DOCK_SLOTS} />
 </Sidebar.Provider>

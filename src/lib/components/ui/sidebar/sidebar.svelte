@@ -75,8 +75,9 @@
 	{/if}
 {:else}
 	<!-- A2: `lg:block`/`lg:flex`, not the block's `md:*` — mellon's rail starts
-	     at lg (owner call 2026-11-08); below lg the hamburger + sheet own nav.
-	     IsMobile (hooks/is-mobile) is patched to the same 1024 line. -->
+	     at lg (owner call 2026-11-08); below lg the dock's More slot + More
+	     sheet own nav. IsMobile (hooks/is-mobile) is patched to the same 1024
+	     line. -->
 	<div
 		bind:this={ref}
 		class="group peer hidden text-sidebar-foreground lg:block"

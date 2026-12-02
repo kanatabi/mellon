@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { activeMobileDockSlot, isMobileDockHidden, normalizeDockPath } from './mobile-dock.ts';
+import {
+	activeMobileDockSlot,
+	isMobileDockHidden,
+	normalizeDockPath,
+	visibleMobileDockSlots
+} from './mobile-dock.ts';
+import type { DestinationGroup } from './destinations.ts';
+
+describe('the mobile dock door set', () => {
+	it('keeps Home and More even when no destination is open', () => {
+		expect(visibleMobileDockSlots([])).toEqual(['home', 'more']);
+	});
+
+	it('maps the destination rows to doors in fixed order', () => {
+		const groups = [
+			{
+				label: 'Fixture',
+				items: [{ href: '/tasks' }, { href: '/posts' }, { href: '/finance' }]
+			}
+		] as unknown as DestinationGroup[];
+		expect(visibleMobileDockSlots(groups)).toEqual(['home', 'posts', 'finance', 'tasks', 'more']);
+	});
+});
 
 describe('the mobile dock active map', () => {
 	it.each([

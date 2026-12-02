@@ -21,7 +21,7 @@
 	import AppSidebar from './app-sidebar.svelte';
 	import MobileDock from '#lib/components/MobileDock.svelte';
 	import { setDockFab } from '#lib/dock-fab.svelte.ts';
-	import { isMobileDockHidden } from '#lib/mobile-dock.ts';
+	import { isMobileDockHidden, visibleMobileDockSlots } from '#lib/mobile-dock.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -79,6 +79,9 @@
 	const held = (scope: string) => data.principal?.scopes?.includes(scope) ?? false;
 	const navGroups = $derived(visibleDestinationGroups(held));
 	const railGroups = $derived(visibleRailGroups(held));
+	// The dock is the three destination doors plus the two fixed ends: the
+	// same filtered groups decide what it may paint (DESIGN-PORTAL §5.1).
+	const dockSlots = $derived(visibleMobileDockSlots(navGroups));
 	/** Compose is a content action, not a destination: New post is offered
 	 *  only to principals who can manage content (DESIGN-PORTAL §4.1). The
 	 *  desktop rail will reuse this flag for its plus button. */
@@ -267,10 +270,10 @@
 	</div>
 
 	<!-- The global mobile dock, one per shell. Hidden entirely on focus
-	     screens; on every other route it carries the five primary doors and
+	     screens; on every other route it carries the scope-filtered doors and
 	     the page-owned FAB. -->
 	{#if dockVisible}
-		<MobileDock bind:moreRef={moreButton} />
+		<MobileDock slots={dockSlots} bind:moreRef={moreButton} />
 	{/if}
 </Sidebar.Provider>
 

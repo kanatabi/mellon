@@ -33,8 +33,9 @@
 	}}
 	{...restProps}
 >
-	<!-- A2: a caller may replace the panel-left glyph (mellon's topbar uses the
-	     hamburger below lg); the default stays the block's own icon. -->
+	<!-- A2: a caller may replace the panel-left glyph; mellon's shell no longer
+	     renders this trigger below lg (the dock's More slot owns mobile
+	     navigation), and the default stays the block's own icon. -->
 	{#if children}
 		{@render children()}
 	{:else}

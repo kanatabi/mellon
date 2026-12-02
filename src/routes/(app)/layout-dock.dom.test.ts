@@ -28,6 +28,20 @@ describe('the shell dock wiring', () => {
 		expect(within(nav).getByRole('button', { name: 'More' })).toBeTruthy();
 	});
 
+	it.each<[string[], string[]]>([
+		[[], ['Home', 'More']],
+		[['content:manage'], ['Home', 'Posts', 'More']],
+		[['finance:read'], ['Home', 'Finance', 'More']],
+		[['tasks:manage'], ['Home', 'Tasks', 'More']]
+	])('paints only the doors the principal can open (%j)', (scopes, doors) => {
+		render(Fixture, { scopes });
+
+		const nav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+		expect(
+			[...nav.querySelectorAll('[data-dock-slot]')].map((el) => el.textContent?.trim())
+		).toEqual(doors);
+	});
+
 	it('drops the hamburger and leads the phone topbar with the brand mark', () => {
 		const { container, getByRole } = render(Fixture);
 		expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();

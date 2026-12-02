@@ -101,8 +101,11 @@ Conventional Commits; club related changes into one commit, no micro-commits.
 commit per round (`git merge --squash <branch>` + one commit); never
 fast-forward a branch merge, never rebase.**
 `PLAN.md` is the owner's local-only journal: gitignored, never committed, never
-recreated in Git. Portal redesign branches merge into `feat/portal-redesign`
-after a fresh reviewer's pass, with `--no-ff` and no squash (merge commits kept).
+recreated in Git. **Round exception (owner-confirmed, portal redesign):** feature
+branches merge into `feat/portal-redesign` after a fresh reviewer's pass, and
+`feat/portal-redesign` merges into `main`, both with `--no-ff`; merge commits are
+kept — no squash, no rebase. The standing SQUASH rule above governs every other
+round.
 
 ## 7. Context sync (workspace rule, 2026-11-15)
 
