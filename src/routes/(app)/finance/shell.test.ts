@@ -165,12 +165,18 @@ describe('finance shell polish (Stream A)', () => {
 	});
 
 	it('puts the workspace chip in the header and opens the existing sheet', () => {
-		expect(source).toContain('aria-label={`Switch workspace: ${selected.name}`}');
+		expect(source).toContain('aria-label={`Workspace: ${selected.name}`}');
 		expect(source).toContain('aria-haspopup="dialog"');
 		expect(source).toContain('aria-expanded={workspaceSheetOpen}');
 		expect(source).toContain('onclick={() => (workspaceSheetOpen = true)}');
 		expect(source).toContain('workspaceInitial(selected.name)');
 		expect(source).toContain('<WorkspaceSheet');
+	});
+
+	it('loads the current month independently of the active view', () => {
+		expect(source).toContain('.financeOverview(workspaceID)');
+		expect(source).toContain('headerMonth = overview.month');
+		expect(source).toContain('monthLabel(selectedPeriod?.startsOn ?? headerMonth)');
 	});
 
 	it('uses the design header grammar: Finance, metadata, tabs', () => {

@@ -496,19 +496,43 @@
 	const selectedPlan = $derived(plans.find((plan) => plan.id === planId) ?? null);
 	const selectedPeriod = $derived(periods.find((period) => period.id === periodId) ?? null);
 
-	// Header metadata is only what the loaded rows actually carry: a period
-	// appears when the budget/analysis read resolved, never as a guess.
-	const periodLabel = $derived.by(() => {
-		const startsOn = selectedPeriod?.startsOn;
-		if (!startsOn) return null;
-		const [year, month] = startsOn.split('-').map(Number);
+	// The header month is workspace-level and must not depend on which surface
+	// is open. The overview read is the existing source for that month (the
+	// same one the Overview cards use), so fetch it whenever the workspace
+	// changes instead of borrowing the Budget/Analysis period state.
+	let headerMonth = $state<string | null>(null);
+	let headerMonthGen = 0;
+	$effect(() => {
+		const workspaceID = selectedId;
+		const gen = ++headerMonthGen;
+		headerMonth = null;
+		if (!workspaceID) return;
+		void client
+			.financeOverview(workspaceID)
+			.then((overview) => {
+				if (gen !== headerMonthGen) return;
+				headerMonth = overview.month;
+			})
+			.catch(() => {
+				if (gen !== headerMonthGen) return;
+				headerMonth = null;
+			});
+	});
+
+	// A selected period wins on Budget/Analysis; every other view falls back to
+	// the workspace's current month. Both values are server data, and an
+	// unavailable month stays omitted rather than being guessed.
+	function monthLabel(value: string | null | undefined): string | null {
+		if (!value) return null;
+		const [year, month] = value.split('-').map(Number);
 		if (!year || !month) return null;
 		return new Intl.DateTimeFormat('en', {
 			month: 'short',
 			year: 'numeric',
 			timeZone: 'UTC'
 		}).format(new Date(Date.UTC(year, month - 1, 1)));
-	});
+	}
+	const periodLabel = $derived(monthLabel(selectedPeriod?.startsOn ?? headerMonth));
 	const subtitleParts = $derived(
 		[selected?.name, periodLabel, selected?.defaultCurrency ?? data.meta.defaultCurrency].filter(
 			(part): part is string => Boolean(part)
@@ -1051,7 +1075,7 @@
 						type="button"
 						aria-haspopup="dialog"
 						aria-expanded={workspaceSheetOpen}
-						aria-label={`Switch workspace: ${selected.name}`}
+						aria-label={`Workspace: ${selected.name}`}
 						class="group inline-flex h-11 shrink-0 items-center rounded-lg focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 						onclick={() => (workspaceSheetOpen = true)}
 					>

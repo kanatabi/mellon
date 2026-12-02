@@ -12,6 +12,9 @@ describe('FinanceTabs', () => {
 		});
 
 		expect(screen.getByRole('navigation', { name: 'Finance views' })).toBeTruthy();
+		const strip = screen.getByRole('navigation', { name: 'Finance views' });
+		const labels = [...strip.querySelectorAll('button')].map((tab) => tab.textContent?.trim());
+		expect(labels).toEqual(FINANCE_VIEWS.map((view) => view.label));
 		for (const view of FINANCE_VIEWS) {
 			expect(screen.getByRole('button', { name: view.label })).toBeTruthy();
 		}
