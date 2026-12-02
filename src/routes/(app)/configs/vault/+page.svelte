@@ -458,7 +458,7 @@
 </script>
 
 <svelte:head>
-	<title>Vault · mellon</title>
+	<title>Values · Vault · mellon</title>
 </svelte:head>
 
 {#if !data.secret || !data.meta}
@@ -502,7 +502,7 @@
 						</span>
 					{/if}
 				</p>
-				<h1 class="text-3xl font-semibold tracking-tight">Secrets</h1>
+				<h1 class="text-3xl font-semibold tracking-tight">Values</h1>
 			</div>
 			<div class="flex flex-col gap-2 md:items-end">
 				<!-- APP picker (outer) → ENV tabs (inner); + onboard / + add-env.
