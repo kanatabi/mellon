@@ -199,5 +199,37 @@ describe('rail E collapsed and expanded', () => {
 		expect(script?.textContent).toContain('mellon.rail.nav');
 		expect(script?.textContent).toContain('data-collapsible');
 		expect(script?.textContent).toContain('data-state');
+		expect(script?.textContent).toContain('data-rail-toggle');
+		expect(script?.textContent).toContain('Collapse');
+	});
+
+	it('pre-paint renames the expanded footer toggle so the first-paint name matches the action', () => {
+		// happy-dom cannot replay the parser/SSR first paint, so exercise the
+		// script's own body against the same collapsed DOM the server ships:
+		// the footer says "Expand sidebar" (SSR action) while the script has
+		// just widened the rail. The script must also set the visible action
+		// name "Collapse" before paint (review round 3, M4).
+		const { container, getByRole } = render(Fixture, { open: false });
+		const script = container.querySelector('script');
+		const toggle = getByRole('button', { name: 'Expand sidebar' });
+		const root = container.querySelector('[data-slot="sidebar"]');
+
+		expect(toggle.hasAttribute('data-rail-toggle')).toBe(true);
+		expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
+
+		localStorage.setItem('mellon.rail.nav', '0');
+		Object.defineProperty(document, 'currentScript', { configurable: true, value: script });
+		try {
+			// Runs the shipped inline script body against the collapsed DOM.
+			(0, eval)(script?.textContent ?? '');
+		} finally {
+			Reflect.deleteProperty(document, 'currentScript');
+			localStorage.removeItem('mellon.rail.nav');
+		}
+
+		expect(root?.getAttribute('data-state')).toBe('expanded');
+		expect(root?.getAttribute('data-collapsible')).toBe('');
+		expect(toggle.getAttribute('aria-label')).toBe('Collapse');
+		expect(toggle.textContent).toContain('Collapse');
 	});
 });

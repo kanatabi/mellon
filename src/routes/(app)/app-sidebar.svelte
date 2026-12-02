@@ -108,17 +108,6 @@
 	}}
 	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-4 max-lg:pb-[calc(1.25rem+env(safe-area-inset-left))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
 >
-	<!-- PRE-PAINT (review round 2): SSR cannot know localStorage, so the
-	     server always ships the collapsed default. This inline script runs
-	     while THAT sidebar markup is being parsed — before first paint — and
-	     stamps the stored state onto the block's own attributes, so the
-	     expanded rail paints its real 240px width, labels and Compose button
-	     immediately. Hydration reads the same key in the Rail constructor
-	     (before the mount effect), so Svelte arrives at the same state and
-	     later toggles never fight this stamp. No duplicated expanded CSS. -->
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- static script, no interpolated values -->
-	{@html `<script>try{var s=document.currentScript,r=s&&s.closest('[data-slot="sidebar"]');if(r&&localStorage.getItem("mellon.rail.nav")==="0"){r.setAttribute("data-state","expanded");r.setAttribute("data-collapsible","")}}catch{/* storage blocked: keep the SSR collapsed rail */}</script>`}
-
 	<!-- Brand, then Compose. The plus sits 12px below the wordmark and 12px
 	     above Home (the Home group's pt-3). Compose is an action, never an
 	     active rail door. -->
@@ -202,6 +191,7 @@
 				<Sidebar.MenuButton
 					onclick={() => sidebar.toggle()}
 					tooltipContent="Expand sidebar"
+					data-rail-toggle
 					aria-label={sidebar.state === 'collapsed' && !sidebar.isMobile
 						? 'Expand sidebar'
 						: 'Collapse'}
@@ -220,4 +210,20 @@
 			</Sidebar.MenuItem>
 		</Sidebar.Menu>
 	</Sidebar.Footer>
+
+	<!-- PRE-PAINT (review rounds 2–3): SSR cannot know localStorage, so the
+	     server always ships the collapsed default. This inline script runs
+	     while THAT sidebar markup is being parsed — before first paint — and
+	     stamps the stored state onto the block's own attributes, so the
+	     expanded rail paints its real 240px width, labels and Compose button
+	     immediately. It also renames the footer toggle: its SSR aria-label is
+	     "Expand sidebar" (the collapsed action), which would be wrong once
+	     the rail is visually expanded — the visible "Collapse" text would
+	     disagree with the name a screen reader hears. The data-rail-toggle
+	     hook is stable; the normal Svelte expression stays authoritative
+	     after hydration. Hydration reads the same key in the Rail
+	     constructor (before the mount effect), so Svelte arrives at the same
+	     state and later toggles never fight this stamp. No duplicated CSS. -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- static script, no interpolated values -->
+	{@html `<script>try{var s=document.currentScript,r=s&&s.closest('[data-slot="sidebar"]');if(r&&localStorage.getItem("mellon.rail.nav")==="0"){r.setAttribute("data-state","expanded");r.setAttribute("data-collapsible","");var t=r.querySelector("[data-rail-toggle]");if(t)t.setAttribute("aria-label","Collapse")}}catch{/* storage blocked: keep the SSR collapsed rail */}</script>`}
 </Sidebar.Root>
