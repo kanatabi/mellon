@@ -187,14 +187,17 @@
 		     truncate siblings). Breadcrumbs live IN-PAGE (owner call
 		     2026-11-17). The hamburger is the block's Trigger wearing mellon's
 		     glyph: below lg it opens the sheet; at lg+ it never renders. -->
+		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
+		     HERE (min-h, not h: the inset must add height, never squeeze the
+		     56px row). env() = 0 wherever the device reports no inset. -->
 		<header
-			class="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-chrome px-4 lg:px-6"
+			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-chrome px-4 safe-top lg:px-6"
 		>
 			<div class="col-start-1 flex min-w-0 items-center gap-1.5">
 				<Sidebar.Trigger
 					bind:ref={burger}
 					aria-label="Open navigation"
-					class="-ml-2 shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
+					class="touch-target -ml-2 shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
 				>
 					<Menu class="size-5" />
 				</Sidebar.Trigger>
@@ -213,12 +216,13 @@
 			</button>
 			<div class="col-start-3 flex items-center gap-2 justify-self-end">
 				<!-- Phones: the palette door the ⌘K pill is on desktop — same
-				     round-key language as the account avatar. -->
+				     round-key language as the account avatar. The 36px visible
+				     control carries a 44px touch frame (48dp on coarse pointers). -->
 				<button
 					type="button"
 					onclick={openPalette}
 					aria-label="Search"
-					class="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted md:hidden"
+					class="touch-target flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted md:hidden"
 				>
 					<Search class="size-4" />
 				</button>

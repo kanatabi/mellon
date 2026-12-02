@@ -114,8 +114,13 @@
 						</Collapsible.Trigger>
 					{/snippet}
 				</Sidebar.GroupLabel>
+				<!-- The collapsible animation needs a clipping box, but the rows are
+				     full-bleed inside it — their 2px focus ring would be cut in half
+				     on every edge. The -2px margin + 2px padding pair leaves every
+				     row exactly where it was (box 4px larger, children unmoved) and
+				     gives the ring its clearance. Visual size is unchanged. -->
 				<Collapsible.Content
-					class="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down"
+					class="-mx-0.5 -my-0.5 overflow-hidden px-0.5 py-0.5 data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down"
 				>
 					<Sidebar.GroupContent id={sectionId}>
 						<Sidebar.Menu class="gap-1">
@@ -162,7 +167,10 @@
 
 <!-- Mobile-sheet chrome only (the sheet renders below lg by IsMobile):
      today's drawer paddings, verbatim — safe-area insets included. The
-     pl-[max()] overrides px-4's left, as the inline style did before. -->
+     pl-[max()] overrides px-4's left, as the inline style did before; the
+     bottom band follows the BOTTOM inset (the sheet is full-height, so its
+     last row would otherwise sit under the home indicator), and the top
+     band adds the top inset to the designed 16px. -->
 <Sidebar.Root
 	side="left"
 	variant="sidebar"
@@ -170,7 +178,7 @@
 	onOpenChange={(open) => {
 		if (!open) onMobileClose?.();
 	}}
-	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-4 max-lg:pb-[calc(1.25rem+env(safe-area-inset-left))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
+	class="max-lg:max-w-[80vw] max-lg:px-4 max-lg:pt-[calc(1rem+env(safe-area-inset-top))] max-lg:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-lg:pl-[max(1rem,env(safe-area-inset-left))]"
 >
 	<Sidebar.Header
 		class="flex h-14 flex-row items-center justify-start group-data-[state=collapsed]:justify-center"

@@ -33,7 +33,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
 		aria-label="Account menu for {principal.username}"
-		class="flex h-9 shrink-0 items-center gap-2 rounded-full border border-border bg-card p-1 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:pr-2.5"
+		class="flex h-9 shrink-0 items-center gap-2 rounded-full border border-border bg-card p-1 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none max-lg:touch-target sm:pr-2.5"
 	>
 		<span
 			aria-hidden="true"
