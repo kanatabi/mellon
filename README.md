@@ -30,7 +30,8 @@ destination is searchable and scope-gated, even when the rail consolidates it.
 - **Desktop rail (E):** Home; Content (Posts, Photos, Tags); Tools (Tasks,
   Finance); Control plane (Vault); Admin (Users, `users:manage`). Compose
   (`/posts/new`) is the plus under the wordmark and appears only with
-  `content:manage`. Settings lives in the account menu, not the rail.
+  `content:manage`. Settings lives in the account menu (and the mobile More
+  sheet), not the rail.
 - **Vault:** one rail door at `/configs` with Browse / Values / Compare tabs.
   `/configs/vault` and `/configs/compare` stay valid direct routes and palette
   destinations.
@@ -42,8 +43,9 @@ destination is searchable and scope-gated, even when the rail consolidates it.
   opens the workspace sheet. There is no Finance-only bottom bar.
 
 The rail and palette both read one destination table
-(`src/lib/destinations.ts`), so a door the rail hides is never offered by
-<kbd>⌘K</kbd>; the dock is the fixed five-door subset plus More.
+(`src/lib/destinations.ts`) and one scope gate. The palette is the complete
+directory (including Configs and Compare); the rail is the scoped subset, and
+the dock is the fixed five-door subset plus More.
 
 ## When code lands
 

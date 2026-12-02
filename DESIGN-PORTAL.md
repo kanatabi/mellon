@@ -70,6 +70,22 @@ Reference exports used for visual QA, all under `/home/fzr/tmp-jsx/design-refs/`
 The working document must remain the same visual source. A code branch must not edit
 the `.fig`.
 
+### 1.4 Reference caveats
+
+The `.fig` is the visual source, but some exported references predate final calls. The
+written contract wins on labels, navigation and these known deltas:
+
+- `vault-browse-desktop.png` labels the third Vault tab `Diff`; the owner label is
+  **Compare**. The export file name `vault-diff-desktop.png` is historical too.
+- `vault-values-phone.png` predates the global dock and the Vault tab strip; mobile now
+  has both.
+- Phone and desktop topbars in the exports differ from the shipped shell: the desktop
+  left zone is empty (page context and breadcrumbs live in-page), and the mobile left
+  zone carries the `m;` brand. Any topbar context string shown in an export is
+  illustrative.
+- The collapsed-rail export places Collapse above Users; the shipped rail pins Users
+  above the footer and puts the collapse control in the footer.
+
 ---
 
 ## 2. Product and design principles
@@ -131,20 +147,45 @@ Light mode is the canonical design. Dark mode is a complete theme, not a filter.
 
 Secondary accents:
 
-| Token          | Value     |
-| :------------- | :-------- |
-| `accent/blue`  | `#6366F1` |
-| `accent/teal`  | `#0D9488` |
-| `accent/slate` | `#64748B` |
+| Token          | Value     | Use                          |
+| :------------- | :-------- | :--------------------------- |
+| `accent/blue`  | `#6366F1` | Posts                        |
+| `accent/teal`  | `#0D9488` | Photos, gallery-visible      |
+| `accent/amber` | `#D97706` | Drafts and secrets           |
+| `accent/slate` | `#64748B` | Settings, deliberately quiet |
 
 Rules:
 
-- Do not use `ink/3` for reading text. Use `ink/2`.
+- Do not use `ink/3` for reading text. `ink/2` is the intended secondary text token;
+  the shipped metadata value is known contrast debt and must be darkened before it
+  carries body-size reading text (see below).
 - `attention` is not a fill for errors. It is a warning text/marker token. `negative` is
   for destructive actions and removed diff content.
 - The recovery banner uses `accent/subtle` with a hairline and the primary Restore
   action. That double accent is a deliberate recovery state, not a default card.
 - Status badges may use semantic tints and pills. Interactive chips use 8px corners.
+
+**Token mapping and known deltas (shipped CSS, `src/routes/layout.css`):**
+
+- Mapping: `bg/canvas` → `--background`, `bg/card` → `--card`, `bg/chrome` →
+  `--chrome`, `bg/subtle` → `--muted`, `bg/active` → `--accent`, `border` →
+  `--border`, `ink` → `--foreground`, `accent` → `--brand`, `accent/subtle` →
+  `--accent-subtle`, `negative` → `--danger`/`--diff-del`.
+- The core light values match the design table: `--background #f8f7fb`,
+  `--card #ffffff`, `--muted #edeaf6`, `--accent #ece8f4`, `--border #dcd6e9`,
+  `--chrome #f1eef8`, `--brand #7c3aed`, `--accent-blue #6366f1`,
+  `--accent-teal #0d9488`, `--accent-amber #d97706`, `--accent-slate #64748b`.
+- `ink/2` is the design value `#6A6578`. The shipped metadata token is
+  `--muted-foreground: #6f6a80`. Write the shipped token in code; do not hardcode the
+  design literal.
+- **Known contrast debt:** `#6f6a80` on `bg/subtle` (`#edeaf6`) measures **4.37:1**,
+  below the 4.5:1 normal-text floor. The design value `#6A6578` reaches 4.7:1. Until
+  the shipped token is darkened, do not treat metadata as body-size reading text and
+  do not claim 4.5:1 for it.
+- `attention #AD4E08` is warning text and stays distinct from `accent/amber #D97706`
+  (a wayfinding hue). `positive #166534` is a design intent for success text; the
+  shipped CSS exposes `--diff-add #15803d` for diff content, not a general status
+  token.
 
 ### 3.2 Type
 
@@ -238,8 +279,8 @@ Users
 - Tasks and Finance are separate doors.
 - Vault is one door. Configs, Values and Compare live inside it. The rail never shows
   separate Configs or Compare icons.
-- Users is scope-gated and sits at the bottom. Settings lives in the account menu, not
-  the rail.
+- Users is scope-gated and sits at the bottom. Settings lives in the account menu
+  (and the mobile More sheet), not the rail.
 - Group hairlines separate Content, Tools and Control plane.
 - The plus sits 12px below the wordmark and 12px above Home.
 - The active slot is a 44px square with the neutral `bg/active` wash and the icon in
@@ -278,13 +319,16 @@ Implementation: `src/routes/(app)/app-sidebar.svelte` renders the rail from
 | `/admin/users`, `/admin/users/*`                 | Users            |
 | `/settings/*`, dialogs, palette, theming         | none             |
 
-Compose is an action, never an active state. Settings is an account-menu destination,
-never a rail slot. On a screen with no rail destination, the rail is neutral.
+Compose is an action, never an active state. Settings is an account-menu (and
+More-sheet) destination, never a rail slot. On a screen with no rail destination, the
+rail is neutral.
 
 ### 4.3 Topbar and page grammar
 
-- The topbar is global chrome: brand mark on phones, in-page context on desktop, search,
-  notifications, account.
+- The topbar is global chrome: the desktop left zone is empty (page context and
+  breadcrumbs live in the page, following `DESIGN.md` §11.1); the mobile left zone
+  carries the `m;` brand. Search (`⌘K` on desktop), notifications and account sit on
+  the right.
 - No page-level tabs live in the topbar. The rejected D direction must not reappear.
 - Breadcrumbs live in the page, following the existing app pattern (`DESIGN.md` §11.1).
 - Content screens use the page title, subtitle, filters and table. Do not add a dedicated
@@ -372,16 +416,22 @@ The More slot opens the More sheet:
 - Settings and Theme.
 - Sheet top radius 16px. No drag grabber because the sheet does not drag. X, Escape and
   backdrop close it.
-- Rows and close control have 44px hit areas.
+- Rows and close control have at least 44px hit areas; the Settings and Theme rows
+  are 56px.
 - The sheet is a navigation surface, not a settings page.
 - The sheet returns focus to the More slot when dismissed.
 
 The More sheet is the mobile counterpart of the expanded rail. It is not the desktop
 rail body reused as a full-height drawer.
 
+Implemented in `src/lib/components/MobileMoreSheet.svelte` (branch
+`feat/portal-redesign-mobile-more`, `d937214`), opened by the dock's More slot; the
+branch lands on `feat/portal-redesign` with the integration merge.
+
 ### 5.3 Mobile topbar and Finance
 
-- The topbar carries brand mark, search, notifications and account.
+- The mobile topbar's left zone carries the `m;` brand; search, notifications and
+  account sit on the right. Page context and breadcrumbs live in the page.
 - The More slot owns navigation; there is no second hamburger navigation door on mobile.
 - Finance has a horizontally scrollable top strip: Overview, Budget, Expenses, Analysis,
   Accounts, Settings.
@@ -421,7 +471,7 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 | Topbar icon             |      44 | 44             |
 | Dock slot               |      44 | 44 + 48dp slop |
 | FAB                     |      52 | 52             |
-| Sheet row               |   44-46 | 44-46          |
+| Sheet row               |   44-56 | 44-56          |
 | Avatar                  |   28-44 | circle         |
 
 - 48dp Android hit slop is an implementation requirement around 44px hit frames.
@@ -482,7 +532,7 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 - No grabber unless the sheet actually drags.
 - X, Escape and backdrop close.
 - Focus returns to the trigger.
-- 44px close and rows.
+- 44px close; every row has at least a 44px hit area.
 
 ### 6.6 Dock, compose bar, toolbar, diff
 
@@ -539,8 +589,10 @@ states the rules, the audit records the pass.
 - Icon-only controls have an accessible name. Collapsed rail items keep tooltips and
   `aria-label`.
 - Touch targets: 44px minimum in the mock, 48dp Android slop in production.
-- Contrast: normal text 4.5:1; large text 3:1; non-text 3:1. `ink/2` on `bg/subtle` is
-  4.7:1; `ink/3` is not reading text.
+- Contrast: normal text 4.5:1; large text 3:1; non-text 3:1. `ink/3` is not reading
+  text. The shipped metadata token `--muted-foreground #6f6a80` on `bg/subtle` is
+  **4.37:1** — known contrast debt (design `ink/2 #6A6578` is 4.7:1). Do not claim
+  4.5:1 for metadata or use it for body-size reading text until the token is darkened.
 - Active state is never colour alone: shape, weight or underline accompanies it.
 - Sheets trap focus, close on Escape, restore focus.
 - `prefers-reduced-motion` disables the dock slide and other non-essential motion.
@@ -680,19 +732,21 @@ the merge gate without committing the owner's local `PLAN.md`.
 
 State at promotion (2026-12-03): `feat/portal-redesign` is based on `ac99863`; the
 tokens, nav, platform, vault, desktop-rail, finance-tabs and mobile-dock branches are
-merged into it. The mobile-more branch and this docs branch are the remaining work.
+merged into it. `feat/portal-redesign-mobile-more` implements the More sheet at
+`d937214` and lands on `feat/portal-redesign` with the integration merge; this docs
+branch follows it.
 
-| Branch                              | Owns                                                                                                                                      |
-| :---------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| `feat/portal-redesign-tokens`       | Mobile size variants in `src/lib/components/ui/button/button.svelte` (`mobile`, `mobile-chip`, `mobile-icon`); visible box per §5.5/§6.1  |
-| `feat/portal-redesign-nav`          | The ONE destination table (`src/lib/destinations.ts`) and the shell/palette wiring that derives rail and palette from it                  |
-| `feat/portal-redesign-platform`     | Touch frames and safe-area utilities in `src/routes/layout.css`; shell hit targets and platform tests                                     |
-| `feat/portal-redesign-vault`        | The combined Vault surface (`src/routes/(app)/configs/+layout.svelte`): Browse / Values / Compare, direct routes kept                     |
-| `feat/portal-redesign-desktop-rail` | Rail E (`src/routes/(app)/app-sidebar.svelte`), Compose, neutral slots, sidebar constants and collapse persistence                        |
-| `feat/portal-redesign-finance-tabs` | The Finance top strip (`src/lib/components/finance/FinanceTabs.svelte`) and the workspace chip in `src/routes/(app)/finance/+page.svelte` |
-| `feat/portal-redesign-mobile-dock`  | The global dock (`src/lib/components/MobileDock.svelte`), route contract (`src/lib/mobile-dock.ts`), FAB seam and shell reserve           |
-| `feat/portal-redesign-mobile-more`  | The More sheet: Content / Control plane / Admin / Settings rows, scope gating and focus return to the dock's More slot                    |
-| `feat/portal-redesign-docs`         | This document plus the `DESIGN.md`, `AGENTS.md` and `README.md` pointers. No runtime code.                                                |
+| Branch                              | Owns                                                                                                                                            |
+| :---------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feat/portal-redesign-tokens`       | Mobile size variants in `src/lib/components/ui/button/button.svelte` (`mobile`, `mobile-chip`, `mobile-icon`); visible box per §5.5/§6.1        |
+| `feat/portal-redesign-nav`          | The ONE destination table (`src/lib/destinations.ts`) and the shell/palette wiring that derives rail and palette from it                        |
+| `feat/portal-redesign-platform`     | Touch frames and safe-area utilities in `src/routes/layout.css`; shell hit targets and platform tests                                           |
+| `feat/portal-redesign-vault`        | The combined Vault surface (`src/routes/(app)/configs/+layout.svelte`): Browse / Values / Compare, direct routes kept                           |
+| `feat/portal-redesign-desktop-rail` | Rail E (`src/routes/(app)/app-sidebar.svelte`), Compose, neutral slots, sidebar constants and collapse persistence                              |
+| `feat/portal-redesign-finance-tabs` | The Finance top strip (`src/lib/components/finance/FinanceTabs.svelte`) and the workspace chip in `src/routes/(app)/finance/+page.svelte`       |
+| `feat/portal-redesign-mobile-dock`  | The global dock (`src/lib/components/MobileDock.svelte`), route contract (`src/lib/mobile-dock.ts`), FAB seam and shell reserve                 |
+| `feat/portal-redesign-mobile-more`  | The More sheet (`src/lib/components/MobileMoreSheet.svelte`): Content / Control plane / Admin / Settings / Theme, scope gating and focus return |
+| `feat/portal-redesign-docs`         | This document plus the `DESIGN.md`, `AGENTS.md` and `README.md` pointers. No runtime code.                                                      |
 
 Review and merge gate:
 

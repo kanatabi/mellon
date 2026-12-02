@@ -232,8 +232,10 @@ LONGEST-MATCH highlighting — nested hrefs light exactly one row.
   the palette renders (the rail kit's plug-and-play contract, applied to navigation).
   **Destinations are not a second list** (2026-11-27): `destinations.ts` is the ONE
   table the rail and the palette both read, filtered by the same `held()` scope gate
-  (`visibleDestinationGroups` → `destinationCommands`). A door the rail hides is never
-  offered by ⌘K; the old palette copy that pointed Users at a dead
+  (`visibleDestinationGroups` → `destinationCommands`). The palette is the COMPLETE
+  directory; the rail is a scoped subset that drops palette-only rows (Configs,
+  Compare, and any future `rail:false` door). Both see the same table and the same
+  scope gate, so the old palette copy that pointed Users at a dead
   `/settings/users` is exactly the drift this kills.
   Context registration is real (`page-commands.svelte.ts`): a page publishes its verbs in
   an effect whose cleanup unregisters — the editor's save/publish/unpublish/delete… appear
@@ -506,17 +508,18 @@ checkbox fieldset now, 2026-11-24.)
   labels are mono, uppercase, `text-xs tracking-widest`, one hue per destination
   (§11.3). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
   is gone — the global dock's More slot opens the More sheet** (X/Esc/backdrop
-  dismiss, closes on navigation; DESIGN-PORTAL §5.1-§5.2). The sheet is wayfinding
-  only — identity, Settings, theme and sign-out live in the account menu (§11.1 top
-  bar). The dock and its More sheet are the mobile navigation.
+  dismiss, closes on navigation; DESIGN-PORTAL §5.1-§5.2). The sheet carries
+  navigation plus the Settings and Theme rows; identity and sign-out stay in the
+  account menu (§11.1 top bar). The dock and its More sheet are the mobile navigation.
   **The rail's footer carries exactly one row: the collapse toggle** (owner call
   2026-11-16, current-GitLab grammar) — a labeled nav-row ("Collapse sidebar") when
   expanded, icon + tooltip ("Expand sidebar") when collapsed, same slot in both
   states; the brand owns the header row alone. Collapsed rail icons get CSS tooltips
   on hover AND focus-visible — `aria-label`s stay regardless (the a11y-trap lesson:
   nothing fades into an unfocusable blank).
-- **Top bar**: a three-zone flow grid — context left (brand mark below `lg`; empty at
-  desktop), the **⌘K affordance centered** (a
+- **Top bar**: a three-zone flow grid — left zone (brand mark below `lg`; empty at
+  desktop, where page context and breadcrumbs live in the page), the
+  **⌘K affordance centered** (a
   VS Code/Raycast convention — the shell _advertises_ the keyboard-first promise
   rather than burying it; it reserves its space, never floats over content), and
   right: the **account avatar** (owner amendment 2026-11-16 — the identity dot left
@@ -768,12 +771,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   action, add-line chips for the categories not yet budgeted, and the
   plan-specific category manager (add/archive, recurring flag). Amounts are
   integer minor units in mono; the totals row shows allocated/unallocated.
-  The designed finance sub-sidebar and the expense/analysis surfaces land
-  with M3–M7; the portal-native shell and tokens are the contract they build
-  on. **M4 UI**: an expenses/basket block — plan/account chips, a description
-  and date, item rows with category chips, quantity, unit price and a computed
-  total, Save basket, a recent list with plan/account/item counts, and delete
-  behind the house Confirm. A one-item basket is the individual-expense path;
+  The finance surfaces landed through M3–M7 and now sit on the portal-native
+  top-strip shell and tokens. **M4 UI**: an expenses/basket block — plan/account chips, a
+  description and date, item rows with category chips, quantity, unit price and
+  a computed total, Save basket, a recent list with plan/account/item counts,
+  and delete behind the house Confirm. A one-item basket is the individual-expense path;
   replay is 200 and the list refreshes after each write. **M5 UI**: a
   commitments block under the plan budget — funded/expected progress,
   source-plan links with pause/resume, inline amount save and unlink behind
@@ -800,29 +802,29 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   never leaks a debt line into this month's loan due. The block renders nothing and makes no
   request unless `permissions.analysisRead`; plan and workspace analyses fail
   independently, so one error never discards the other's successful result.
-  Loading/error states are generation-guarded. **M7 UI**: the finance door is
-  a desktop shell — workspace selector and finance sub-sidebar (Overview/
-  Budget/Expenses/Analysis/Settings, `?view=`), a breadcrumb + 30px view title
-  header with plan/period selects and New plan/Add expense actions, and
-  permission-gated views. **M10 UI**: Overview composes workspace analysis and
-  workspace contributions; Budget holds plans/periods/budget allocations,
-  sub-item allocations and commitments; Expenses is list-only (edit/delete);
-  Analysis holds plan analysis; Settings holds the workspace card,
-  roster/invites/archive and Accounts/Ledger tabs. Plan create/settings live
+  Loading/error states are generation-guarded. **M7 UI**: the finance door is a
+  top-strip shell — a header crumb and title, the workspace chip, plan/period
+  selectors on Budget/Analysis, New plan/Add expense actions, and
+  `FinanceTabs` (Overview/Budget/Expenses/Analysis/Accounts/Settings, `?view=`)
+  under the header. Every view is permission-gated. **M10 UI**: Overview
+  composes workspace analysis and workspace contributions; Budget holds
+  plans/periods/budget allocations, sub-item allocations and commitments;
+  Expenses is list-only (edit/delete); Analysis holds plan analysis; Settings
+  holds the workspace card, roster/invites/archive; Accounts holds the
+  accounts/ledger surface. Plan create/settings live
   in `PlanDialog`; expense create/edit lives in `ExpenseDialog` (desktop
   dialog, mobile bottom Sheet) opened by New expense or the header/FAB
-  action. The workspace selector is the themed Select in the desktop
-  sub-sidebar; on mobile the Finance header's workspace chip opens
-  `WorkspaceSheet` (switch, Workspace settings, New workspace) and
+  action. The workspace chip in the Finance header opens `WorkspaceSheet`
+  (switch, Workspace settings, New workspace) at every width;
   `CreateWorkspaceSheet` performs creation inline — no route through Settings.
   Plan/period are separate; portal shape and mono money grammar hold. **M8 UI**:
-  Finance views ride `FinanceTabs`, a horizontally scrollable top strip; the
-  global mobile `MobileDock` is the only bottom navigation (DESIGN-PORTAL
-  §5.1/§5.3). The old Finance-only bottom dock is gone: Settings is a Finance
-  view inside the strip, the page-owned FAB carries Add expense when
-  readable+writable, and the strip scrolls instead of squeezing the action.
-  The finance header keeps its 24px title on mobile while desktop keeps the
-  sub-sidebar/30px title.
+  Finance views ride the same `FinanceTabs`, a horizontally scrollable top
+  strip; the global mobile `MobileDock` is the only bottom navigation
+  (DESIGN-PORTAL §5.1/§5.3). The old Finance-only bottom dock is gone: Settings
+  is a Finance view inside the strip, the page-owned FAB carries Add expense
+  when readable+writable, and the strip scrolls instead of squeezing the action.
+  The finance header keeps its 24px view title on mobile; desktop shows the
+  30px Finance title.
   Cards stack and the section reserves dock space. **M11 visuals:** Overview
   and Analysis use custom SVG rings and 4px bars (no chart library) — the
   plan budget ring with pace, cash-vs-debt, the plan funding target with
@@ -839,8 +841,8 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   dialogs plus rich cards; Budget uses stat cards, collapsible sub-items and
   one-click money saves; finance money fields use `MoneyInput` (text, no
   stepper); labels never expose wire enums; Generate periods is gone from
-  Budget; the global mobile dock is icon-only with a separate page-owned FAB
-  (DESIGN-PORTAL §5.1); ring values are centered with captions outside.
+  Budget; the global mobile dock carries 9px labels and a separate page-owned
+  FAB (DESIGN-PORTAL §5.1); ring values are centered with captions outside.
   M13 adds fixed table column widths (`colgroup` + `table-fixed`), clipped cells
   with titles, a 760px table floor, ghost auto-width money fields in Budget, and
   an auto-fit Accounts card grid. The Finance header's workspace chip opens
@@ -861,8 +863,8 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   Over-allocated, removes the visible Expenses caption, and moves Add
   account/Record entry into the Accounts/Ledger tab header. Free-text expense items
   are allowed even when the category has period allocations; supplied
-  sub-items stay strict. **M3 UI**: an accounts/ledger
-  block under the plan surface — asset and
+  sub-items stay strict. **M3 UI**: the accounts/ledger surface (now the
+  Accounts view) — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
   with account chips and a date, and the recent signed ledger. Account setup
@@ -1037,12 +1039,13 @@ instrument, not an article. If either half fails, the page is not done.
 
 ## Information architecture (2026-11-11, owner)
 
-Three nav sections — Content (editorial), **Control Plane** (Configs landing =
-summary matrix · Vault = the value cockpit · Compare; future GitOps features
-land here), Admin (Users, role-gated and reactive). The account story moved
+The rail's groups are Home, Content (editorial), Tools (Tasks/Finance), **Control
+plane** (Vault: Browse/Values/Compare; future GitOps features land here) and Admin
+(Users, scope-gated and reactive). The account story moved
 2026-11-16 (owner): the sidebar footer keeps ONLY the collapse toggle —
 identity, Settings, theme and End session live in the top bar's account
-avatar menu (§11.1). Sentence case across all rendered chrome
+avatar menu (§11.1); the mobile More sheet adds Settings and Theme rows for the
+thumb (DESIGN-PORTAL §5.2). Sentence case across all rendered chrome
 (one-word labels Title, mid-sentence wraps untouched); 'mellon' stays
 lowercase — it is the mark, not a sentence. Password changes run through ONE
 server flow (performPasswordChange: change → revoke → re-mint) behind two
