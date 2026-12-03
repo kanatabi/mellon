@@ -38,10 +38,9 @@
 	const current = $derived(workspaces.find((workspace) => workspace.id === currentId) ?? null);
 
 	function initials(name: string): string {
-		const parts = name.trim().split(/\s+/).filter(Boolean);
-		if (parts.length === 0) return '·';
-		if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-		return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+		// The frame's workspace avatars are one letter (F, P, E); member
+		// avatars remain two-letter in the roster.
+		return name.trim().charAt(0).toUpperCase() || '·';
 	}
 
 	function pick(id: string) {

@@ -1115,8 +1115,12 @@
 	{/if}
 {/snippet}
 
-{#snippet allocationMoney(line: FinanceBudgetLine)}
-	<span class="inline-flex w-full items-center justify-end gap-1">
+{#snippet allocationMoney(line: FinanceBudgetLine, compact: boolean)}
+	<span
+		class="inline-flex items-center justify-end gap-1 {compact
+			? 'w-[38%] max-w-40 shrink-0'
+			: 'w-full'}"
+	>
 		<MoneyInput
 			variant="cell"
 			currency=""
@@ -1211,7 +1215,7 @@
 							>
 								<div
 									class="{compact
-										? ''
+										? 'min-w-0 flex-1'
 										: 'col-span-2'} flex min-w-0 items-center gap-1.5 lg:col-span-1"
 								>
 									<CornerDownRight
@@ -1222,12 +1226,18 @@
 									<span class="truncate text-xs">{sub.name}</span>
 								</div>
 								<div
-									class="flex min-w-0 items-center gap-2 {compact
-										? 'ml-auto'
+									class="flex min-w-0 shrink-0 items-center gap-2 {compact
+										? 'w-[38%] max-w-40'
 										: 'justify-between'} lg:justify-end"
 								>
-									<span class="text-[10px] text-muted-foreground lg:hidden">Planned</span>
-									<span class="inline-flex min-w-0 items-center gap-1 lg:w-full">
+									{#if !compact}
+										<span class="text-[10px] text-muted-foreground lg:hidden">Planned</span>
+									{/if}
+									<span
+										class="inline-flex min-w-0 items-center gap-1 {compact
+											? 'flex-1'
+											: ''} lg:w-full"
+									>
 										<MoneyInput
 											variant="cell"
 											currency=""
@@ -1669,12 +1679,25 @@
 														>
 															<Ellipsis size={15} />
 														</DropdownMenu.Trigger>
-														<DropdownMenu.Content align="end" class="w-44 rounded-lg p-1">
-															<DropdownMenu.Item
-																class="rounded-md px-2 py-1.5 text-xs text-danger"
-																onSelect={() => (removeTarget = member)}
-																>Remove member</DropdownMenu.Item
-															>
+														<DropdownMenu.Content align="end" class="w-56 rounded-lg p-1">
+															{#if member.role === 'admin' && adminCount <= 1}
+																<DropdownMenu.Item
+																	disabled
+																	class="rounded-md px-2 py-1.5 text-xs text-danger"
+																	>Remove member</DropdownMenu.Item
+																>
+																<p
+																	class="px-2 pb-1 text-[10px] leading-relaxed text-muted-foreground"
+																>
+																	A workspace needs at least one admin.
+																</p>
+															{:else}
+																<DropdownMenu.Item
+																	class="rounded-md px-2 py-1.5 text-xs text-danger"
+																	onSelect={() => (removeTarget = member)}
+																	>Remove member</DropdownMenu.Item
+																>
+															{/if}
 														</DropdownMenu.Content>
 													</DropdownMenu.Root>
 												{/if}
@@ -2031,9 +2054,10 @@
 											{#each group.lines as line (line.id)}
 												{@const folded = collapsedLines[line.id] ?? false}
 												<div
+													data-budget-phone-line
 													class="flex flex-col gap-1.5 border-b border-border px-3 py-2.5 last:border-b-0"
 												>
-													<div class="flex items-center gap-2">
+													<div class="flex min-w-0 items-center gap-2">
 														{@render allocationToggle(line, folded)}
 														<span class="min-w-0 flex-1 truncate text-sm"
 															>{line.category?.name ?? line.kind.replace('_', ' ')}</span
@@ -2043,7 +2067,7 @@
 																>{line.kind.replace('_', ' ')}</span
 															>
 														{/if}
-														{@render allocationMoney(line)}
+														{@render allocationMoney(line, true)}
 														{@render allocationMenu(line)}
 													</div>
 													{@render allocationPanel(line, folded, true)}
@@ -2244,7 +2268,7 @@
 															{#if line.subItems.length > 0}
 																<span class="font-mono text-xs">{format(line.amountMinor)}</span>
 															{:else}
-																{@render allocationMoney(line)}
+																{@render allocationMoney(line, false)}
 															{/if}
 														</div>
 														<div
@@ -2328,6 +2352,7 @@
 									</div>
 
 									<div
+										data-budget-total
 										class="grid grid-cols-2 items-center gap-x-4 gap-y-1 bg-muted/70 px-3 py-2.5 lg:grid-cols-[minmax(0,1fr)_110px_110px_110px_minmax(150px,180px)_32px] lg:gap-3"
 									>
 										<span class="col-span-2 text-xs font-medium lg:col-span-1">Total</span>

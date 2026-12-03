@@ -2,7 +2,7 @@
 // popover at desktop (the frame's workspace menu) and the bottom sheet below
 // lg. The mobile trigger keeps the dialog semantics; the desktop trigger is
 // the popover. Both select, and both keep the settings/creation doors.
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import WorkspacePicker from './WorkspacePicker.svelte';
 
@@ -71,6 +71,39 @@ describe('WorkspacePicker desktop mode', () => {
 		await fireEvent.click(desktop as HTMLElement);
 		await fireEvent.click(await screen.findByRole('button', { name: /^Personal/ }));
 		expect(onSelect).toHaveBeenCalledWith('ws-2');
+	});
+
+	it('paints the single-letter workspace avatar from the frame', () => {
+		renderPicker();
+		const desktop = screen
+			.getAllByLabelText('Workspace: Family')
+			.find((node) => node.getAttribute('data-slot') === 'popover-trigger') as HTMLElement;
+		expect(desktop.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('F');
+	});
+
+	it('closes on Escape and on an outside press', async () => {
+		renderPicker();
+		const desktop = screen
+			.getAllByLabelText('Workspace: Family')
+			.find((node) => node.getAttribute('data-slot') === 'popover-trigger') as HTMLElement;
+
+		await fireEvent.click(desktop);
+		await waitFor(() => expect(desktop.getAttribute('aria-expanded')).toBe('true'));
+		const content = document.querySelector('[data-slot="popover-content"]') as HTMLElement;
+		content.focus();
+		await fireEvent.keyDown(content, { key: 'Escape' });
+		await waitFor(() => expect(desktop.getAttribute('aria-expanded')).toBe('false'));
+
+		await fireEvent.click(desktop);
+		await waitFor(() => expect(desktop.getAttribute('aria-expanded')).toBe('true'));
+		// happy-dom gives every rect zero size: any positive point is outside.
+		await fireEvent.pointerDown(document.body, {
+			button: 0,
+			pointerType: 'mouse',
+			clientX: 10,
+			clientY: 10
+		});
+		await waitFor(() => expect(desktop.getAttribute('aria-expanded')).toBe('false'));
 	});
 });
 

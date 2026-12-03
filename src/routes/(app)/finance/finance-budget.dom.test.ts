@@ -331,17 +331,83 @@ describe('the budget tree anatomy', () => {
 		expect(await screen.findByText('Weekly market')).toBeTruthy();
 	});
 
-	it('labels the stacked figures for the 768–1023 band', async () => {
+	it('labels the group and total figures for the 768–1023 band', async () => {
 		renderBudget();
 		await screen.findByText('2 lines');
 		const group = document.querySelector('[data-budget-group]') as HTMLElement;
-		const line = document.querySelector('[data-budget-line]') as HTMLElement;
-		for (const label of ['Planned', 'Actual', 'Left', 'Progress']) {
-			expect(group.textContent).toContain(label);
-			expect(line.textContent).toContain(label);
+		const total = document.querySelector('[data-budget-total]') as HTMLElement;
+		expect(total).toBeTruthy();
+
+		const labelIn = (root: HTMLElement, text: string) =>
+			[...root.querySelectorAll('span')].find((node) => node.textContent?.trim() === text);
+
+		// Group and total cells are laid out in the 768–1023 band: their label
+		// spans are `lg:hidden` (visible below lg) and the cell is NOT hidden.
+		for (const root of [group, total]) {
+			for (const label of ['Planned', 'Actual', 'Left', 'Progress']) {
+				const node = labelIn(root, label);
+				expect(node, `${label} label in the row`).toBeTruthy();
+				expect(node?.className).toContain('lg:hidden');
+				const cell = node?.parentElement as HTMLElement;
+				expect(cell.className).not.toContain('hidden');
+				expect(cell.textContent?.trim()).not.toBe(label);
+			}
 		}
-		// The labels are the below-lg half; the lg grid hides them.
-		expect(group.querySelectorAll('.lg\\:hidden').length).toBeGreaterThanOrEqual(4);
+
+		// Line/sub-item figures the API does not expose are display-none below
+		// lg, so the tablet band never shows an unlabeled em dash.
+		const line = document.querySelector('[data-budget-line]') as HTMLElement;
+		for (const label of ['Actual', 'Left', 'Progress']) {
+			const node = labelIn(line, label);
+			expect(node, `${label} label in the line`).toBeTruthy();
+			const cell = node?.parentElement as HTMLElement;
+			expect(cell.className).toContain('hidden');
+			expect(cell.className).toContain('lg:flex');
+		}
+	});
+});
+
+describe('the phone budget rows', () => {
+	it('bounds the amount so the line name keeps a real column', async () => {
+		const original = window.matchMedia;
+		window.matchMedia = vi.fn().mockReturnValue({
+			matches: true,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		});
+		try {
+			renderBudget();
+			await screen.findByText('2 lines');
+			const line = document.querySelector('[data-budget-phone-line]') as HTMLElement;
+			expect(line).toBeTruthy();
+
+			const name = [...line.querySelectorAll('span')].find(
+				(node) => node.textContent?.trim() === 'Groceries'
+			) as HTMLElement;
+			expect(name.className).toContain('flex-1');
+			expect(name.className).toContain('min-w-0');
+			expect(name.className).toContain('truncate');
+
+			const input = line.querySelector('input[aria-label^="Amount for"]') as HTMLInputElement;
+			expect(input).toBeTruthy();
+			const amount = input.closest('span.inline-flex') as HTMLElement;
+			expect(amount.className).toContain('w-[38%]');
+			expect(amount.className).toContain('max-w-40');
+			expect(amount.className).toContain('shrink-0');
+
+			// The sub-item row uses the same bounded amount, with its name
+			// taking the flexible column.
+			const sub = document.querySelector('[data-budget-subitem]') as HTMLElement;
+			expect(sub).toBeTruthy();
+			const subName = sub.firstElementChild as HTMLElement;
+			expect(subName.className).toContain('flex-1');
+			const subAmount = [...sub.querySelectorAll('div')].find((node) =>
+				node.className.includes('w-[38%]')
+			) as HTMLElement;
+			expect(subAmount).toBeTruthy();
+		} finally {
+			window.matchMedia = original;
+		}
 	});
 });
 

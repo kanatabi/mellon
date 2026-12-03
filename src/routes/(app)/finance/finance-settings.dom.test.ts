@@ -178,4 +178,19 @@ describe('the settings sections', () => {
 		expect(lock.textContent).toContain('Admin');
 		expect(lock.querySelector('svg')).toBeTruthy();
 	});
+
+	it('disables member removal for the last admin with the reason', async () => {
+		renderSettings();
+		await screen.findByRole('region', { name: 'Members' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Gofar' }));
+
+		const item = await screen.findByRole('menuitem', { name: 'Remove member' });
+		expect(
+			item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('data-disabled')
+		).toBe(true);
+		expect(screen.getByText('A workspace needs at least one admin.')).toBeTruthy();
+
+		await fireEvent.click(item);
+		expect(screen.queryByText('Remove Gofar?')).toBeNull();
+	});
 });
