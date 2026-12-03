@@ -17,7 +17,7 @@ describe('the image picker — upload mode', () => {
 		const dialog = screen.getByRole('dialog', { name: 'Upload images' });
 		expect(within(dialog).getByText('JPEG or PNG · up to 100 MB each')).toBeTruthy();
 		expect(within(dialog).getByRole('group', { name: 'Drop images to upload' })).toBeTruthy();
-		expect(within(dialog).getByText(/browse\.\.\./)).toBeTruthy();
+		expect(within(dialog).getByText(/browse/)).toBeTruthy();
 	});
 
 	it('narrows the file door to what lumen decodes', () => {
@@ -45,7 +45,18 @@ describe('the image picker — upload mode', () => {
 				onClose: () => closes.push('closed')
 			}
 		});
-		expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+		const done = screen.getByRole('button', { name: 'Done' });
+		expect(done).toBeTruthy();
+		// the frame's ink action, not the brand purple
+		expect(done.getAttribute('class')).toContain('bg-foreground');
+		expect(done.getAttribute('class')).not.toContain('bg-brand');
 		expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+	});
+
+	it('takes the frame card width and names the library as the landing door', () => {
+		renderPicker();
+		const dialog = screen.getByRole('dialog', { name: 'Upload images' });
+		expect(dialog.getAttribute('class')).toContain('max-w-[640px]');
+		expect(screen.getByText('uploads land in the library')).toBeTruthy();
 	});
 });

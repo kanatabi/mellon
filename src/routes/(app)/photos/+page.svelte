@@ -5,13 +5,12 @@
 		ArrowDownWideNarrow,
 		ArrowUpNarrowWide,
 		Check,
+		ChevronDown,
 		Eye,
 		EyeOff,
 		Images,
 		LayoutGrid,
 		Link,
-		PanelRightClose,
-		PanelRightOpen,
 		Plus,
 		SlidersHorizontal,
 		Table,
@@ -21,12 +20,13 @@
 		Folder,
 		Search
 	} from 'lucide-svelte';
-	import { fade } from 'svelte/transition';
 	import { onMount } from 'svelte';
 	import { SvelteURLSearchParams, SvelteSet } from 'svelte/reactivity';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import DateRange from '#lib/components/DateRange.svelte';
 	import ImagePicker from '#lib/components/ImagePicker.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
@@ -34,10 +34,8 @@
 	import DataTable, { type ContentColumn } from '#lib/components/content/data-table.svelte';
 	import EmptyState from '#lib/components/content/empty-state.svelte';
 	import { client } from '#lib/api/client.ts';
-	import { photosRail } from '#lib/rails.svelte.ts';
 	import SectionCard from '#lib/components/SectionCard.svelte';
 	import { photosSections } from '#lib/sections.svelte.ts';
-	import { reorderable } from '#lib/drag-reorder.ts';
 	import { editField, stateToggle, vocabSubmenu } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import { parseDateExpr } from '#lib/date-expr.ts';
@@ -50,8 +48,6 @@
 	}
 
 	let { data }: Props = $props();
-
-	$effect(() => photosRail.init());
 
 	/* ── Curation overlays ───────────────────────────────────────────────────
 	   Mutations are optimistic (edit a per-id overlay, fire updatePhoto, revert
@@ -181,11 +177,36 @@
 	}
 
 	const sortChips = [
-		{ label: 'newest', sort: 'created', dir: 'desc', Icon: ArrowDownWideNarrow },
-		{ label: 'oldest', sort: 'created', dir: 'asc', Icon: ArrowUpNarrowWide },
-		{ label: 'alt', sort: 'title', dir: 'asc', Icon: undefined },
-		{ label: 'collection', sort: 'collection', dir: 'asc', Icon: undefined }
+		{ label: 'Newest', sort: 'created', dir: 'desc', Icon: ArrowDownWideNarrow },
+		{ label: 'Oldest', sort: 'created', dir: 'asc', Icon: ArrowUpNarrowWide },
+		{ label: 'Alt', sort: 'title', dir: 'asc', Icon: undefined },
+		{ label: 'Collection', sort: 'collection', dir: 'asc', Icon: undefined }
 	] as const;
+	const sortItems = sortChips.map((chip) => ({ value: chip.label, label: chip.label }));
+	// The closed select names the ACTUAL order, including a direction the
+	// table header flipped to (title/collection desc have no chip).
+	const sortValue = $derived(
+		data.sort === 'created'
+			? data.dir === 'asc'
+				? 'Oldest'
+				: 'Newest'
+			: data.sort === 'title'
+				? 'Alt'
+				: 'Collection'
+	);
+	const sortLabel = $derived(
+		data.sort === 'created'
+			? data.dir === 'asc'
+				? 'Oldest'
+				: 'Newest'
+			: data.sort === 'title'
+				? data.dir === 'asc'
+					? 'Alt A–Z'
+					: 'Alt Z–A'
+				: data.dir === 'asc'
+					? 'Collection A–Z'
+					: 'Collection Z–A'
+	);
 
 	/* ── Engine search (lumen M3 desk round): the input is LOCAL, the URL is
 	   the truth. ~250ms debounce → goto; empty commits drop the param (the
@@ -328,6 +349,21 @@
 	// the date window (gallery chips and sort are visible controls).
 	const sheetCount = $derived(
 		data.activeCollections.length + (data.from ? 1 : 0) + (data.to ? 1 : 0)
+	);
+	// Desktop Collection popover: a filter pick navigates, so the URL moving
+	// under the panel closes it (same rule as the phone sheet).
+	let collectionOpen = $state(false);
+	$effect(() => {
+		void data.activeCollections;
+		void data.q;
+		collectionOpen = false;
+	});
+	const collectionLabel = $derived(
+		data.activeCollections.length === 0
+			? 'All'
+			: data.activeCollections.length === 1
+				? data.activeCollections[0]
+				: `${data.activeCollections.length} selected`
 	);
 	let filtersSheet = $state(false);
 	let filtersTrigger = $state<HTMLElement | null>(null);
@@ -501,10 +537,11 @@
 				{/if}
 			</div>
 
-			<!-- Filter toolbar (§14.4): the always-visible gallery axis and
-			     select-all live here; collection + dates + sort ride the sidebar
-			     (like posts). The strip scrolls below lg, the count and the
-			     sheet trigger stay pinned at the row's end. -->
+			<!-- Filter toolbar (§14.4 / content-photos frame): the gallery axis,
+			     the compact Collection / Created / Sort controls, select-all
+			     and the count all ride one row under the search at desktop.
+			     Below lg the three selects collapse into the Filters sheet;
+			     the strip keeps the gallery chips. -->
 			<div class="flex min-w-0 items-center gap-2">
 				<div
 					class="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
@@ -513,7 +550,7 @@
 						<a
 							href={buildUrl({ gallery: null })}
 							aria-current={data.gallery === undefined ? 'true' : undefined}
-							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors {data.gallery ===
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
 							undefined
 								? 'border-brand bg-accent text-foreground'
 								: 'border-border text-muted-foreground hover:text-foreground'}"
@@ -523,7 +560,7 @@
 						<a
 							href={buildUrl({ gallery: true })}
 							aria-current={data.gallery === true ? 'true' : undefined}
-							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors {data.gallery ===
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
 							true
 								? 'border-accent-teal bg-accent-teal/10 text-foreground'
 								: 'border-border text-muted-foreground hover:text-foreground'}"
@@ -533,7 +570,7 @@
 						<a
 							href={buildUrl({ gallery: false })}
 							aria-current={data.gallery === false ? 'true' : undefined}
-							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors {data.gallery ===
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
 							false
 								? 'border-accent-teal bg-accent-teal/10 text-foreground'
 								: 'border-border text-muted-foreground hover:text-foreground'}"
@@ -549,14 +586,76 @@
 							<X class="size-3" /> clear
 						</a>
 					{/if}
+
+					<!-- Desktop: the frame's compact Collection / Created / Sort trio. -->
+					<div class="hidden shrink-0 items-center gap-2 lg:flex">
+						<Popover.Root bind:open={collectionOpen}>
+							<Popover.Trigger
+								aria-label="Collection: {collectionLabel}"
+								class="group flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2 whitespace-nowrap transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							>
+								<span class="text-[10px] text-muted-foreground">Collection</span>
+								<span class="max-w-28 truncate text-[11px] font-medium text-foreground"
+									>{collectionLabel}</span
+								>
+								<ChevronDown
+									class="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180"
+								/>
+							</Popover.Trigger>
+							<Popover.Content
+								align="start"
+								side="bottom"
+								class="w-64 rounded-lg border border-border bg-card p-3 shadow-xl"
+							>
+								{@render collectionChips()}
+							</Popover.Content>
+						</Popover.Root>
+
+						<DateRange
+							from={data.from}
+							to={data.to}
+							label="Created"
+							emptyLabel="Any time"
+							onchange={(f, t) => void goto(buildUrl({ from: f ?? null, to: t ?? null }))}
+						/>
+
+						<Select.Root
+							type="single"
+							items={sortItems}
+							value={sortValue}
+							disabled={searching}
+							onValueChange={(value) => {
+								const chip = sortChips.find((c) => c.label === value);
+								if (chip) void goto(buildUrl({ sort: chip.sort, dir: chip.dir }));
+							}}
+						>
+							<Select.Trigger
+								size="sm"
+								aria-label="Sort photos"
+								title={searching ? 'relevance order while searching' : undefined}
+								class="h-7 gap-1.5 rounded-md bg-card px-2"
+							>
+								<span class="flex items-baseline gap-1.5 whitespace-nowrap">
+									<span class="text-[10px] text-muted-foreground">Sort</span>
+									<span class="text-[11px] font-medium text-foreground">{sortLabel}</span>
+								</span>
+							</Select.Trigger>
+							<Select.Content>
+								{#each sortChips as chip (chip.label)}
+									<Select.Item value={chip.label} label={chip.label} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+
 					<Button
 						type="button"
 						variant="quiet"
-						class="shrink-0 gap-1.5 self-center"
+						class="shrink-0 gap-1.5 self-center lg:h-7 lg:border-0 lg:bg-transparent lg:px-2 lg:text-[11px] lg:text-foreground"
 						onclick={selectAll}
 					>
 						<Check class="size-3" />
-						{selection.size === rows.length && rows.length > 0 ? 'deselect all' : 'select all'}
+						{selection.size === rows.length && rows.length > 0 ? 'Deselect all' : 'Select all'}
 					</Button>
 				</div>
 				<span
@@ -565,7 +664,7 @@
 					{data.total}
 					{data.total === 1 ? 'image' : 'images'}
 				</span>
-				<!-- Sheet trigger (phones only): collections + dates + sort live behind it. -->
+				<!-- Sheet trigger (phones/tablets): collections + dates + sort live behind it. -->
 				<Button
 					type="button"
 					variant="soft"
@@ -825,67 +924,13 @@
 		</div>
 	</div>
 
-	<!-- Right rail (lg+): sort + dates + collections — the posts page's
-	     sidebar architecture, same curtain, same collapse, same sheet below
-	     lg. The body is ONE snippet serving both. -->
-	<div
-		class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block {photosRail.collapsed
-			? 'w-9'
-			: 'w-60'}"
-	>
-		{#if photosRail.collapsed}
-			<button
-				type="button"
-				onclick={photosRail.toggle}
-				aria-label="Open filters"
-				class="flex w-9 flex-col items-center gap-3 rounded-lg border border-border bg-card py-3 text-muted-foreground transition-colors hover:text-foreground"
-			>
-				<PanelRightOpen class="size-4" />
-				<span class="font-mono text-[10px] tracking-widest uppercase [writing-mode:vertical-rl]">
-					filters{#if sheetCount}
-						· {sheetCount}{/if}
-				</span>
-			</button>
-		{:else}
-			<aside
-				transition:fade={{ duration: 120 }}
-				use:reorderable={{ store: photosSections }}
-				class="rail-scroll flex h-full w-60 flex-col gap-3 overflow-y-auto overscroll-contain"
-				aria-label="Photo filters"
-			>
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<!-- dblclick reset is enhancement; keyboard moves live on each pane -->
-				<div
-					style="order:-1"
-					class="flex items-center justify-between"
-					title="Double-click resets pane order"
-					ondblclick={photosSections.reset}
-				>
-					<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">filters</p>
-					<button
-						type="button"
-						onclick={photosRail.toggle}
-						aria-label="Collapse filters"
-						class="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
-					>
-						<PanelRightClose class="size-4" />
-					</button>
-				</div>
-				{@render filtersBody(true)}
-			</aside>
-		{/if}
-	</div>
-
-	{#snippet filtersBody(movable: boolean)}
+	{#snippet filtersBody()}
 		<SectionCard
 			id="sort"
-			reorderable={movable}
 			label="sort"
 			icon={ArrowUpDown}
 			open={photosSections.isOpen('sort')}
 			ontoggle={() => photosSections.toggle('sort')}
-			onmove={(d) => photosSections.move('sort', d)}
-			order={movable ? photosSections.pos('sort') : undefined}
 		>
 			<div class="flex flex-wrap gap-1.5" role="group" aria-label="Sort photos">
 				{#each sortChips as chip (chip.label)}
@@ -912,13 +957,10 @@
 
 		<SectionCard
 			id="dates"
-			reorderable={movable}
 			label="dates"
 			icon={CalendarDays}
 			open={photosSections.isOpen('dates')}
 			ontoggle={() => photosSections.toggle('dates')}
-			onmove={(d) => photosSections.move('dates', d)}
-			order={movable ? photosSections.pos('dates') : undefined}
 		>
 			<!-- PhotoDoc carries no date attribute: the engine cannot honor a
 			     window while q lives, so the control PAUSES (inert = keyboard-
@@ -938,41 +980,12 @@
 
 		<SectionCard
 			id="collections"
-			reorderable={movable}
 			label="collections"
 			icon={Folder}
 			open={photosSections.isOpen('collections')}
 			ontoggle={() => photosSections.toggle('collections')}
-			onmove={(d) => photosSections.move('collections', d)}
-			order={movable ? photosSections.pos('collections') : undefined}
 		>
-			<!-- OR semantics across toggled names, like posts' tags. -->
-			<div class="flex flex-wrap gap-1.5">
-				{#each data.collections as c (c.name)}
-					{@const on = data.activeCollections.includes(c.name)}
-					<a
-						href={buildUrl({ toggleCollection: c.name })}
-						aria-current={on ? 'true' : undefined}
-						class="flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors {on
-							? 'border-brand bg-accent text-foreground'
-							: 'border-border text-muted-foreground hover:text-foreground'}"
-					>
-						{c.name}
-						<span class="text-muted-foreground/60">{c.photos}</span>
-					</a>
-				{/each}
-				<a
-					href={buildUrl({ toggleCollection: 'uncategorized' })}
-					aria-current={data.activeCollections.includes('uncategorized') ? 'true' : undefined}
-					class="rounded-md border border-dashed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors {data.activeCollections.includes(
-						'uncategorized'
-					)
-						? 'border-brand text-foreground'
-						: 'border-border hover:text-foreground'}"
-				>
-					Uncategorized
-				</a>
-			</div>
+			{@render collectionChips()}
 		</SectionCard>
 
 		<p class="text-xs leading-relaxed text-muted-foreground/60" style="order:999">
@@ -980,9 +993,40 @@
 		</p>
 	{/snippet}
 
+	<!-- OR semantics across toggled names, like posts' tags — ONE body for the
+	     desktop Collection popover and the phone sheet. -->
+	{#snippet collectionChips()}
+		<div class="flex flex-wrap gap-1.5">
+			{#each data.collections as c (c.name)}
+				{@const on = data.activeCollections.includes(c.name)}
+				<a
+					href={buildUrl({ toggleCollection: c.name })}
+					aria-current={on ? 'true' : undefined}
+					class="flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors {on
+						? 'border-brand bg-accent text-foreground'
+						: 'border-border text-muted-foreground hover:text-foreground'}"
+				>
+					{c.name}
+					<span class="text-muted-foreground/60">{c.photos}</span>
+				</a>
+			{/each}
+			<a
+				href={buildUrl({ toggleCollection: 'uncategorized' })}
+				aria-current={data.activeCollections.includes('uncategorized') ? 'true' : undefined}
+				class="rounded-md border border-dashed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors {data.activeCollections.includes(
+					'uncategorized'
+				)
+					? 'border-brand text-foreground'
+					: 'border-border hover:text-foreground'}"
+			>
+				Uncategorized
+			</a>
+		</div>
+	{/snippet}
+
 	<!-- Phones: the sidebar arrives as a bottom sheet. -->
 	<RailDrawer label="Photo filters" bind:open={filtersSheet} bind:trigger={filtersTrigger}>
-		{@render filtersBody(false)}
+		{@render filtersBody()}
 	</RailDrawer>
 </section>
 

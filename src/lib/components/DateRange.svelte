@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CalendarDays, ChevronRight } from 'lucide-svelte';
+	import { CalendarDays, ChevronDown, ChevronRight } from 'lucide-svelte';
 	import {
 		getLocalTimeZone,
 		parseDate,
@@ -13,11 +13,17 @@
 	interface Props {
 		from?: string;
 		to?: string;
+		/** The toolbar's compact trigger: the label leads, the window follows,
+		 *  and the control opens the calendar on the FIRST click (no nested
+		 *  popover). Unset keeps the rail's full-width field. */
+		label?: string;
+		/** Empty-window copy for the compact trigger ("Any time"). */
+		emptyLabel?: string;
 		/** Emits the inclusive YYYY-MM-DD window; undefined means unbounded. */
 		onchange: (from: string | undefined, to: string | undefined) => void;
 	}
 
-	let { from, to, onchange }: Props = $props();
+	let { from, to, label, emptyLabel = 'any date', onchange }: Props = $props();
 
 	// SHADCN-PLAN 4.5: the hand-built two-pick grid died — the block's
 	// range calendar owns the grid, the two-click flow, and keyboard roving.
@@ -55,7 +61,7 @@
 				? `≥ ${from}`
 				: to
 					? `≤ ${to}`
-					: 'any date'
+					: emptyLabel
 	);
 
 	const tz = getLocalTimeZone();
@@ -106,20 +112,30 @@
 
 	<Popover.Root bind:open>
 		<Popover.Trigger
-			aria-label="Choose a date range"
-			class="group flex w-full items-center gap-2.5 rounded-md border border-border px-3 py-2 text-sm transition-colors hover:bg-accent/40"
+			aria-label={label ? `${label}: ${summary}` : 'Choose a date range'}
+			class={label
+				? 'group flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 whitespace-nowrap transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none'
+				: 'group flex w-full items-center gap-2.5 rounded-md border border-border px-3 py-2 text-sm transition-colors hover:bg-accent/40'}
 		>
-			<CalendarDays class="size-4 shrink-0 text-muted-foreground" />
-			<span
-				class="min-w-0 grow truncate text-left font-mono text-sm {from || to
-					? 'text-foreground'
-					: 'text-muted-foreground'}"
-			>
-				{summary}
-			</span>
-			<ChevronRight
-				class="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90"
-			/>
+			{#if label}
+				<span class="text-[10px] text-muted-foreground">{label}</span>
+				<span class="text-[11px] font-medium text-foreground">{summary}</span>
+				<ChevronDown
+					class="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180"
+				/>
+			{:else}
+				<CalendarDays class="size-4 shrink-0 text-muted-foreground" />
+				<span
+					class="min-w-0 grow truncate text-left font-mono text-sm {from || to
+						? 'text-foreground'
+						: 'text-muted-foreground'}"
+				>
+					{summary}
+				</span>
+				<ChevronRight
+					class="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90"
+				/>
+			{/if}
 		</Popover.Trigger>
 
 		<Popover.Content

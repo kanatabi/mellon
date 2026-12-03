@@ -88,6 +88,34 @@ describe('the photos desk toolbar (§14.4)', () => {
 		expect(screen.getByRole('link', { name: /clear/ }).getAttribute('href')).toBe('/photos');
 	});
 
+	it('keeps Collection, Created and Sort in the toolbar and drops the desktop aside', () => {
+		renderPage();
+		// the old right rail is gone: no complementary landmark, no collapse verb
+		expect(screen.queryByRole('complementary', { name: 'Photo filters' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Collapse filters' })).toBeNull();
+		// the frame's one horizontal row carries all three compact controls
+		expect(screen.getByRole('button', { name: 'Collection: All' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Created: Any time' })).toBeTruthy();
+		expect(screen.getByRole('combobox', { name: 'Sort photos' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Select all' })).toBeTruthy();
+		expect(screen.getByText('4 images')).toBeTruthy();
+	});
+
+	it('opens the Collection popover with the OR chips, URL-driven', async () => {
+		renderPage();
+		await fireEvent.click(screen.getByRole('button', { name: 'Collection: All' }));
+		const vacation = await screen.findByRole('link', { name: /Vacation/ });
+		expect(vacation.getAttribute('href')).toBe('/photos?collection=Vacation');
+		expect(screen.getByRole('link', { name: /Uncategorized/ })).toBeTruthy();
+	});
+
+	it('opens the Created calendar on the first click (no nested popover)', async () => {
+		renderPage();
+		await fireEvent.click(screen.getByRole('button', { name: 'Created: Any time' }));
+		expect(await screen.findByRole('button', { name: '7d' })).toBeTruthy();
+		expect(screen.getAllByRole('grid').length).toBeGreaterThan(0);
+	});
+
 	it('renders one tile per photo with its metadata line', () => {
 		renderPage();
 		// the image is the keyboard door to the detail view
@@ -106,10 +134,10 @@ describe('the photos desk toolbar (§14.4)', () => {
 
 	it('select-all opens the bulk bar and counts the selection', async () => {
 		renderPage();
-		await fireEvent.click(screen.getByRole('button', { name: 'select all' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
 		const bar = screen.getByRole('toolbar', { name: 'Bulk curation' });
 		expect(within(bar).getByText('4 selected')).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'deselect all' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Deselect all' })).toBeTruthy();
 	});
 });
 
