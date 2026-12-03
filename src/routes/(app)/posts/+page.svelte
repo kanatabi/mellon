@@ -4,7 +4,7 @@
 	import { slugify } from '#lib/slug.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { PostDraft, PostSummaryAdmin, PostStatus } from '#lib/api/types.ts';
-	import { Search, SearchX, Share2, SlidersHorizontal, X } from 'lucide-svelte';
+	import { Eye, Search, SearchX, Share2, SlidersHorizontal, X } from 'lucide-svelte';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import Input from '#lib/components/ui/input/input.svelte';
@@ -98,7 +98,7 @@
 		{ key: 'created', label: 'Created', width: '7.5rem', hideOnMobile: true, sortable: true },
 		{ key: 'updated', label: 'Updated', width: '7.5rem', hideOnMobile: true, sortable: true },
 		{ key: 'published', label: 'Published', width: '7rem', hideOnMobile: true, sortable: true },
-		{ key: 'status', label: 'Status', width: '9rem' }
+		{ key: 'status', label: 'Status', width: '11rem' }
 	];
 
 	// Filters live in the URL (server load relays them to the API) — every
@@ -625,6 +625,16 @@
 				{@const url = shareUrl(post)}
 				<div class="flex items-center justify-end gap-1.5 lg:justify-start">
 					<StatusBadge label={STATUS_LABEL[post.status]} tone={post.status} />
+					<!-- The read-only door: every status opens the view surface; the
+					     title keeps the editor, this eye opens the article. -->
+					<a
+						href="/posts/{post.slug}/view"
+						aria-label="View {post.title}"
+						title="View post"
+						class="touch-target relative z-10 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+					>
+						<Eye class="size-4" aria-hidden="true" />
+					</a>
 					{#if url}
 						<Popover.Root
 							open={shareSlug === post.slug}

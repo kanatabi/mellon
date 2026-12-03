@@ -127,6 +127,20 @@ describe('the table (§14.4/§14.3)', () => {
 		expect(link.getAttribute('href')).toBe('/posts/reading-the-unseal-drill');
 		expect(link.closest('[role=row]')!.className).toContain('relative');
 	});
+
+	it('the status cell carries the read-only view door for every status', () => {
+		renderWith();
+		const cases = [
+			['On keeping a private ledger', 'on-keeping-a-private-ledger'],
+			['The semicolon as a pen word', 'the-semicolon-as-a-pen-word'],
+			['Reading the unseal drill', 'reading-the-unseal-drill']
+		] as const;
+		for (const [title, slug] of cases) {
+			const view = screen.getByRole('link', { name: `View ${title}` });
+			expect(view.getAttribute('href')).toBe(`/posts/${slug}/view`);
+			expect(view.getAttribute('title')).toBe('View post');
+		}
+	});
 });
 
 describe('filters (§14.4)', () => {
