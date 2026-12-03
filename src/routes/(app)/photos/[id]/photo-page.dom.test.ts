@@ -70,6 +70,35 @@ describe('the photo page header (§14.4)', () => {
 	});
 });
 
+describe('the photo page header at 390', () => {
+	it('keeps the copy column whole and turns the verbs icon-only', () => {
+		render(Fixture);
+		const header = document.querySelector<HTMLElement>('[data-slot="page-header"]')!;
+		const row = header.querySelector<HTMLElement>('[data-slot="page-header-row"]')!;
+		const copy = row.firstElementChild as HTMLElement;
+
+		// the copy column owns the title and the file line (the 390 collapse
+		// put these in a zero-width column; presence + ownership is the
+		// invariant the responsive fix protects)
+		expect(copy.contains(screen.getByRole('heading', { level: 1 }))).toBe(true);
+		expect(copy.textContent).toContain('a fixture photo');
+		expect(copy.textContent).toContain('hero.webp');
+
+		const actions = header.querySelector<HTMLElement>('[data-slot="page-header-actions"]')!;
+		const controls = [...actions.querySelectorAll<HTMLElement>('button, a')];
+		expect(controls).toHaveLength(3);
+		for (const control of controls) {
+			// below sm the label is sr-only: the control keeps its accessible
+			// name but contributes icon width only (no unbreakable text)
+			const clone = control.cloneNode(true) as HTMLElement;
+			clone.querySelectorAll('.sr-only').forEach((node) => node.remove());
+			expect(clone.textContent?.trim()).toBe('');
+			expect(control.getAttribute('title')).toBeTruthy();
+			expect(control.textContent?.trim()).toBeTruthy();
+		}
+	});
+});
+
 describe('the photo metadata form', () => {
 	it('starts clean with Save disabled', () => {
 		render(Fixture);

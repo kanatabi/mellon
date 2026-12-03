@@ -15,9 +15,16 @@ describe('the image picker — upload mode', () => {
 	it('names the dialog, its formats and the drop zone', () => {
 		renderPicker();
 		const dialog = screen.getByRole('dialog', { name: 'Upload images' });
-		expect(within(dialog).getByText('JPEG, PNG, WebP or AVIF · up to 100 MB each')).toBeTruthy();
+		expect(within(dialog).getByText('JPEG or PNG · up to 100 MB each')).toBeTruthy();
 		expect(within(dialog).getByRole('group', { name: 'Drop images to upload' })).toBeTruthy();
 		expect(within(dialog).getByText(/browse\.\.\./)).toBeTruthy();
+	});
+
+	it('narrows the file door to what lumen decodes', () => {
+		renderPicker();
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+		expect(input.accept).toBe('image/jpeg,image/png,.jpg,.jpeg,.png');
+		expect(input.accept).not.toContain('image/*');
 	});
 
 	it('points at the photo page for metadata and names the library as truth', () => {

@@ -3,7 +3,7 @@
 	import { focusOnMount } from '#lib/actions.ts';
 	import { ApiError, client } from '#lib/api/client.ts';
 	import type { AdminPhoto } from '#lib/api/types.ts';
-	import { PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
+	import { isImageFile, PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
 	import { formatBytes, MAX_UPLOAD_BYTES } from '#lib/upload.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Attachment from '#lib/components/ui/attachment/index.js';
@@ -111,9 +111,9 @@
 
 	async function handleFiles(fileList: FileList | File[]) {
 		err = '';
-		const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+		const files = Array.from(fileList).filter((f) => isImageFile(f));
 		if (!files.length) {
-			err = 'no image files there';
+			err = 'no JPEG or PNG files there';
 			return;
 		}
 		// enqueue ALL first (the queue is the evidence), then upload sequentially
@@ -201,7 +201,7 @@
 				<h2 class="text-xl leading-6 font-semibold tracking-tight">{title}</h2>
 				<p class="text-[11px] leading-[15px] text-muted-foreground">
 					{mode === 'upload' || mode === 'upload-cover'
-						? `JPEG, PNG, WebP or AVIF · up to ${formatBytes(MAX_UPLOAD_BYTES)} each`
+						? `JPEG or PNG · up to ${formatBytes(MAX_UPLOAD_BYTES)} each`
 						: 'Choose from the library, or upload a new image.'}
 				</p>
 			</div>
@@ -243,7 +243,7 @@
 					browse...
 					<input
 						type="file"
-						accept="image/*"
+						accept="image/jpeg,image/png,.jpg,.jpeg,.png"
 						multiple
 						class="sr-only"
 						bind:this={fileInput}

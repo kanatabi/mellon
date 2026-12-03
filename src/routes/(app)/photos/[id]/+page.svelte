@@ -351,23 +351,30 @@
 				</div>
 			{/snippet}
 			{#snippet actions()}
+				<!-- Icon-only below sm (390 keeps the copy column whole); the label
+				     lives in an sr-only span, so the accessible name holds at every
+				     width and the text verbs return at sm+. -->
 				<Button
 					type="button"
 					variant="quiet"
 					size="mobile-chip"
-					class="gap-1.5"
+					class="gap-1.5 px-2 sm:px-3"
+					title="Download image"
 					onclick={() => void download()}
 				>
-					<Download class="size-3.5" /> Download
+					<Download class="size-3.5" aria-hidden="true" />
+					<span class="sr-only sm:not-sr-only">Download</span>
 				</Button>
 				<Button
 					type="button"
 					variant="quiet"
 					size="mobile-chip"
-					class="gap-1.5"
+					class="gap-1.5 px-2 sm:px-3"
+					title="Copy link"
 					onclick={() => void copyLink()}
 				>
-					<Link class="size-3.5" /> Copy link
+					<Link class="size-3.5" aria-hidden="true" />
+					<span class="sr-only sm:not-sr-only">Copy link</span>
 				</Button>
 				<Button
 					href={data.photo.src}
@@ -375,9 +382,11 @@
 					rel="noopener"
 					variant="quiet"
 					size="mobile-chip"
-					class="gap-1.5"
+					class="gap-1.5 px-2 sm:px-3"
+					title="Open image"
 				>
-					<ExternalLink class="size-3.5" /> Open image
+					<ExternalLink class="size-3.5" aria-hidden="true" />
+					<span class="sr-only sm:not-sr-only">Open image</span>
 				</Button>
 			{/snippet}
 		</PageHeader>
@@ -633,7 +642,7 @@
 
 	<!-- Action band: pinned at the bottom of whichever surface hosts the pane. -->
 	<div
-		class="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4 {rail
+		class="mt-5 flex items-center gap-2 border-t border-border/70 pt-4 {rail
 			? 'sticky bottom-0 bg-card'
 			: ''}"
 	>
@@ -641,7 +650,7 @@
 			type="button"
 			variant="primary"
 			size="default"
-			class="h-10 w-full justify-center active:scale-[0.98] disabled:opacity-40"
+			class="h-10 min-w-0 flex-1 justify-center active:scale-[0.98] disabled:opacity-40"
 			onclick={() => void save()}
 			disabled={!dirty || saving}
 		>
@@ -650,10 +659,11 @@
 		<Button
 			type="button"
 			variant="quiet"
-			class="h-10 w-full justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
+			class="h-10 shrink-0 justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
+			aria-label="Delete image"
 			onclick={() => (confirmDelete = true)}
 		>
-			<Trash2 class="size-3.5" /> Delete image
+			<Trash2 class="size-3.5" /> Delete
 		</Button>
 		<!-- gallery semantics echo (rail only, quiet) -->
 		{#if rail}

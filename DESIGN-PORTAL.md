@@ -85,6 +85,9 @@ written contract wins on labels, navigation and these known deltas:
   illustrative.
 - The collapsed-rail export places Collapse above Users; the shipped rail pins Users
   above the footer and puts the collapse control in the footer.
+- `content-photos-upload-desktop.png` names `JPEG, PNG, WebP or AVIF`; lumen decodes
+  **JPEG or PNG only** (415 elsewhere, `lumen/DESIGN.md`), so the dialog and its file
+  door say JPEG or PNG.
 
 ---
 

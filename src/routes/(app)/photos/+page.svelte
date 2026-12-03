@@ -705,7 +705,7 @@
 									aria-label={selection.has(p.id)
 										? `Deselect ${p.alt || p.id}`
 										: `Select ${p.alt || p.id}`}
-									class="touch-target absolute top-2 left-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors {sel
+									class="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] {sel
 										? 'border-brand bg-brand text-primary-foreground'
 										: 'border-border bg-card/80 text-muted-foreground hover:text-foreground'}"
 								>
@@ -717,7 +717,7 @@
 									onclick={() => void copyLink(p)}
 									aria-label={`Copy link for ${p.alt || p.id}`}
 									title="Copy link"
-									class="touch-target absolute top-2 right-10 flex size-7 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+									class="absolute top-2 right-14 flex size-7 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-foreground"
 								>
 									<Link class="size-3.5" />
 								</button>
@@ -730,7 +730,7 @@
 										? `Remove ${p.alt || p.id} from gallery`
 										: `Add ${p.alt || p.id} to gallery`}
 									title="In gallery"
-									class="touch-target absolute top-2 right-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors {p.gallery
+									class="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] {p.gallery
 										? 'border-brand bg-brand/90 text-primary-foreground'
 										: 'border-border bg-card/80 text-muted-foreground hover:text-foreground'}"
 								>
@@ -773,6 +773,7 @@
 							headTone="subtle"
 							footerTone="subtle"
 							footerCompact
+							sticky
 							head={photosHead}
 							cell={photosCell}
 							rowClass={(p) =>
@@ -1080,7 +1081,7 @@
 			onchange={(next) => void patch(p.id, { collection: next[0] ?? null })}
 		/>
 	{:else if column.key === 'gallery'}
-		<span class="flex items-center gap-1.5">
+		<span class="flex items-center gap-5">
 			<button
 				type="button"
 				onclick={() => void patch(p.id, { gallery: !p.gallery })}
