@@ -6,8 +6,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Fixture from './view-page-fixture.svelte';
+import { themeState } from '#lib/theme-state.svelte.ts';
 
 const api = vi.hoisted(() => ({ unpublishPost: vi.fn() }));
+const mermaid = vi.hoisted(() => ({ renderMermaid: vi.fn(async () => {}) }));
 
 vi.mock('#lib/api/client.ts', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/api/client.ts')>();
@@ -15,13 +17,17 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => {
 		...original,
 		client: api,
 		preview: vi.fn(async (md: string) => ({
-			html: md
-				? '<h2>What the ledger holds</h2><p>Every purchase gets a line the same evening.</p>'
-				: '',
+			html: !md
+				? ''
+				: md.includes('```mermaid')
+					? '<pre class="mermaid-src"><code>flowchart LR\n  a --&gt; b</code></pre>'
+					: '<h2>What the ledger holds</h2><p>Every purchase gets a line the same evening.</p>',
 			toc: []
 		}))
 	};
 });
+
+vi.mock('#lib/mermaid-preview.ts', () => ({ renderMermaid: mermaid.renderMermaid }));
 
 const seed = {
 	slug: 'on-keeping-a-private-ledger',
@@ -43,6 +49,10 @@ const seed = {
 
 beforeEach(() => {
 	api.unpublishPost.mockReset();
+	mermaid.renderMermaid.mockClear();
+	themeState.theme = 'portal';
+	themeState.mode = 'light';
+	themeState.resolvedMode = 'light';
 	api.unpublishPost.mockImplementation(async () => ({
 		...seed,
 		status: 'unpublished',
@@ -76,6 +86,32 @@ describe('the post view — the article', () => {
 		await waitFor(() => expect(container.querySelector('[data-region="post-body"]')).toBeTruthy());
 		expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('hydrates mermaid fences once the body lands', async () => {
+		const { container } = render(Fixture, {
+			props: { post: { content: '```mermaid\nflowchart LR\n  a --> b\n```' } }
+		});
+		await waitFor(() => expect(mermaid.renderMermaid).toHaveBeenCalled());
+		const [el] = mermaid.renderMermaid.mock.calls.at(-1)! as unknown as [HTMLElement];
+		expect(el).toBeInstanceOf(HTMLElement);
+		expect((el as HTMLElement).querySelector('pre.mermaid-src')).toBeTruthy();
+		expect(container.querySelector('pre.mermaid-src')).toBeTruthy();
+	});
+
+	it('re-renders mermaid with force when the palette flips', async () => {
+		render(Fixture, {
+			props: { post: { content: '```mermaid\nflowchart LR\n  a --> b\n```' } }
+		});
+		await waitFor(() => expect(mermaid.renderMermaid).toHaveBeenCalled());
+		mermaid.renderMermaid.mockClear();
+
+		themeState.mode = 'dark';
+		themeState.resolvedMode = 'dark';
+
+		await waitFor(() =>
+			expect(mermaid.renderMermaid).toHaveBeenCalledWith(expect.any(HTMLElement), true)
+		);
 	});
 
 	it('keeps the back door and the editor door real', () => {
@@ -113,6 +149,26 @@ describe('the post view — the verbs', () => {
 		expect(screen.queryByRole('button', { name: 'Share post' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Unpublish' })).toBeNull();
+	});
+});
+
+describe('the post view — the rail footer', () => {
+	it('names the configured public origin for a published post', () => {
+		render(Fixture);
+		expect(screen.getByText(/live on gofar\.id/)).toBeTruthy();
+		expect(screen.queryByText(/public URL not configured/)).toBeNull();
+	});
+
+	it('does not claim a published post is off-site when the origin is unset', () => {
+		render(Fixture, { props: { publicSiteUrl: null } });
+		expect(screen.getByText(/public URL not configured/)).toBeTruthy();
+		expect(screen.queryByText(/not on the public site/)).toBeNull();
+	});
+
+	it('keeps drafts honestly off the public site', () => {
+		render(Fixture, { props: { post: { status: 'draft', publishedAt: null } } });
+		expect(screen.getByText(/not on the public site/)).toBeTruthy();
+		expect(screen.queryByText(/public URL not configured/)).toBeNull();
 	});
 });
 
