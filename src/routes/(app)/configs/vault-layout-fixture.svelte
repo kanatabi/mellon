@@ -39,6 +39,7 @@
 
 	const vault = {
 		paths: [
+			{ app: 'earendil', env: 'production' },
 			{ app: 'lumen', env: 'production' },
 			{ app: 'lumen', env: 'staging' }
 		],
@@ -62,7 +63,11 @@
 	} as never;
 
 	const compare = {
-		paths: [{ app: 'lumen', env: 'production' }],
+		paths: [
+			{ app: 'earendil', env: 'production' },
+			{ app: 'lumen', env: 'production' },
+			{ app: 'lumen', env: 'staging' }
+		],
 		app: 'lumen',
 		env: 'production',
 		meta: {
@@ -92,6 +97,17 @@
 	} as never;
 
 	const pathname = page.url.pathname;
+	// The real layout reads the merged page data (the child load's paths and
+	// selected path). Mirror that merge for the fixture's current URL.
+	page.data = (
+		pathname === '/configs'
+			? browse
+			: pathname === '/configs/vault'
+				? vault
+				: pathname === '/configs/compare'
+					? compare
+					: {}
+	) as never;
 </script>
 
 <ConfigsLayout>
