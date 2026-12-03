@@ -28,9 +28,12 @@ describe('the layout store inside an effect (the depth-exceeded regression)', ()
 		expect(store.entries).not.toBe(before);
 	});
 
-	it('first-run seeding honors the ANY-OF scopes: a tasks-only principal gets Tasks alone', () => {
+	it('first-run seeding honors the ANY-OF scopes: a tasks-only principal gets Needs-you + Tasks', () => {
 		store.init('tasks-only', WIDGETS, (scope) => scope === 'tasks:update');
-		expect(store.entries.map((e) => e.id)).toEqual(['tasks']);
+		// needs-you mounts on any of its three families (the data probe
+		// round) — a tasks holder sees the summary card too
+		expect(store.entries.map((e) => e.id)).toEqual(['needs-you', 'tasks']);
+		expect(store.entries.find((e) => e.id === 'needs-you')?.w).toBe(24);
 	});
 
 	it('a principal holding no widget scopes seeds an EMPTY canvas, never ghost cards', () => {
