@@ -318,30 +318,31 @@
 
 {#snippet ledgerRow(entry: FinanceLedgerEntry, showAccount: boolean)}
 	<li
-		class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0"
+		class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0 lg:grid lg:grid-cols-[64px_minmax(0,1fr)_140px_100px]"
 	>
-		<span class="flex min-w-0 items-baseline gap-2">
-			<span class="w-12 shrink-0 font-mono text-[10px] text-muted-foreground">
-				{new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(
-					new Date(`${entry.occurredOn}T00:00:00`)
-				)}
-			</span>
-			<span class="flex min-w-0 flex-col gap-0.5">
-				<span class="truncate text-sm">{entry.description || ledgerKindLabel(entry.kind)}</span>
-				<span class="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-					<span>{ledgerKindLabel(entry.kind)}</span>
-					{#if showAccount}
-						<span aria-hidden="true">·</span>
-						<span class="truncate">{accountNameOf(entry.accountId)}</span>
-					{/if}
-					{#if entry.counterAccountId}
-						<span aria-hidden="true">→</span>
-						<span class="truncate">{accountNameOf(entry.counterAccountId)}</span>
-					{/if}
-				</span>
+		<span class="w-12 shrink-0 font-mono text-[10px] text-muted-foreground lg:w-auto">
+			{new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(
+				new Date(`${entry.occurredOn}T00:00:00`)
+			)}
+		</span>
+		<span class="flex min-w-0 flex-col gap-0.5">
+			<span class="truncate text-sm">{entry.description || ledgerKindLabel(entry.kind)}</span>
+			<span class="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+				<span>{ledgerKindLabel(entry.kind)}</span>
+				{#if entry.counterAccountId}
+					<span aria-hidden="true">→</span>
+					<span class="truncate">{accountNameOf(entry.counterAccountId)}</span>
+				{/if}
 			</span>
 		</span>
-		<span class="font-mono text-sm {entry.amountMinor < 0 ? 'text-danger' : 'text-foreground'}">
+		<span class="hidden min-w-0 truncate text-xs text-muted-foreground lg:block">
+			{showAccount ? accountNameOf(entry.accountId) : ledgerKindLabel(entry.kind)}
+		</span>
+		<span
+			class="ml-auto font-mono text-sm lg:ml-0 lg:text-right {entry.amountMinor < 0
+				? 'text-danger'
+				: 'text-foreground'}"
+		>
 			{entry.amountMinor > 0 ? '+' : ''}{format(entry.amountMinor)}
 		</span>
 	</li>
@@ -350,7 +351,7 @@
 <div class="flex flex-col gap-4">
 	<h3 class="sr-only">Accounts & ledger</h3>
 
-	<div role="tablist" aria-label="Accounts and ledger" class="flex gap-1 lg:hidden">
+	<div role="tablist" aria-label="Accounts and ledger" class="flex gap-1 xl:hidden">
 		<button
 			type="button"
 			role="tab"
@@ -520,13 +521,12 @@
 
 				<div class="overflow-hidden rounded-lg border border-border bg-card">
 					<div
-						class="hidden min-h-9 items-center gap-3 border-b border-border bg-muted/40 px-3 text-[10px] font-medium tracking-wide text-muted-foreground uppercase lg:grid lg:grid-cols-[64px_minmax(0,1fr)_140px_100px_120px]"
+						class="hidden min-h-9 items-center gap-3 border-b border-border bg-muted/40 px-3 text-[10px] font-medium tracking-wide text-muted-foreground uppercase lg:grid lg:grid-cols-[64px_minmax(0,1fr)_140px_100px]"
 					>
 						<span>Date</span>
 						<span>Description</span>
 						<span>{selectedAccount ? 'Kind' : 'Account'}</span>
 						<span class="text-right">Amount</span>
-						<span class="text-right">Balance</span>
 					</div>
 
 					{#if visibleLedger.length === 0}

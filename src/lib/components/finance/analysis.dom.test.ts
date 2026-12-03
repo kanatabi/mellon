@@ -438,3 +438,16 @@ describe('the analysis scope switch', () => {
 		expect(api.financePlanAnalysis).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('the analysis default scope', () => {
+	it('opens Overview on Workspace when no plan is selected', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan: null, period: null } });
+		await waitFor(() => expect(screen.getByText('Workspace · ' + month)).toBeTruthy());
+
+		expect(screen.getByRole('tab', { name: 'Workspace' }).getAttribute('aria-selected')).toBe(
+			'true'
+		);
+		expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('false');
+		expect(api.financePlanAnalysis).not.toHaveBeenCalled();
+	});
+});

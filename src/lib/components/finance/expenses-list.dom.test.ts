@@ -399,3 +399,26 @@ describe('the expenses filters', () => {
 		expect(descriptions(container)[0]).toContain('Fuel top-up');
 	});
 });
+
+describe('the filter-empty state', () => {
+	it('does not claim the ledger is empty when filters hide every row', async () => {
+		renderList();
+		await screen.findAllByText('Weekly groceries');
+
+		await fireEvent.click(screen.getByLabelText('Filter expenses by category'));
+		const groceries = await screen.findByRole('option', { name: 'Groceries' });
+		await fireEvent.pointerDown(groceries);
+		await fireEvent.pointerUp(groceries);
+		await fireEvent.click(groceries);
+
+		await fireEvent.click(screen.getByLabelText('Filter expenses by account'));
+		const wallet = await screen.findByRole('option', { name: 'Wallet' });
+		await fireEvent.pointerDown(wallet);
+		await fireEvent.pointerUp(wallet);
+		await fireEvent.click(wallet);
+
+		await screen.findByText('No expenses match the active filters');
+		expect(screen.queryByText('No expenses yet')).toBeNull();
+		expect(screen.getByText(/Clear the filters/)).toBeTruthy();
+	});
+});

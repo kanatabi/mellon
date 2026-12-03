@@ -235,6 +235,10 @@ describe('the Finance budget frame', () => {
 		await waitFor(() => expect(screen.queryByText('Weekly market')).toBeNull());
 		expect(screen.getAllByText('Transport').length).toBeGreaterThan(0);
 		expect(screen.queryByText('Groceries')).toBeNull();
+		// The filtered total uses the filtered scope: one category's spent,
+		// not the whole period's 1.800.000.
+		expect(screen.getAllByText('247.000').length).toBeGreaterThan(1);
+		expect(screen.queryByText('1.800.000')).toBeNull();
 	});
 
 	it('switches to the Contributions surface without leaving Budget', async () => {
@@ -242,8 +246,37 @@ describe('the Finance budget frame', () => {
 		await screen.findByText('2 lines');
 		await fireEvent.click(screen.getByRole('tab', { name: 'Contributions' }));
 
-		expect((await screen.findAllByText('Funded for Family Monthly')).length).toBeGreaterThan(0);
-		expect(screen.getAllByText('Commitments').length).toBeGreaterThan(0);
-		expect(screen.getAllByText('This period').length).toBeGreaterThan(0);
+		// Exactly one Contributions mount: the tab panel is the only source.
+		expect(await screen.findAllByText('Funded for Family Monthly')).toHaveLength(1);
+		expect(screen.getAllByText('Commitments')).toHaveLength(1);
+		expect(screen.getAllByText('This period')).toHaveLength(1);
+	});
+});
+
+describe('the budget spend states', () => {
+	it('keeps spend unknown while the plan analysis is still loading', async () => {
+		api.financePlanAnalysis.mockReturnValue(new Promise(() => {}));
+		renderBudget();
+
+		await screen.findAllByText('reading spending…');
+		expect(screen.queryByText('0 spent')).toBeNull();
+		expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+	});
+
+	it('keeps Add budget line outside the desktop table on the phone branch', async () => {
+		const original = window.matchMedia;
+		window.matchMedia = vi.fn().mockReturnValue({
+			matches: true,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		});
+		try {
+			renderBudget();
+			const add = await screen.findByRole('button', { name: 'Add budget line' });
+			expect(screen.getAllByRole('button', { name: 'Add budget line' })).toHaveLength(1);
+			expect(add.closest('[data-budget-table]')).toBeNull();
+		} finally {
+			window.matchMedia = original;
+		}
 	});
 });

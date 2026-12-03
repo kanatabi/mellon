@@ -234,7 +234,15 @@
 	);
 	const workspacePct = $derived(pct(workspaceSpent, workspaceBudget));
 	const workspaceTone = $derived(tone(workspaceSpent, workspaceBudget));
-	let mode = $state<'plan' | 'workspace'>('plan');
+	let mode = $state<'plan' | 'workspace'>('workspace');
+	let modePicked = $state(false);
+
+	// Overview mounts this block without a plan; opening it on an empty Plan
+	// tab would lie about the data. Start on whatever the props can show and
+	// follow a plan that arrives after mount until the reader picks a scope.
+	$effect(() => {
+		if (!modePicked && plan) mode = 'plan';
+	});
 </script>
 
 {#if canRead}
@@ -257,7 +265,10 @@
 						class="h-7 rounded-md px-2.5 text-[11px] font-medium {mode === 'plan'
 							? 'bg-card text-foreground shadow-sm'
 							: 'text-muted-foreground hover:text-foreground'}"
-						onclick={() => (mode = 'plan')}>Plan</button
+						onclick={() => {
+							modePicked = true;
+							mode = 'plan';
+						}}>Plan</button
 					>
 					<button
 						type="button"
@@ -266,7 +277,10 @@
 						class="h-7 rounded-md px-2.5 text-[11px] font-medium {mode === 'workspace'
 							? 'bg-card text-foreground shadow-sm'
 							: 'text-muted-foreground hover:text-foreground'}"
-						onclick={() => (mode = 'workspace')}>Workspace</button
+						onclick={() => {
+							modePicked = true;
+							mode = 'workspace';
+						}}>Workspace</button
 					>
 				</div>
 				{#if loading}<span class="text-[10px] text-muted-foreground">Refreshing…</span>{/if}

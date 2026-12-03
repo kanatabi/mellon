@@ -1038,7 +1038,7 @@
 					label,
 					lines: [],
 					planned: 0,
-					spent: line.categoryId ? (spendByCategory[line.categoryId] ?? 0) : null
+					spent: line.categoryId && budgetAnalysis ? (spendByCategory[line.categoryId] ?? 0) : null
 				};
 				groups[key] = group;
 			}
@@ -1048,8 +1048,22 @@
 		return Object.values(groups);
 	});
 
+	const budgetFiltered = $derived(budgetQuery.trim().length > 0);
 	const budgetTotal = $derived(budgetGroups.reduce((sum, group) => sum + group.planned, 0));
-	const budgetSpentTotal = $derived(budget?.spentMinor ?? 0);
+	const budgetSpendKnown = $derived(budgetAnalysis !== null);
+	// Filtered totals keep the same scope as the filtered planned total; the
+	// unfiltered total is the period's own spent figure. While the analysis
+	// request is pending or failed the value stays unknown, never zero.
+	const budgetSpentTotal = $derived(
+		!budgetSpendKnown
+			? null
+			: budgetFiltered
+				? budgetGroups.reduce((sum, group) => sum + (group.spent ?? 0), 0)
+				: (budget?.spentMinor ?? 0)
+	);
+	const budgetLeftTotal = $derived(
+		budgetSpentTotal === null ? null : budgetTotal - budgetSpentTotal
+	);
 	const budgetPct = (spent: number | null, planned: number) => {
 		if (spent === null) return null;
 		if (planned <= 0) return spent > 0 ? 100 : 0;
@@ -1937,7 +1951,14 @@
 								{/if}
 							</div>
 							<p class="font-mono text-[11px] text-muted-foreground">
-								{format(budget.allocatedMinor)} planned · {format(budget.spentMinor)} spent
+								{format(budget.allocatedMinor)} planned ·
+								{#if budgetAnalysisError}
+									spending unavailable
+								{:else if budgetAnalysis}
+									{format(budgetAnalysis.accrual.spentMinor)} spent
+								{:else}
+									reading spending…
+								{/if}
 							</p>
 						</div>
 					{/if}
@@ -2027,16 +2048,18 @@
 									{/each}
 								</div>
 							{:else}
-								<div class="overflow-hidden rounded-lg border border-border bg-card">
+								<div
+									data-budget-table
+									class="overflow-hidden rounded-lg border border-border bg-card"
+								>
 									<div
 										class="hidden min-h-10 items-center gap-3 border-b border-border bg-muted/40 px-3 text-[10px] font-medium tracking-wide text-muted-foreground uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
-										role="row"
 									>
-										<span role="columnheader">Category / line</span>
-										<span role="columnheader" class="text-right">Planned</span>
-										<span role="columnheader" class="text-right">Actual</span>
-										<span role="columnheader" class="text-right">Left</span>
-										<span role="columnheader">Progress</span>
+										<span>Category / line</span>
+										<span class="text-right">Planned</span>
+										<span class="text-right">Actual</span>
+										<span class="text-right">Left</span>
+										<span>Progress</span>
 									</div>
 
 									{#each budgetGroups as group (group.key)}
@@ -2122,68 +2145,75 @@
 										</div>
 									{/each}
 
-									<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-										{#if budgetCanWrite}
-											<button
-												type="button"
-												class="inline-flex h-8 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-												aria-expanded={addingLine}
-												onclick={() => (addingLine = !addingLine)}
-											>
-												<Plus size={14} aria-hidden="true" /> Add budget line
-											</button>
-										{/if}
-										<span class="text-[10px] text-muted-foreground">
-											Amounts save on commit · Tab moves down the column
-										</span>
-									</div>
-									{#if addingLine && budgetCanWrite}
-										<div
-											class="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2"
-										>
-											{#if availableCategories.length === 0}
-												<p class="text-[11px] text-muted-foreground">
-													Every category already has a line in this period.
-												</p>
-											{:else}
-												{#each availableCategories as category (category.id)}
-													<button
-														type="button"
-														class="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-accent"
-														onclick={() => void addLine(category)}
-													>
-														+ {category.name}
-													</button>
-												{/each}
-											{/if}
-										</div>
-									{/if}
-
 									<div
 										class="flex flex-wrap items-center justify-between gap-2 bg-muted/70 px-3 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
 									>
 										<span class="text-xs font-medium">Total</span>
 										<span class="font-mono text-xs lg:text-right">{format(budgetTotal)}</span>
-										<span class="font-mono text-xs lg:text-right">{format(budgetSpentTotal)}</span>
+										<span class="font-mono text-xs lg:text-right"
+											>{budgetSpentTotal === null ? '—' : format(budgetSpentTotal)}</span
+										>
 										<span
 											class="font-mono text-xs lg:text-right"
-											class:text-danger={budgetTotal - budgetSpentTotal < 0}
-											>{format(budgetTotal - budgetSpentTotal)}</span
+											class:text-danger={budgetLeftTotal !== null && budgetLeftTotal < 0}
+											>{budgetLeftTotal === null ? '—' : format(budgetLeftTotal)}</span
 										>
-										<div class="flex items-center gap-2">
-											<ProgressBar
-												value={budgetPct(budgetSpentTotal, budgetTotal) ?? 0}
-												label={`Total spend: ${budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%`}
-												tone={(budgetPct(budgetSpentTotal, budgetTotal) ?? 0) > 100
-													? 'danger'
-													: 'brand'}
-											/>
-											<span
-												class="w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground"
-												>{budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%</span
-											>
-										</div>
+										{#if budgetSpentTotal === null}
+											<span class="text-[10px] text-muted-foreground">
+												{budgetAnalysisError ? 'spending unavailable' : 'reading spending…'}
+											</span>
+										{:else}
+											<div class="flex items-center gap-2">
+												<ProgressBar
+													value={budgetPct(budgetSpentTotal, budgetTotal) ?? 0}
+													label={`Total spend: ${budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%`}
+													tone={(budgetPct(budgetSpentTotal, budgetTotal) ?? 0) > 100
+														? 'danger'
+														: 'brand'}
+												/>
+												<span
+													class="w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground"
+													>{budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%</span
+												>
+											</div>
+										{/if}
 									</div>
+								</div>
+							{/if}
+							<div
+								class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
+							>
+								{#if budgetCanWrite}
+									<button
+										type="button"
+										class="inline-flex h-8 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+										aria-expanded={addingLine}
+										onclick={() => (addingLine = !addingLine)}
+									>
+										<Plus size={14} aria-hidden="true" /> Add budget line
+									</button>
+								{/if}
+								<span class="text-[10px] text-muted-foreground">
+									Amounts save on commit · Tab moves down the column
+								</span>
+							</div>
+							{#if addingLine && budgetCanWrite}
+								<div class="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
+									{#if availableCategories.length === 0}
+										<p class="text-[11px] text-muted-foreground">
+											Every category already has a line in this period.
+										</p>
+									{:else}
+										{#each availableCategories as category (category.id)}
+											<button
+												type="button"
+												class="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-accent"
+												onclick={() => void addLine(category)}
+											>
+												+ {category.name}
+											</button>
+										{/each}
+									{/if}
 								</div>
 							{/if}
 							<p class="text-[10px] leading-relaxed text-muted-foreground">
@@ -2223,16 +2253,6 @@
 						workspaces={data.workspaces}
 						plan={null}
 						period={null}
-					/>
-				{/if}
-			{/if}
-			{#if effectiveView === 'budget'}
-				{#if selected.permissions.contributionRead}
-					<Contributions
-						workspace={selected}
-						workspaces={data.workspaces}
-						plan={selectedPlan}
-						period={selectedPeriod}
 					/>
 				{/if}
 			{/if}

@@ -662,3 +662,39 @@ describe('the accounts grouping and filter', () => {
 		await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear filter' })).toBeNull());
 	});
 });
+
+describe('the accounts breakpoint and ledger columns', () => {
+	it('keeps the ledger reachable at 1024 and a card click opens it', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		const tabs = screen.getByRole('tablist', { name: 'Accounts and ledger' });
+		expect(tabs.className).toContain('xl:hidden');
+		expect(tabs.className).not.toContain('lg:hidden');
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Ledger' }));
+		expect(document.querySelector('#ledger-panel')?.getAttribute('role')).toBe('tabpanel');
+		expect(document.querySelector('#accounts-panel')?.getAttribute('role')).toBeNull();
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Accounts' }));
+		await fireEvent.click(screen.getByText('Main bank'));
+		expect(document.querySelector('#ledger-panel')?.getAttribute('role')).toBe('tabpanel');
+		expect(screen.getByText(/one account selected/)).toBeTruthy();
+	});
+
+	it('uses one column model and does not advertise a Balance cell', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		expect(screen.queryByText('Balance')).toBeNull();
+		const header = screen.getByText('Description').parentElement;
+		expect(header?.className).toContain('lg:grid-cols-[64px_minmax(0,1fr)_140px_100px]');
+		const row = document.querySelector('#ledger-panel li');
+		expect(row?.className).toContain('lg:grid-cols-[64px_minmax(0,1fr)_140px_100px]');
+		expect(row?.querySelectorAll(':scope > span')).toHaveLength(4);
+	});
+});

@@ -38,6 +38,11 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('if (id === planId) return;');
 		expect(source).toContain('replaceQuery({ view: next })');
 	});
+	it('does not advertise orphan table columns', () => {
+		expect(source).not.toContain('role="row"');
+		expect(source).not.toContain('role="columnheader"');
+	});
+
 	it('keeps the header and expense/plan dialogs wired', () => {
 		expect(source).toContain('text-2xl');
 		expect(source).not.toContain('Workspace selector (mobile)');
@@ -95,11 +100,11 @@ describe('finance shell polish (Stream A)', () => {
 	it('summarises the period in the allocation header', () => {
 		expect(source).toContain('Unallocated');
 		expect(source).toContain('of {format(budget.plannedIncomeMinor)} planned income');
-		expect(source).toContain(
-			'{format(budget.allocatedMinor)} planned · {format(budget.spentMinor)} spent'
-		);
+		expect(source).toContain('{format(budget.allocatedMinor)} planned');
+		expect(source).toContain('reading spending…');
 		expect(source).toContain('budgetGroups');
 		expect(source).toContain('budgetPct');
+		expect(source).toContain('budgetSpentTotal === null');
 		expect(source).toContain('over-allocated');
 		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
 	});

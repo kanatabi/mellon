@@ -373,9 +373,12 @@
 
 {#snippet empty()}
 	<div class="rounded-lg border border-dashed border-border p-6 text-center">
-		{#if needle}
-			<p class="text-sm font-medium">No expenses match “{query.trim()}”</p>
-			<p class="mt-1 text-xs text-muted-foreground">Clear the search to see the whole ledger.</p>
+		{#if needle || categoryFilter !== 'all' || accountFilter !== 'all'}
+			<p class="text-sm font-medium">No expenses match the active filters</p>
+			<p class="mt-1 text-xs text-muted-foreground">
+				{needle ? `No item matches “${query.trim()}”. ` : ''}Clear the filters to see the whole
+				ledger.
+			</p>
 		{:else}
 			<p class="text-sm font-medium">No expenses yet</p>
 			<p class="mt-1 text-xs text-muted-foreground">Add the first expense to start the ledger.</p>
