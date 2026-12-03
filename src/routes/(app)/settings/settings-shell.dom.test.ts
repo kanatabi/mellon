@@ -73,6 +73,25 @@ describe('the settings shell nav', () => {
 		expect(back?.textContent).toContain('Settings');
 	});
 
+	it('sizes the nav and content measure to the frames', () => {
+		setPage('/settings/profile');
+		const { container } = render(Layout, { props: { children } });
+		const nav = container.querySelector('nav[aria-label="Settings sections"]')!;
+		const content = container.querySelector('[data-slot="settings-content"]')!;
+
+		expect(nav.className).toContain('lg:w-52');
+		expect(nav.className).not.toContain('lg:w-56');
+		expect(content.className).toContain('lg:max-w-[69rem]');
+	});
+
+	it('lets plain routes keep their own canvas width', () => {
+		setPage('/settings');
+		const { container } = render(Layout, { props: { children } });
+		const content = container.querySelector('[data-slot="settings-content"]')!;
+
+		expect(content.className).not.toContain('lg:max-w-[69rem]');
+	});
+
 	it('renders no nav on the directory itself, and no back row either', () => {
 		setPage('/settings');
 		const { container, getByText } = render(Layout, { props: { children } });

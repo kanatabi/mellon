@@ -83,7 +83,11 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+	<!-- Frame split 620:456 at 1440 (57.6/42.4); proportional at 1024. -->
+	<div
+		data-slot="settings-columns"
+		class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.36fr)_minmax(0,1fr)] lg:items-start"
+	>
 		<SectionCard
 			title="Password"
 			description="changing it signs out every device (lumen revokes on write). You stay signed in here."

@@ -51,7 +51,11 @@
 		</p>
 	{/if}
 
-	<div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+	<!-- Frame split 720:360 at 1440 (2:1); proportional at 1024. -->
+	<div
+		data-slot="settings-columns"
+		class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start"
+	>
 		<SectionCard class="overflow-hidden">
 			<div
 				class="-mx-4 -mt-4 mb-0 flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-2"

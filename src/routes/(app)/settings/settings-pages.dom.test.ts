@@ -59,6 +59,15 @@ describe('profile', () => {
 
 		expect(container.querySelector('form[action="?/profile"]')).toBeTruthy();
 	});
+
+	it('holds the frame 700:380 column split from 1024 up', () => {
+		const { container } = render(ProfilePage, {
+			props: { data: asData({ profile, catalog }), form: null }
+		});
+		const columns = container.querySelector<HTMLElement>('[data-slot="settings-columns"]');
+
+		expect(columns!.className).toContain('lg:grid-cols-[minmax(0,1.84fr)_minmax(0,1fr)]');
+	});
 });
 
 describe('security', () => {
@@ -87,6 +96,18 @@ describe('security', () => {
 		expect(getByRole('button', { name: 'Delete MacBook Pro' })).toBeTruthy();
 		expect(getByRole('button', { name: 'Add' })).toBeTruthy();
 		expect(getByText('1 passkey')).toBeTruthy();
+	});
+
+	it('holds the frame 620:456 column split from 1024 up', () => {
+		const { container } = render(SecurityPage, {
+			props: {
+				data: asData({ account: { username: 'gofar' }, passkeys: [] }),
+				form: null
+			}
+		});
+		const columns = container.querySelector<HTMLElement>('[data-slot="settings-columns"]');
+
+		expect(columns!.className).toContain('lg:grid-cols-[minmax(0,1.36fr)_minmax(0,1fr)]');
 	});
 });
 

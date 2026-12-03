@@ -161,8 +161,14 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="grid grid-cols-1 gap-4 xl:grid-cols-[22rem_minmax(0,1fr)] xl:items-start">
-		<SectionCard class="overflow-hidden xl:sticky xl:top-4">
+	<!-- The frame's 380:716 split (35/65) from lg up; below lg the specimen
+	     stacks above the library. Fractional tracks keep the split at 1024
+	     instead of freezing the specimen at a 22rem width. -->
+	<div
+		data-slot="settings-columns"
+		class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)] lg:items-start"
+	>
+		<SectionCard class="overflow-hidden lg:sticky lg:top-4">
 			<div
 				class="-mx-4 -mt-4 mb-0 flex items-center justify-between gap-3 border-b border-border px-4 py-2"
 			>
@@ -225,17 +231,28 @@
 				<p class="border-t border-border pt-2.5 text-[11px] leading-4 text-muted-foreground">
 					custom themes live in this browser; export the JSON to move them.
 				</p>
-				<div class="flex gap-2">
+				<!-- Both doors share ONE frame height: 36px desktop, 40px below
+				     lg (the size="mobile" pair adds the touch hit area without
+				     growing the painted box). The primary's h-auto/py-2 and the
+				     outline's h-8 are overridden by the call-site pair. -->
+				<div class="flex flex-wrap gap-2">
 					<Button
 						type="button"
 						variant="primary"
-						class="flex-1"
+						size="mobile"
+						class="h-9 flex-1 py-0"
 						onclick={() => goto('/settings/themes/edit/new')}
 					>
 						<Palette class="size-3.5" />
 						New theme
 					</Button>
-					<Button type="button" variant="outline" onclick={() => (importOpen = true)}>
+					<Button
+						type="button"
+						variant="outline"
+						size="mobile"
+						class="h-9 py-0"
+						onclick={() => (importOpen = true)}
+					>
 						<Plus class="size-3.5" />
 						Import
 					</Button>
@@ -270,7 +287,12 @@
 							No custom themes yet. Use New theme on the left.
 						</p>
 					{:else}
-						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+						<!-- 1 phone / 2 tablet / 3 at 1440. The tracks are
+						     minmax(0,1fr): cards share the pane, no fixed max. -->
+						<div
+							data-slot="theme-grid"
+							class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+						>
 							{#each customDefs as t (t.id)}
 								{@render themeCard(t)}
 							{/each}
@@ -291,7 +313,10 @@
 									<p class="text-[11px] leading-4 text-muted-foreground">{f.hint}</p>
 								{/if}
 							</div>
-							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							<div
+								data-slot="theme-grid"
+								class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+							>
 								{#each group as t (t.id)}
 									{@render themeCard(t)}
 								{/each}
