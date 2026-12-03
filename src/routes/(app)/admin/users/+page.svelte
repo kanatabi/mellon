@@ -359,19 +359,27 @@
 						class="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium text-foreground uppercase"
 						aria-hidden="true">{initial(user)}</span
 					>
-					<span class="min-w-0">
-						<span class="block truncate text-foreground">{user.username}</span>
-						{#if user.name && user.name !== user.username}
-							<span class="block truncate text-xs text-muted-foreground">{user.name}</span>
-						{/if}
-						{#if user.email}
-							<span class="block truncate font-mono text-[10px] text-muted-foreground/70"
-								>{user.email}</span
-							>
-						{/if}
+					<!-- Exactly two lines (identity, then name · email) so every row
+					     keeps the same 56px rhythm; the Manage drawer still carries
+					     the full email field. -->
+					<div class="flex min-h-10 min-w-0 flex-col justify-center">
+						<span class="truncate text-foreground">{user.username}</span>
+						<span class="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							{#if user.name && user.name !== user.username}
+								<span class="min-w-0 truncate">{user.name}</span>
+								{#if user.email}
+									<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">·</span>
+								{/if}
+							{/if}
+							{#if user.email}
+								<span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground/70"
+									>{user.email}</span
+								>
+							{/if}
+						</span>
 						<span class="block text-[11px] text-muted-foreground lg:hidden">{scopeLabel(user)}</span
 						>
-					</span>
+					</div>
 				</div>
 			{:else if column.key === 'scopes'}
 				<span class="text-xs text-muted-foreground">{scopeLabel(user)}</span>

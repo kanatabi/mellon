@@ -75,6 +75,21 @@ describe('the users roster', () => {
 		expect(within(faiz).getByText('faiz@family.local')).toBeTruthy();
 	});
 
+	it('keeps every identity cell at the two-line 56px rhythm', () => {
+		render(Fixture);
+		const rows = within(usersTable())
+			.getAllByRole('row')
+			.filter((row) => !row.querySelector('[role="columnheader"]'));
+		for (const row of rows) {
+			const identity = row.querySelector('[role="cell"] > div > div')!;
+			// 40px identity block + py-2*2 = 56px rows, one-line or two-line
+			expect(classes(identity)).toContain('min-h-10');
+			// frontend claims and an email share ONE metadata line, never a third
+			const lines = identity.querySelectorAll(':scope > span, :scope > div');
+			expect(lines.length).toBeLessThanOrEqual(3); // username, meta, phone scopes
+		}
+	});
+
 	it('reads the real account states: active, temp password, disabled', () => {
 		const { unmount } = render(Fixture);
 		expect(within(rowOf('rifqi')).getByText('Temp password')).toBeTruthy();

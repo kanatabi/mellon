@@ -68,6 +68,32 @@ describe('the content data table', () => {
 		expect(template).toContain('--cols: minmax(0,1fr) 110px 110px 96px');
 	});
 
+	it('wears the 44px header band clipped to the card radius', () => {
+		render(Fixture);
+		const header = headerRow('Posts');
+		// 40px read thin against the frames; the band is 44px now
+		expect(classes(header)).toContain('h-11');
+		expect(classes(header)).not.toContain('h-10');
+		// a `headTone="subtle"` band must not square off the card's top corners
+		expect(classes(header)).toContain('lg:rounded-t-lg');
+		expect(classes(headerRow('Photos'))).toContain('lg:rounded-t-lg');
+		expect(classes(headerRow('Photos'))).toContain('bg-muted');
+		// non-sticky cards clip at the radius; sticky ones must not
+		expect(classes(cardOf('Photos'))).toContain('overflow-hidden');
+		expect(classes(cardOf('Quiet posts'))).toContain('overflow-hidden');
+		expect(classes(cardOf('Posts'))).not.toContain('overflow-hidden');
+	});
+
+	it('rounds the first phone row and the last row only when it closes the card', () => {
+		render(Fixture);
+		// phones drop the header, so row zero is the top edge
+		expect(classes(dataRows('Posts')[0]!)).toContain('max-lg:rounded-t-lg');
+		expect(classes(dataRows('Posts')[1]!)).not.toContain('max-lg:rounded-t-lg');
+		// without a footer the last row closes the card; with one, the footer does
+		expect(classes(dataRows('Quiet posts').at(-1)!)).toContain('last:rounded-b-lg');
+		expect(classes(dataRows('Posts').at(-1)!)).not.toContain('last:rounded-b-lg');
+	});
+
 	it('paints row separators with the border token, not currentColor', () => {
 		render(Fixture);
 		for (const row of [...dataRows('Posts'), ...dataRows('Quiet posts')]) {

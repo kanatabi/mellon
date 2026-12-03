@@ -869,7 +869,7 @@
 				</div>
 
 				<!-- Table view (lg+): the kit's DataTable carries the card, the
-				     44px rows and the subtle 40px band; this page owns the 10px
+				     44px rows and the subtle 44px band; this page owns the 10px
 				     uppercase head and the sortable CREATED cell (aria-sort). -->
 				{#if view === 'table'}
 					<div class="hidden lg:block">

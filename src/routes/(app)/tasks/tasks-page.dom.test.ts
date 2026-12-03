@@ -186,6 +186,21 @@ describe('the Tasks desk', () => {
 		expect(client.taskGet).toHaveBeenCalledWith('t-new');
 	});
 
+	it('desktop: the view switch is a 40px underline inside a 44px hit', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		for (const label of ['My day', 'Upcoming', 'All']) {
+			const tab = screen.getByRole('button', { name: label });
+			expect(tab.className).toContain('h-11');
+			expect(tab.className).toContain('items-end');
+			const visible = tab.firstElementChild as HTMLElement;
+			expect(visible.className).toContain('h-10');
+			expect(visible.className).toContain('border-b-2');
+		}
+	});
+
 	it('opens the task drawer with its tabs and footer', async () => {
 		setViewport(1440);
 		render(Fixture);
@@ -196,6 +211,13 @@ describe('the Tasks desk', () => {
 		await waitFor(() =>
 			expect(within(drawer).getByRole('tab', { name: /Checklist/ })).toBeTruthy()
 		);
+		// the drawer's section tabs share the 40/44 underline grammar
+		for (const tab of within(drawer).getAllByRole('tab')) {
+			expect(tab.className).toContain('h-11');
+			const visible = tab.firstElementChild as HTMLElement;
+			expect(visible.className).toContain('h-10');
+			expect(visible.className).toContain('border-b-2');
+		}
 		expect(within(drawer).getByRole('button', { name: /Delete task/ })).toBeTruthy();
 		expect(within(drawer).getByRole('button', { name: 'Save' })).toBeTruthy();
 		expect(client.taskGet).toHaveBeenCalledWith('t-today');

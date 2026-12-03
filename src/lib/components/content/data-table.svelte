@@ -1,6 +1,6 @@
 <!--
 DataTable: the shared table/list shell for the content screens.
-DESIGN-PORTAL §6.4 (card table, 8px radius, 40px header, 44px+ rows) and §9
+DESIGN-PORTAL §6.4 (card table, 8px radius, 44px header, 44px+ rows) and §9
 (phones keep grow-left/trailing-right rows, never horizontal scroll).
 Scope and carve-outs: §14.3; Tasks keeps its own grouped list (§14.3).
 
@@ -152,7 +152,16 @@ reflows between states.
 		sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
 </script>
 
-<div data-slot="data-table" class="rounded-lg border border-border bg-card">
+<div
+	data-slot="data-table"
+	class={cn(
+		'rounded-lg border border-border bg-card',
+		// Clip the bands/rows to the card radius. `overflow-hidden` would
+		// trap a sticky header in its own scroll box, so sticky tables rely
+		// on the band's own rounded corners instead.
+		sticky ? '' : 'overflow-hidden'
+	)}
+>
 	{#if error}
 		{@render error()}
 	{:else if loading}
@@ -170,10 +179,15 @@ reflows between states.
 		<div role="table" aria-label={label} style="--cols: {gridTemplate}">
 			<!-- The header is a desktop feature: phones drop it with the columnar
 			     layout (§9). Sticky is the page's call, never a default. -->
+			<!-- 44px band: the header must carry the same weight as the frames'
+			     Tags/Users/Posts bands. `lg:rounded-t-lg` clips the band (and a
+			     `headTone="subtle"` surface) to the card's radius instead of
+			     squaring off the top corners. No `overflow-hidden` on the card —
+			     it would break the sticky header. -->
 			<div
 				role="row"
 				class={cn(
-					'hidden h-10 items-center gap-3 border-b border-border bg-card px-4 lg:grid lg:grid-cols-[var(--cols)]',
+					'hidden h-11 items-center gap-3 border-b border-border bg-card px-4 lg:grid lg:grid-cols-[var(--cols)] lg:rounded-t-lg',
 					sticky && 'lg:sticky lg:top-0 lg:z-10',
 					headTone === 'subtle' && 'bg-muted'
 				)}
@@ -222,10 +236,13 @@ reflows between states.
 					class={cn(
 						// border-border is load-bearing: preflight paints bare border-b
 						// with currentColor, which would ink every separator.
-						'flex min-h-11 items-center gap-3 border-b border-border px-4 py-2 last:rounded-b-lg lg:grid lg:grid-cols-[var(--cols)]',
+						'flex min-h-11 items-center gap-3 border-b border-border px-4 py-2 lg:grid lg:grid-cols-[var(--cols)]',
+						// Phones drop the header, so the first data row IS the card's
+						// top edge; round it or the row/hover wash squares the corner.
+						index === 0 && 'max-lg:rounded-t-lg',
 						// Without a footer the last row closes against the card edge;
-						// its border would double with the card's own border there.
-						footer ? '' : 'last:border-b-0',
+						// rounding + dropping its border there keeps the corner clean.
+						footer ? '' : 'last:rounded-b-lg last:border-b-0',
 						onRowClick
 							? 'cursor-pointer transition-colors focus-within:bg-accent/40 hover:bg-accent/40'
 							: '',

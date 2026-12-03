@@ -525,6 +525,8 @@
 				class="flex shrink-0 gap-5 border-b border-border px-5"
 			>
 				{#each tabs as item, index (item.id)}
+					<!-- Same underline grammar as the Tasks view strip: a 40px
+					     visible tab inside a 44px hit button. -->
 					<button
 						role="tab"
 						type="button"
@@ -534,15 +536,19 @@
 						tabindex={tab === item.id ? 0 : -1}
 						onclick={() => selectTab(item.id, false)}
 						onkeydown={(e) => onTabKey(e, index)}
-						class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 {tab ===
-						item.id
-							? 'border-foreground font-medium text-foreground'
-							: 'border-transparent text-muted-foreground hover:text-foreground'}"
+						class="inline-flex h-11 items-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
 					>
-						{item.label}
-						{#if item.count !== null}
-							<span class="ml-1 font-mono text-[10px] text-muted-foreground/70">{item.count}</span>
-						{/if}
+						<span
+							class="-mb-px flex h-10 items-center gap-1 border-b-2 text-sm transition-colors {tab ===
+							item.id
+								? 'border-foreground font-medium text-foreground'
+								: 'border-transparent text-muted-foreground hover:text-foreground'}"
+						>
+							{item.label}
+							{#if item.count !== null}
+								<span class="font-mono text-[10px] text-muted-foreground/70">{item.count}</span>
+							{/if}
+						</span>
 					</button>
 				{/each}
 			</div>

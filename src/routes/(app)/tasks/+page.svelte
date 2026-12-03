@@ -496,16 +496,23 @@
 				>
 					<div class="flex items-center gap-4" role="group" aria-label="Task view">
 						{#each VIEWS as option (option.id)}
+							<!-- 40px visible underline inside a 44px hit button (DESIGN-PORTAL
+							     §6.1); the visible span owns the underline so the buttons
+							     still meet the section's bottom rule. -->
 							<button
 								type="button"
 								onclick={() => (view = option.id)}
 								aria-pressed={view === option.id}
-								class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {view ===
-								option.id
-									? 'border-foreground font-medium text-foreground'
-									: 'border-transparent text-muted-foreground hover:text-foreground'}"
+								class="inline-flex h-11 items-end rounded-sm focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 							>
-								{option.label}
+								<span
+									class="-mb-px flex h-10 items-center border-b-2 text-sm transition-colors {view ===
+									option.id
+										? 'border-foreground font-medium text-foreground'
+										: 'border-transparent text-muted-foreground hover:text-foreground'}"
+								>
+									{option.label}
+								</span>
 							</button>
 						{/each}
 					</div>

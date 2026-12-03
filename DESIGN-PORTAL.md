@@ -820,15 +820,17 @@ Pages consume these; only the kit branches edit `src/lib/components/content/**`.
 
 The table kit is frozen as follows (`data-table.svelte`):
 
-- Two header grammars. The default is the 12px sentence-case band on the card
-  surface; a `sortable` column plus the table's `onSort` renders a sort button
-  with a 44px hit frame and `aria-sort` (`sortKey`, `sortDir`). Posts, Users and
-  Tags use this as-is. The second is a page-owned `head` snippet that receives
-  the columns array inside the kit's band, so the header cannot drift off the
-  grid. Photos is the reference use: the 40px `bg/subtle` band
+- Two header grammars. The default is the 44px 12px sentence-case band on the
+  card surface; a `sortable` column plus the table's `onSort` renders a sort
+  button with a 44px hit frame and `aria-sort` (`sortKey`, `sortDir`). Posts,
+  Users and Tags use this as-is. The second is a page-owned `head` snippet that
+  receives the columns array inside the kit's band, so the header cannot drift
+  off the grid. Photos is the reference use: the 44px `bg/subtle` band
   (`headTone="subtle"`), 10px uppercase labels, its own sortable CREATED cell
   with `aria-sort`, and the slim tinted footer (`footerTone="subtle"`,
-  `footerCompact`).
+  `footerCompact`). The band's top corners follow the card radius
+  (`lg:rounded-t-lg`); phones drop the band, so the first row rounds its own
+  top corners. Rows keep a 44px floor (a two-line identity may reach 56px).
 - `role="table"` names only the header and the rows: the state snippets and the
   footer sit outside that role. Phones drop the header and every `hideOnMobile`
   column; rows keep the grow-left/trailing-right grammar (§9). The row click is
