@@ -3,7 +3,7 @@
 // from the full table. These are the regressions the data change can cause —
 // a palette-only door leaking onto the rail, Vault losing its rail target,
 // or New post offered without content:manage.
-import { render, within } from '@testing-library/svelte';
+import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { page } from '$app/state';
@@ -112,6 +112,30 @@ describe('the shell rail and palette (one destination table)', () => {
 				name: /New post/
 			})
 		).toBeNull();
+	});
+
+	// The palette's pages state is the directory too: it takes the SAME
+	// scope-filtered table, so a principal never sees a door that 403s.
+	it('lists only scope-held destinations in the pages state', async () => {
+		const { getByRole } = render(Fixture, { scopes: ['content:manage'] });
+		await openPalette(getByRole('button', { name: 'Open command palette' }));
+
+		const dialog = getByRole('dialog', { name: 'Command palette' });
+		const input = within(dialog).getByRole('textbox') as HTMLInputElement;
+		for (const ch of '# ') {
+			await fireEvent.input(input, { target: { value: input.value + ch } });
+			await tick();
+		}
+
+		expect(dialog.getAttribute('data-palette-mode')).toBe('pages');
+		const rows = within(dialog)
+			.getAllByRole('option')
+			.map((row) => row.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+		expect(rows).toContain('Dashboard g d');
+		expect(rows).toContain('Posts g p');
+		expect(rows.some((row) => row.includes('Configs'))).toBe(false);
+		expect(rows.some((row) => row.includes('Vault'))).toBe(false);
+		expect(rows.some((row) => row.includes('Users'))).toBe(false);
 	});
 
 	// The rail seam, not just the palette: `canCompose` travels layout →
