@@ -2,11 +2,67 @@
 // shared DataTable grammar (title → metadata → status, sortable headers, 44px
 // rows), the URL-driven filters (status chips/select, tags, dates), the
 // pagination strip, and the share card on published rows only.
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from '$app/state';
 import Fixture from './posts-page-fixture.svelte';
 
+const goto = vi.hoisted(() => vi.fn());
+const invalidateAll = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', async (importOriginal) => {
+	const actual = await importOriginal<Record<string, unknown>>();
+	return { ...actual, goto, invalidateAll };
+});
+
+const api = vi.hoisted(() => ({
+	getPost: vi.fn(),
+	unpublishPost: vi.fn(),
+	deletePost: vi.fn()
+}));
+
+vi.mock('#lib/api/client.ts', () => {
+	class ApiError extends Error {
+		status: number;
+		constructor(status: number, message: string) {
+			super(message);
+			this.status = status;
+		}
+	}
+	return {
+		ApiError,
+		errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+		client: api
+	};
+});
+
+const detail = (over: Record<string, unknown> = {}) => ({
+	slug: 'on-keeping-a-private-ledger',
+	title: 'On keeping a private ledger',
+	subtitle: 'A note on running the estate from one console.',
+	preview: 'A note on running the estate from one console, and why the ledger stays private.',
+	date: '2026-11-22',
+	tags: ['estate', 'infra'],
+	content: '# On keeping a private ledger',
+	thumbnail: null,
+	status: 'published',
+	readTime: 4,
+	rev: 7,
+	createdAt: '2026-11-22T09:00:00Z',
+	publishedAt: '2026-11-29T14:02:00Z',
+	updatedAt: '2026-11-29T14:02:00Z',
+	...over
+});
+
 const renderWith = (data: Record<string, unknown> = {}) => render(Fixture, { data });
+
+const peek = () => screen.findByRole('complementary', { name: 'Post preview' });
+
+afterEach(() => {
+	page.url = new URL('http://localhost/');
+	goto.mockReset();
+	invalidateAll.mockReset();
+	Object.values(api).forEach((fn) => fn.mockReset());
+});
 
 describe('the posts page mounts (the hydration-500 round)', () => {
 	it('renders the desk without throwing', () => {
@@ -121,11 +177,29 @@ describe('the table (§14.4/§14.3)', () => {
 		expect(draftCells[4]!.textContent).toContain('Draft');
 	});
 
-	it('row links still open the editor route', () => {
+	it('the title keeps link semantics while previewing on activation', async () => {
+		api.getPost.mockResolvedValue(
+			detail({
+				slug: 'reading-the-unseal-drill',
+				title: 'Reading the unseal drill',
+				status: 'unpublished'
+			})
+		);
 		renderWith();
-		const link = screen.getByRole('link', { name: 'Reading the unseal drill' });
-		expect(link.getAttribute('href')).toBe('/posts/reading-the-unseal-drill');
-		expect(link.closest('[role=row]')!.className).toContain('relative');
+		const title = screen.getByRole('link', { name: 'Reading the unseal drill' });
+		// copy-link / open-in-new-tab get the real read view
+		expect(title.getAttribute('href')).toBe('/posts/reading-the-unseal-drill/view');
+		expect(title.closest('[role=row]')!.className).toContain('relative');
+		// aria-controls appears only while the peek it controls exists
+		expect(title.hasAttribute('aria-controls')).toBe(false);
+		expect(title.getAttribute('aria-expanded')).toBe('false');
+
+		await fireEvent.click(title);
+		expect(await peek()).toBeTruthy();
+		expect(title.getAttribute('aria-controls')).toBe('post-peek');
+		expect(title.getAttribute('aria-expanded')).toBe('true');
+		// the open row carries the wash
+		expect(title.closest('[role=row]')!.className).toContain('bg-accent');
 	});
 
 	it('the status cell carries the read-only view door for every status', () => {
@@ -221,5 +295,173 @@ describe('the share card (Posts · share)', () => {
 	it('hidden entirely when the console has no public site origin', () => {
 		renderWith({ publicSiteUrl: null });
 		expect(screen.queryByRole('button', { name: /^Share / })).toBeNull();
+	});
+});
+
+describe('the peek (post-detail frame)', () => {
+	const openLedger = async () => {
+		api.getPost.mockResolvedValue(detail());
+		renderWith();
+		await fireEvent.click(screen.getByRole('link', { name: 'On keeping a private ledger' }));
+		return peek();
+	};
+
+	it('opens from the title with the client detail read — no route change', async () => {
+		const panel = await openLedger();
+
+		expect(api.getPost).toHaveBeenCalledWith('on-keeping-a-private-ledger');
+		expect(
+			within(panel).getByRole('heading', { name: 'On keeping a private ledger' })
+		).toBeTruthy();
+		// status + tags
+		expect(within(panel).getAllByText('Published').length).toBeGreaterThan(0);
+		expect(within(panel).getByText('estate')).toBeTruthy();
+		expect(within(panel).getByText('infra')).toBeTruthy();
+		// metadata: published / slug / read / rev
+		expect(within(panel).getAllByText('Nov 29, 2026').length).toBeGreaterThan(0);
+		expect(within(panel).getByText('on-keeping-a-private-ledger')).toBeTruthy();
+		expect(within(panel).getByText('4 min')).toBeTruthy();
+		expect(within(panel).getAllByText('rev 7').length).toBeGreaterThan(0);
+		// dek, emptied thumbnail, timeline
+		expect(within(panel).getByText(/why the ledger stays private/)).toBeTruthy();
+		expect(within(panel).getByLabelText('No cover image')).toBeTruthy();
+		expect(within(panel).getByText('timeline')).toBeTruthy();
+		expect(within(panel).getByText('Created')).toBeTruthy();
+		// the verb opens the real editor route
+		expect(within(panel).getByRole('link', { name: 'Open editor' }).getAttribute('href')).toBe(
+			'/posts/on-keeping-a-private-ledger'
+		);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('opens from a plain row click too', async () => {
+		api.getPost.mockResolvedValue(
+			detail({
+				slug: 'reading-the-unseal-drill',
+				title: 'Reading the unseal drill',
+				status: 'unpublished',
+				publishedAt: '2026-10-30T09:00:00Z'
+			})
+		);
+		renderWith();
+		const row = screen
+			.getByRole('link', { name: 'Reading the unseal drill' })
+			.closest('[role=row]')!;
+		await fireEvent.click(within(row as HTMLElement).getAllByRole('cell')[1]!);
+
+		const panel = await peek();
+		expect(api.getPost).toHaveBeenCalledWith('reading-the-unseal-drill');
+		expect(within(panel).getByRole('heading', { name: 'Reading the unseal drill' })).toBeTruthy();
+	});
+
+	it('closes on Escape and hands focus back to the row title', async () => {
+		const panel = await openLedger();
+		expect(panel).toBeTruthy();
+		const title = screen.getByRole('link', { name: 'On keeping a private ledger' });
+		expect(title.getAttribute('aria-expanded')).toBe('true');
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+
+		await waitFor(() =>
+			expect(screen.queryByRole('complementary', { name: 'Post preview' })).toBeNull()
+		);
+		expect(title.getAttribute('aria-expanded')).toBe('false');
+		await waitFor(() => expect(document.activeElement).toBe(title));
+	});
+
+	it('leaves Esc to a layered popover/listbox instead of stealing it', async () => {
+		await openLedger();
+		// a select/popover/palette layer over the peek owns its own dismissal
+		const layer = document.createElement('div');
+		layer.setAttribute('role', 'listbox');
+		document.body.append(layer);
+
+		await fireEvent.keyDown(layer, { key: 'Escape' });
+		expect(screen.getByRole('complementary', { name: 'Post preview' })).toBeTruthy();
+
+		layer.remove();
+	});
+
+	it('unpublishes through the wire and repaints its badge', async () => {
+		const panel = await openLedger();
+		api.unpublishPost.mockResolvedValue(detail({ status: 'unpublished' }));
+
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Unpublish' }));
+
+		await waitFor(() =>
+			expect(api.unpublishPost).toHaveBeenCalledWith('on-keeping-a-private-ledger')
+		);
+		expect(await within(panel).findByText('Unpublished')).toBeTruthy();
+		expect(invalidateAll).toHaveBeenCalled();
+		// unpublished posts are not shareable: the header door goes away
+		expect(within(panel).queryByRole('button', { name: 'Share post' })).toBeNull();
+		// the Unpublish verb unmounted; focus lands on the still-open panel
+		await waitFor(() => expect(document.activeElement).toBe(panel));
+	});
+
+	it('deletes through the retype-to-confirm dialog and lands focus on the next row', async () => {
+		const panel = await openLedger();
+		api.deletePost.mockResolvedValue(undefined);
+		const nextTitle = screen.getByRole('link', { name: 'The semicolon as a pen word' });
+
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
+
+		const dialog = await screen.findByRole('alertdialog');
+		expect(within(dialog).getByText(/Delete .On keeping a private ledger./)).toBeTruthy();
+		await fireEvent.input(within(dialog).getByLabelText('confirm slug'), {
+			target: { value: 'on-keeping-a-private-ledger' }
+		});
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this post' }));
+
+		await waitFor(() => expect(api.deletePost).toHaveBeenCalledWith('on-keeping-a-private-ledger'));
+		await waitFor(() =>
+			expect(screen.queryByRole('complementary', { name: 'Post preview' })).toBeNull()
+		);
+		expect(invalidateAll).toHaveBeenCalled();
+		// the deleted row is gone; focus moves to its neighbour instead of <body>
+		await waitFor(() => expect(document.activeElement).toBe(nextTitle));
+	});
+
+	it('carries the same share card for a published post', async () => {
+		const panel = await openLedger();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Share post' }));
+		expect(await screen.findByText('Share post')).toBeTruthy();
+		expect(screen.getByText('gofar.id/posts/on-keeping-a-private-ledger')).toBeTruthy();
+	});
+});
+
+describe('engine search focus (the keystroke remount)', () => {
+	it('keeps the caret in the field and commits with reset:false', async () => {
+		renderWith();
+		const input = screen.getByRole('textbox', { name: 'Search posts' }) as HTMLInputElement;
+		input.focus();
+
+		await fireEvent.input(input, { target: { value: 'ledger' } });
+
+		// the field is the SAME node and still focused (no remount mid-word)
+		expect(document.activeElement).toBe(input);
+		await waitFor(() => expect(goto).toHaveBeenCalled(), { timeout: 1500 });
+		// SvelteKit 3's GotoOptions: `reset: false` keeps focus + scroll,
+		// `replace` keeps one history entry. keepFocus/noScroll throw in dev.
+		expect(goto).toHaveBeenCalledWith('/posts?q=ledger', { replace: true, reset: false });
+		const opts = goto.mock.calls.at(-1)![1] as Record<string, unknown>;
+		expect(opts).not.toHaveProperty('keepFocus');
+		expect(opts).not.toHaveProperty('noScroll');
+		expect(opts).not.toHaveProperty('replaceState');
+		expect(input.value).toBe('ledger');
+		expect(document.activeElement).toBe(input);
+	});
+
+	it('carries the live filters and sort into the search URL', async () => {
+		page.url = new URL('http://localhost/posts?status=draft&tag=estate&sort=title&dir=asc');
+		renderWith({ statusFilter: 'draft', tag: ['estate'], sort: 'title', dir: 'asc' });
+		const input = screen.getByRole('textbox', { name: 'Search posts' }) as HTMLInputElement;
+
+		await fireEvent.input(input, { target: { value: '  ledger  ' } });
+
+		await waitFor(() => expect(goto).toHaveBeenCalled(), { timeout: 1500 });
+		expect(goto.mock.calls[0]![0]).toBe(
+			'/posts?status=draft&tag=estate&sort=title&dir=asc&q=ledger'
+		);
 	});
 });

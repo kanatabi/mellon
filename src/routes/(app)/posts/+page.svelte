@@ -1,10 +1,20 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { tick, untrack } from 'svelte';
 	import { importMarkdownFile } from '#lib/import-markdown.ts';
 	import { slugify } from '#lib/slug.ts';
-	import { client } from '#lib/api/client.ts';
-	import type { PostDraft, PostSummaryAdmin, PostStatus } from '#lib/api/types.ts';
-	import { Eye, Search, SearchX, Share2, SlidersHorizontal, X } from 'lucide-svelte';
+	import { client, errorText } from '#lib/api/client.ts';
+	import type { PostDetailAdmin, PostDraft, PostSummaryAdmin, PostStatus } from '#lib/api/types.ts';
+	import {
+		Eye,
+		Image as ImageIcon,
+		Search,
+		SearchX,
+		Share2,
+		SlidersHorizontal,
+		Trash2,
+		X
+	} from 'lucide-svelte';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import Input from '#lib/components/ui/input/input.svelte';
@@ -18,6 +28,8 @@
 	import DateRange from '#lib/components/DateRange.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
 	import SharePostCard from '#lib/components/SharePostCard.svelte';
+	import DeleteDialog from '#lib/components/DeleteDialog.svelte';
+	import { flash } from '#lib/flash.svelte.ts';
 	import { editField, vocabSubmenu } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import { parseDateExpr } from '#lib/date-expr.ts';
@@ -45,7 +57,9 @@
 		year: 'numeric'
 	});
 	const fmtShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+	const fmtTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 	const fmtDate = (iso: string | null) => (iso ? fmtFull.format(new Date(iso)) : 'Not published');
+	const siteName = $derived(data.publicSiteUrl?.replace(/^https?:\/\//, '') ?? '');
 
 	const statusChips: { label: string; value: PostStatus | null }[] = [
 		{ label: 'All', value: null },
@@ -191,6 +205,7 @@
 	// svelte-ignore state_referenced_locally
 	let qApplied = data.q ?? ''; // what we last pushed to (or read from) the URL
 	let qTimer: ReturnType<typeof setTimeout> | undefined;
+	let searchInput = $state<HTMLInputElement | null>(null);
 
 	// THE MARKDOWN IMPORT (owner round 2026-11-22): write in Obsidian/Notion,
 	// pick the file here, review in the editor. Never auto-publishes.
@@ -231,20 +246,174 @@
 			qInput = fromUrl;
 		}
 	});
+	// The navigation must not take the caret with it: SvelteKit 3's `reset:
+	// false` leaves focus and scroll alone (its `keepFocus`/`noScroll` were
+	// removed and now throw in dev), and `replace` keeps one history entry
+	// per typed burst instead of one per keystroke commit.
+	const SEARCH_NAV = { replace: true, reset: false } as const;
 	function searchSoon() {
 		clearTimeout(qTimer);
 		qTimer = setTimeout(() => {
 			qApplied = qInput.trim();
-			void goto(buildUrl({ q: qApplied }));
+			void goto(buildUrl({ q: qApplied }), SEARCH_NAV);
 		}, 250);
 	}
 	function clearSearch() {
 		clearTimeout(qTimer);
 		qInput = '';
 		qApplied = '';
-		void goto(buildUrl({ q: null }));
+		void goto(buildUrl({ q: null }), SEARCH_NAV);
+		// the clear chip unmounts with the value; the field is the next stop
+		void tick().then(() => searchInput?.focus());
 	}
 	$effect(() => () => clearTimeout(qTimer));
+
+	// Only a published post has a public URL worth sharing; a draft or an
+	// unpublished post is not on the site. No public site wired = no share
+	// affordance at all (an invented origin is worse than a missing button).
+	const shareUrl = (post: PostSummaryAdmin): string | null =>
+		data.publicSiteUrl && post.status === 'published'
+			? `${data.publicSiteUrl}/posts/${post.slug}`
+			: null;
+
+	/* ── The peek (the post-detail frame's right-side read): a row click or
+	   the title opens a client-side detail fetch — no route change, the desk
+	   stays where it is. The panel carries the real verbs (Open editor,
+	   Unpublish, Delete, Share); the eye keeps the full read view. Esc closes
+	   and hands focus back to the row's title control. ─────────────────── */
+	let peekSlug = $state<string | null>(null);
+	let peekPost = $state<PostDetailAdmin | null>(null);
+	let peekError = $state('');
+	let peekActionError = $state('');
+	let peekBusy = $state(false);
+	let peekShareOpen = $state(false);
+	let confirmDelete = $state(false);
+	let peekPanel = $state<HTMLElement | null>(null);
+	// The row's title control, never the (non-focusable) row itself: closing
+	// returns the caret where the read started.
+	let peekRestore = $state<HTMLElement | null>(null);
+	let peekToken = 0;
+
+	const peekShareUrl = $derived(
+		peekPost && peekPost.status === 'published' ? (shareUrl(peekPost) ?? null) : null
+	);
+	const peekStatusLabel = $derived(peekPost ? STATUS_LABEL[peekPost.status] : '');
+
+	async function loadPeek(slug: string) {
+		const token = ++peekToken;
+		peekError = '';
+		try {
+			const post = await client.getPost(slug);
+			if (token === peekToken) peekPost = post;
+		} catch (e) {
+			if (token === peekToken) peekError = errorText(e);
+		}
+	}
+
+	/** Opens the peek from a row click or its title. The event's target names
+	 *  the restore point when it is a control; a bare row click resolves to
+	 *  that row's title link. */
+	function openPeek(slug: string, event?: MouseEvent) {
+		const target = event?.currentTarget as HTMLElement | null;
+		const row = target?.closest('[role="row"]');
+		peekRestore =
+			(target && target.getAttribute('role') !== 'row'
+				? target
+				: row?.querySelector<HTMLElement>('[data-post-title]')) ?? null;
+		peekSlug = slug;
+		peekPost = null;
+		peekError = '';
+		peekActionError = '';
+		peekShareOpen = false;
+		void loadPeek(slug);
+		// Keyboard readers land inside the panel; Esc brings them back.
+		void tick().then(() => peekPanel?.focus());
+	}
+
+	function closePeek(restoreFocus = true) {
+		if (peekSlug === null) return;
+		peekToken++; // a late fetch must not repaint a closed panel
+		peekSlug = null;
+		peekPost = null;
+		peekError = '';
+		peekActionError = '';
+		peekShareOpen = false;
+		peekBusy = false;
+		confirmDelete = false;
+		const target = peekRestore;
+		peekRestore = null;
+		if (restoreFocus && target) {
+			void tick().then(() => {
+				if (target.isConnected) target.focus();
+			});
+		}
+	}
+
+	function onPeekKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || peekSlug === null) return;
+		// Anything layered over the peek owns its own dismissal: the delete
+		// dialog, the share popover, the toolbar's selects, the palette.
+		// Esc must close THAT, never the panel behind it.
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		if (
+			confirmDelete ||
+			peekShareOpen ||
+			target?.closest(
+				'[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [data-slot="popover-content"], [data-slot="select-content"], [data-palette-mode]'
+			)
+		) {
+			return;
+		}
+		event.preventDefault();
+		closePeek();
+	}
+
+	async function unpublishPeek() {
+		if (!peekPost || peekPost.status !== 'published' || peekBusy) return;
+		const slug = peekPost.slug;
+		peekBusy = true;
+		peekActionError = '';
+		try {
+			const updated = await client.unpublishPost(slug);
+			// a close mid-flight must not repaint the desk's stale copy
+			if (peekSlug === slug) peekPost = updated;
+			flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf — draft again' });
+			await invalidateAll();
+			// The Unpublish verb unmounts with the new status; land focus on
+			// the still-open panel instead of dropping it to the body.
+			if (peekSlug === slug) void tick().then(() => peekPanel?.focus());
+		} catch (e) {
+			// relay honesty: lumen's copy renders verbatim
+			if (peekSlug === slug) peekActionError = errorText(e);
+			flash({
+				kind: 'danger',
+				title: 'Unpublish failed',
+				description: errorText(e),
+				sticky: true
+			});
+		} finally {
+			peekBusy = false;
+		}
+	}
+
+	async function deletePeek() {
+		if (!peekPost) return;
+		const slug = peekPost.slug;
+		// The deleted row is about to leave the list: remember its neighbour
+		// (next, else previous) so focus has an honest landing place. Without
+		// this, focus fell to <body> the moment the confirm closed.
+		const titles = [...document.querySelectorAll<HTMLElement>('[data-post-title]')];
+		const index = peekRestore ? titles.indexOf(peekRestore) : -1;
+		const neighbour = index >= 0 ? (titles[index + 1] ?? titles[index - 1] ?? null) : null;
+		await client.deletePost(slug);
+		closePeek(false); // the row is about to disappear with it
+		await invalidateAll();
+		const landing = neighbour?.isConnected
+			? neighbour
+			: (document.querySelector<HTMLElement>('[data-post-title]') ?? searchInput);
+		landing?.focus();
+		flash({ kind: 'ok', title: 'Deleted', description: 'gone from every list and read' });
+	}
 
 	const hasFilters = $derived(
 		data.statusFilter !== null ||
@@ -269,15 +438,12 @@
 		filtersOpen = false;
 		filtersSheet = false;
 		shareSlug = null;
+		// A new result set invalidates the peek's copy. Focus is not pulled
+		// back: the URL moved because the reader acted somewhere else. The
+		// close runs untracked — reading the peek's own state here would make
+		// OPENING it rerun this effect and close it again.
+		untrack(() => closePeek(false));
 	});
-
-	// Only a published post has a public URL worth sharing; a draft or an
-	// unpublished post is not on the site. No public site wired = no share
-	// affordance at all (an invented origin is worse than a missing button).
-	const shareUrl = (post: PostSummaryAdmin): string | null =>
-		data.publicSiteUrl && post.status === 'published'
-			? `${data.publicSiteUrl}/posts/${post.slug}`
-			: null;
 
 	/* ── Palette = this page's control surface (§7 parity, control-center
 	   round 3): everything the toolbar does, ⌘K does — and every command
@@ -376,6 +542,8 @@
 	<title>Posts · mellon</title>
 </svelte:head>
 
+<svelte:window onkeydown={onPeekKeydown} />
+
 <div class="flex flex-col gap-4">
 	<PageHeader title="Posts" subtitle="Write, publish, and tend the blog.">
 		{#snippet actions()}
@@ -427,6 +595,7 @@
 				/>
 				<Input
 					type="text"
+					bind:ref={searchInput}
 					bind:value={qInput}
 					oninput={searchSoon}
 					autocomplete="off"
@@ -596,12 +765,34 @@
 		sortKey={data.sort}
 		sortDir={data.dir}
 		onSort={searching ? undefined : (key) => void goto(sortUrl(key as typeof data.sort))}
-		rowClass={() => 'relative py-3 transition-colors focus-within:bg-accent/30 hover:bg-accent/30'}
+		onRowClick={(post, event) => {
+			// The eye and the share chip own their clicks; everything else on
+			// the row opens the peek (DESIGN-PORTAL §14.4).
+			const hit = event.target as HTMLElement | null;
+			if (hit?.closest('a,button')) return;
+			openPeek(post.slug, event);
+		}}
+		rowClass={(post) =>
+			peekSlug === post.slug
+				? 'relative bg-accent py-3 transition-colors focus-within:bg-accent hover:bg-accent'
+				: 'relative py-3 transition-colors focus-within:bg-accent/30 hover:bg-accent/30'}
 	>
 		{#snippet cell(post: PostSummaryAdmin, column: ContentColumn)}
 			{#if column.key === 'title'}
+				<!-- The title is a REAL link to the read view, so copy-link and
+				     open-in-new-tab keep working; a plain activation previews
+				     instead of navigating. Its hit area spans the row, so a
+				     pointer click anywhere but the trailing controls lands here. -->
 				<a
-					href="/posts/{post.slug}"
+					href="/posts/{post.slug}/view"
+					data-post-title
+					aria-controls={peekSlug === post.slug ? 'post-peek' : undefined}
+					aria-expanded={peekSlug === post.slug}
+					onclick={(event) => {
+						if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+						event.preventDefault();
+						openPeek(post.slug, event);
+					}}
 					class="text-[15px] leading-5 font-semibold tracking-tight text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:underline"
 				>
 					{post.title}
@@ -722,7 +913,209 @@
 			{/if}
 		{/snippet}
 	</DataTable>
+
+	<!-- The peek: the row's read-before-edit door (the post-detail frame's
+	     right-side panel). Client-fetched detail, real verbs, no route move. -->
+	{#if peekSlug !== null}
+		<aside
+			bind:this={peekPanel}
+			id="post-peek"
+			tabindex="-1"
+			aria-label="Post preview"
+			class="fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 flex flex-col overflow-hidden border-border bg-card shadow-2xl outline-none lg:inset-x-auto lg:top-14 lg:right-0 lg:bottom-0 lg:z-30 lg:w-[360px] lg:max-w-[94vw] lg:border-l"
+		>
+			<header
+				class="flex items-center justify-between gap-2 border-b border-border px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3"
+			>
+				<span
+					class="font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase"
+				>
+					post
+				</span>
+				<div class="flex items-center gap-1.5">
+					{#if peekShareUrl && peekPost}
+						<Popover.Root bind:open={peekShareOpen}>
+							<Popover.Trigger
+								aria-label="Share post"
+								title="Share post"
+								class="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							>
+								<Share2 class="size-4" aria-hidden="true" />
+							</Popover.Trigger>
+							<Popover.Content
+								align="end"
+								side="bottom"
+								class="w-auto border-0 bg-transparent p-0 shadow-none ring-0"
+							>
+								<SharePostCard
+									title={peekPost.title}
+									url={peekShareUrl}
+									onclose={() => (peekShareOpen = false)}
+								/>
+							</Popover.Content>
+						</Popover.Root>
+					{/if}
+					<button
+						type="button"
+						aria-label="Close preview"
+						title="Close preview"
+						onclick={() => closePeek()}
+						class="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+					>
+						<X class="size-4" aria-hidden="true" />
+					</button>
+				</div>
+			</header>
+
+			{#if peekError}
+				<div class="flex flex-col items-start gap-2 p-4" role="alert">
+					<p class="text-xs leading-5 text-danger">{peekError}</p>
+					<Button type="button" variant="quiet" onclick={() => peekSlug && void loadPeek(peekSlug)}>
+						Retry
+					</Button>
+				</div>
+			{:else if !peekPost}
+				<!-- Announced, not silent: the panel speaks while the wire reads. -->
+				<div class="flex flex-col gap-2 px-4 py-6" role="status" aria-live="polite">
+					<p class="text-xs text-muted-foreground">reading post…</p>
+				</div>
+			{:else}
+				<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+					<div class="flex flex-col gap-2">
+						<h2 class="text-lg leading-6 font-semibold tracking-tight">{peekPost.title}</h2>
+						<div class="flex flex-wrap items-center gap-1.5">
+							<StatusBadge label={peekStatusLabel} tone={peekPost.status} />
+							{#each peekPost.tags as tag (tag)}
+								<span
+									class="rounded-sm border border-border bg-accent-subtle px-2 py-0.5 font-mono text-[10px] text-foreground"
+								>
+									{tag}
+								</span>
+							{/each}
+						</div>
+					</div>
+
+					<dl class="flex flex-col gap-2 text-[11px] leading-4">
+						{@render metaRow('Published', fmtDate(peekPost.publishedAt))}
+						{@render metaRow('Slug', peekPost.slug)}
+						{@render metaRow('Reading time', `${peekPost.readTime} min`)}
+						{@render metaRow('Revision', `rev ${peekPost.rev}`)}
+					</dl>
+
+					{#if peekPost.preview || peekPost.subtitle}
+						<p class="text-xs leading-5 text-muted-foreground">
+							{peekPost.preview || peekPost.subtitle}
+						</p>
+					{/if}
+
+					<div class="flex flex-col gap-2 border-t border-border/70 pt-4">
+						<p
+							class="font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase"
+						>
+							thumbnail
+						</p>
+						{#if peekPost.thumbnail}
+							<img
+								src={peekPost.thumbnail}
+								alt="Cover for {peekPost.title}"
+								class="h-24 w-full rounded-md border border-border object-cover"
+							/>
+						{:else}
+							<div
+								class="flex h-24 w-full items-center justify-center rounded-md border border-border bg-muted"
+								aria-label="No cover image"
+								role="img"
+							>
+								<ImageIcon class="size-5 text-muted-foreground/50" aria-hidden="true" />
+							</div>
+						{/if}
+					</div>
+
+					<div class="flex flex-col gap-2 border-t border-border/70 pt-4">
+						<p
+							class="font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase"
+						>
+							timeline
+						</p>
+						<dl class="flex flex-col gap-2 text-[11px] leading-4">
+							{@render metaRow('Created', fmtDate(peekPost.createdAt))}
+							{@render metaRow('Published', fmtDate(peekPost.publishedAt))}
+							{@render metaRow('Updated', fmtDate(peekPost.updatedAt))}
+							{@render metaRow('Revision', `rev ${peekPost.rev}`)}
+						</dl>
+					</div>
+				</div>
+
+				<div class="flex flex-col gap-2 border-t border-border p-4">
+					{#if peekActionError}
+						<p class="rounded-sm bg-danger/10 px-2 py-1 text-[11px] text-danger" role="alert">
+							{peekActionError}
+						</p>
+					{/if}
+					<Button
+						href={`/posts/${peekPost.slug}`}
+						variant="primary"
+						class="w-full justify-center bg-foreground text-background hover:bg-foreground/90"
+					>
+						Open editor
+					</Button>
+					{#if peekPost.status === 'published'}
+						<Button
+							type="button"
+							variant="quiet"
+							class="w-full justify-center"
+							disabled={peekBusy}
+							onclick={() => void unpublishPeek()}
+						>
+							{peekBusy ? 'Unpublishing…' : 'Unpublish'}
+						</Button>
+					{/if}
+					<Button
+						type="button"
+						variant="danger"
+						class="w-full justify-center border-danger/40 text-danger"
+						onclick={() => (confirmDelete = true)}
+					>
+						<Trash2 class="size-3.5" aria-hidden="true" />
+						Delete
+					</Button>
+					<p class="font-mono text-[9px] leading-4 text-muted-foreground">
+						edited
+						{fmtDate(peekPost.updatedAt)}
+						{fmtTime.format(new Date(peekPost.updatedAt))}
+						{#if peekPost.status === 'published'}
+							{#if siteName}
+								· live on {siteName}
+							{:else}
+								· public URL not configured
+							{/if}
+						{:else}
+							· not on the public site
+						{/if}
+					</p>
+				</div>
+			{/if}
+		</aside>
+	{/if}
+
+	{#if confirmDelete && peekPost}
+		<DeleteDialog
+			heading={`Delete “${peekPost.title}”?`}
+			description="The post leaves the desk and the public site. lumen soft-deletes the row; media is retained until the GC window."
+			confirmText={peekPost.slug}
+			submitText="Delete this post"
+			onConfirm={deletePeek}
+			onClose={() => (confirmDelete = false)}
+		/>
+	{/if}
 </div>
+
+{#snippet metaRow(label: string, value: string)}
+	<div class="flex items-baseline justify-between gap-3">
+		<dt class="shrink-0 text-muted-foreground">{label}</dt>
+		<dd class="min-w-0 truncate text-right font-mono text-foreground/90" title={value}>{value}</dd>
+	</div>
+{/snippet}
 
 {#snippet filtersBody(scrollTags: boolean)}
 	<div class="flex flex-col gap-4">
