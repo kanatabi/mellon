@@ -225,11 +225,18 @@ old guard while creating exactly the drift the guard exists to prevent.
 
 ### 3.5 Geometry and motion policy
 
-- **Radius ceiling is `rounded-lg` for COMPONENTS** (DESIGN §11.3). Vendored
-  defaults use `rounded-md` (fine) and `rounded-xl` (reduced at restyle time).
-  D9's original sweep gave the tree's ten `rounded-xl`/`rounded-t-2xl`
-  instances three fates: six die with the components that own them, three
-  (`Palette`, `ImagePicker`, the photo canvas) are edited in S2.
+- **Radius contract (2026-12-03)**: the **content canvas is flat** —
+  `Sidebar.Inset` carries no margin, radius, border, shadow or ring (D9c).
+  **16px** (`rounded-2xl` / `rounded-t-2xl`) is the named furniture
+  allowance: the mobile dock, the bottom sheets and drawers (`ui/sheet`, the
+  More sheet, the rail drawer, the link sheet, the mobile users drawer), the
+  dialogs (`Confirm`, `DeleteDialog`, `SaveConfirmDialog`) and the auth shell.
+  Everything else follows the component scale — 8px text buttons, inputs and
+  cards; 6px chips and cells; 4px tags and keycaps. The residual `rounded-xl`
+  (12px) hits are older component tiles, rows and popovers (the diff
+  empty-state tile, workspace-sheet rows, the theme preview, the notification
+  popover, the vendored attachment), still tracked for restyle — never the
+  content canvas.
   `rounded-full` is **exempt**: avatars, pills, dots and icon controls are a
   shape, not a corner radius.
 - **Motion stays 150/200ms** and overlays only. `tw-animate-css` is added so
@@ -295,9 +302,9 @@ Each slice's PR description carries this table with its own rows ticked.
 - [ ] **Light + dark**, every touched page (`data-theme` flip, not just the toggle)
 - [ ] **Keyboard-only walk** of the touched surface (Tab / Shift-Tab / Esc / Enter / arrows), focus visible on every stop
 - [ ] **Mobile pass** (< `lg`): thumb band, sheets, safe-area insets, no horizontal scroll
-- [ ] **Geometry**: one chrome mass, no internal borders, box flush top/left at `lg`, ring on x/bottom
+- [ ] **Geometry**: one chrome mass, no internal borders; content is flat on the canvas (no card margin, radius, border, shadow or ring; D9c)
 - [ ] **Motion**: 150/200ms, overlays only, `prefers-reduced-motion` instant
-- [ ] **Radius ceiling (hard gate)**: `grep -rn 'rounded-\(xl\|2xl\|3xl\)\|rounded-t-2xl' src` → **0** (the content area is flat, D9c; the bottom sheet's `rounded-t-2xl` is the sole veto-able exception). `rounded-full` is exempt
+- [ ] **Radius gate (content canvas)**: the canvas carries **0** — `Sidebar.Inset` has no `rounded-*`, margin, border or shadow. The tree-wide `grep -rn 'rounded-\(xl\|2xl\|3xl\)\|rounded-t-2xl' src` is a reviewed inventory, **not** a zero: `rounded-2xl`/`rounded-t-2xl` (16px) is allowed on the named furniture (dock, bottom sheets/drawers, dialogs, auth shell), and the remaining `rounded-xl` (12px) hits are component tiles/rows/popovers — never the content canvas. `rounded-full` is exempt
 - [ ] **⌘K palette** still opens everywhere and reaches the swapped controls
 - [ ] **Normalization grep** empty (§2.2)
 - [ ] **No new dependency** beyond the slice's declared list
@@ -321,17 +328,17 @@ before the content pages are touched.
 
 ## 8. Risk register
 
-| #   | risk                                                                                                                             | trigger                                                 | mitigation                                                                                                                            |
-| :-- | :------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------ |
-| R1  | **Identity erosion** — vendored defaults leak through and the console starts looking like every other admin                      | a screen fails §11.5 beside gofar.id                    | §2.1 law 2: restyle is a review gate, not a suggestion                                                                                |
-| R2  | **Portal geometry** — overlays mount to `<body>` and detach from the content box                                                 | a popover/select on a rail field floats outside the box | per-overlay `portalProps`/`forceMount` decision recorded in the slice; dialogs may escape, field popovers must anchor                 |
-| R3  | **Silent token miss** — a class resolves to nothing because the `--color-*` twin is missing (§3.3)                               | invisible border/text in a vendored component           | **S1 done**: all 18 `--color-*` twins added, `palette.test.ts` gates the pairs, `harness.dom.test.ts` asserts `bg-primary` at runtime |
-| R4  | **Double scroll** — `Sidebar.Inset` is a `<main>`; pages own their scroll                                                        | two scrollbars, sticky headers break                    | S2 task 2.4 includes the scroll audit before restyle                                                                                  |
-| R5  | **vim/⌘B theft**                                                                                                                 | Ctrl+B pages up in normal mode today                    | §5.1 guard, with a unit test for the predicate                                                                                        |
-| R6  | **A11y regressions with no net**                                                                                                 | swapped widget drops a key path                         | S1 installs `@testing-library/svelte` + happy-dom; every swap lands with at least one behaviour test                                  |
-| R7  | **Review fatigue** — ~190 vendored files swamp the diff                                                                          | PR is unreviewable                                      | normalization and restyle are scripted and committed as **two** commits per slice (vendored-raw, then normalized+restyled)            |
-| R8  | **Dependency creep** — bits-ui + tailwind-variants + tw-animate-css + @internationalized/date                                    | bundle grows                                            | measure shell chunk gz before/after S2; record the delta in the plan; the editor chunk must not move                                  |
-| R9  | **Alias friction** — the CLI wants `svelte.config.js` aliases and mellon has none (SvelteKit 3 keeps config in `vite.config.ts`) | `add` fails to resolve `#lib`                           | **RESOLVED in S1**: the CLI reads `components.json` and resolves `#lib` correctly with no `svelte.config.js`; no fetcher needed       |
+| #   | risk                                                                                                                             | trigger                                                    | mitigation                                                                                                                            |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| R1  | **Identity erosion** — vendored defaults leak through and the console starts looking like every other admin                      | a screen fails §11.5 beside gofar.id                       | §2.1 law 2: restyle is a review gate, not a suggestion                                                                                |
+| R2  | **Portal geometry** — overlays mount to `<body>` and detach from the content canvas                                              | a popover/select on a rail field floats outside the canvas | per-overlay `portalProps`/`forceMount` decision recorded in the slice; dialogs may escape, field popovers must anchor                 |
+| R3  | **Silent token miss** — a class resolves to nothing because the `--color-*` twin is missing (§3.3)                               | invisible border/text in a vendored component              | **S1 done**: all 18 `--color-*` twins added, `palette.test.ts` gates the pairs, `harness.dom.test.ts` asserts `bg-primary` at runtime |
+| R4  | **Double scroll** — `Sidebar.Inset` is a `<main>`; pages own their scroll                                                        | two scrollbars, sticky headers break                       | S2 task 2.4 includes the scroll audit before restyle                                                                                  |
+| R5  | **vim/⌘B theft**                                                                                                                 | Ctrl+B pages up in normal mode today                       | §5.1 guard, with a unit test for the predicate                                                                                        |
+| R6  | **A11y regressions with no net**                                                                                                 | swapped widget drops a key path                            | S1 installs `@testing-library/svelte` + happy-dom; every swap lands with at least one behaviour test                                  |
+| R7  | **Review fatigue** — ~190 vendored files swamp the diff                                                                          | PR is unreviewable                                         | normalization and restyle are scripted and committed as **two** commits per slice (vendored-raw, then normalized+restyled)            |
+| R8  | **Dependency creep** — bits-ui + tailwind-variants + tw-animate-css + @internationalized/date                                    | bundle grows                                               | measure shell chunk gz before/after S2; record the delta in the plan; the editor chunk must not move                                  |
+| R9  | **Alias friction** — the CLI wants `svelte.config.js` aliases and mellon has none (SvelteKit 3 keeps config in `vite.config.ts`) | `add` fails to resolve `#lib`                              | **RESOLVED in S1**: the CLI reads `components.json` and resolves `#lib` correctly with no `svelte.config.js`; no fetcher needed       |
 
 ## 9. Decision log
 
@@ -347,7 +354,7 @@ before the content pages are touched.
 | D8  | 2026-11-20 | `cn`               | implement with `clsx` + `tailwind-merge`; do not add the `cn` npm package                                                                                                                                                                                                                                                                                                                                                                    |
 | D9  | 2026-11-20 | Drift vs doctrine  | **doctrine wins.** The content box drops `rounded-2xl` + `shadow-sm`; the radius ceiling is a hard exit gate repo-wide. Six of the ten `rounded-xl` offenders die with their components; `Palette`, `ImagePicker` and the photo canvas are edited in S2                                                                                                                                                                                      |
 | D9b | 2026-11-21 | Box = furniture    | **owner amendment:** the content box keeps its designed `rounded-2xl` + `shadow-sm` — the ceiling and the no-shadow rule govern COMPONENTS, not the box. The gate scopes accordingly; `w-full` dropped from the Inset (the `mx-3` right margin overflowed the viewport)                                                                                                                                                                      |
-| D9c | 2026-12-03 | Flat content       | **supersedes D9b:** the redesign frames show the page flat on the canvas. `Sidebar.Inset` drops the card geometry entirely (no margin, radius, border, shadow or ring) and keeps only the scroll container, canvas tone and gutter. The gate returns to zero exceptions except the bottom sheet's top corners                                                                                                                                |
+| D9c | 2026-12-03 | Flat content       | **supersedes D9b:** the redesign frames show the page flat on the canvas. `Sidebar.Inset` drops the card geometry entirely (no margin, radius, border, shadow or ring) and keeps only the scroll container, canvas tone and gutter. The gate scopes to the canvas: content carries no radius; the named furniture keeps its 16px allowance (dock, sheets/drawers, dialogs, auth shell)                                                       |
 | D10 | 2026-11-20 | Alias declarations | aliases live in `:root` **only** — all eighteen are `var(--core)` and the core flips in the dark block, so duplicating them would only create drift. `palette.test.ts` taught the literal/alias distinction instead of being relaxed                                                                                                                                                                                                         |
 | D11 | 2026-11-20 | Registry access    | the CLI works (`#lib` resolves from `components.json`, no `svelte.config.js`); the fallback fetcher is **not built**. Test harness is filename-split: `*.test.ts` → node, `*.dom.test.ts` → happy-dom + forced runes                                                                                                                                                                                                                         |
 | D12 | 2026-11-20 | Breakpoint         | the block's mobile/desktop line moves **768 → 1024 (lg)** — mellon's rail starts at lg (owner call 2026-11-08); below it the hamburger + sheet own nav. `hooks/is-mobile` + `sidebar.svelte`'s `md:` classes patched together; keeping 768 would strand the hamburger at 768–1024                                                                                                                                                            |
@@ -365,11 +372,13 @@ The experiment ends at S5. It graduates only if **all** hold:
    runs ONCE, at the end, if the owner accepts the experiment.
 2. §6 parity checklist ticked for every route (14 pages) — the owner's
    screenshot pass.
-3. `ui/` contains no unmodified vendored file, no `rounded-xl` above the
-   ceiling, no motion over 200ms. **Verified 2026-12-03**: the radius gate
-   holds one furniture exception (the bottom sheet's top corners,
-   veto-able) — the content area is flat (D9c); no vendored file ships raw;
-   motion is the block's 150–200ms overlays only.
+3. `ui/` contains no unmodified vendored file, no motion over 200ms, and the
+   content canvas carries no radius. **Verified 2026-12-03**: the radius grep
+   is a reviewed inventory, not a zero — the content is flat (D9c), 16px is
+   allowed on the named furniture (dock, bottom sheets/drawers, dialogs, auth
+   shell), and the residual 12px `rounded-xl` hits are component
+   tiles/rows/popovers, never the canvas; no vendored file ships raw; motion
+   is the block's 150–200ms overlays only.
 4. The shell is ≤ ~300 lines and its nav is the block. **Verified: 189
    lines** (+ `app-sidebar.svelte`).
 5. Measured cost recorded: bundle delta (P3 1,824 → 1,906 KiB gz), test

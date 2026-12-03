@@ -623,7 +623,8 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   selects and segmented TRACKS (`rounded-lg`); **6px** filter chips,
   segmented CELLS and inline action chips (`rounded-md`); **4px** tags
   (`rounded-sm`: statuses, priorities, keycaps); 8px surfaces (cards,
-  dialogs, menus, the topbar search field). **Full radius is
+  menus, the topbar search field), up to 16px on the named furniture (the
+  dock, sheets and drawers, dialogs, the auth shell). **Full radius is
   a meaning, not a default**: search fields (the tag
   vocabulary search), icon-only controls (bell, theme toggle, close X,
   clear/remove icons, hint), avatars, count badges, status/unread dots,
