@@ -1,18 +1,21 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
-	import { page } from '$app/state';
-	import { Check, Hash, Minus, Plus, Search, Trash2, X } from 'lucide-svelte';
-	import { fade } from 'svelte/transition';
-	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
+	import { Check, Ellipsis, Hash, Minus, Plus, Search, SearchX, Trash2, X } from 'lucide-svelte';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { focusOnMount } from '#lib/actions.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
-	import { editField, stateToggle } from '#lib/command-kit.ts';
+	import { editField } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import type { Command } from '#lib/commands.ts';
 	import { ApiError, client } from '#lib/api/client.ts';
 	import type { TagCount } from '#lib/api/types.ts';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import PageHeader from '#lib/components/content/page-header.svelte';
+	import DataTable, { type ContentColumn } from '#lib/components/content/data-table.svelte';
+	import EmptyState from '#lib/components/content/empty-state.svelte';
 	import type { PageData } from './$types';
 
 	interface Props {
@@ -21,21 +24,31 @@
 
 	let { data }: Props = $props();
 
-	let createName = $state('');
 	// seeded once from the URL, then user-owned (back/forward re-runs the
 	// load; the input value is intentionally NOT a live mirror)
 	// svelte-ignore state_referenced_locally
 	let query = $state(data.q);
-	let message = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
-	let busy = $state(false);
 
-	/* ── URL (ruling: filters ride the URL; q/page/tag) ─────────── */
-	const url = (over: { q?: string; page?: number; dropTag?: boolean }) => {
+	/* ── the frame's order control (Sort · most used) ───────────── */
+	const SORT_OPTIONS = [
+		{ id: 'most', label: 'most used' },
+		{ id: 'newest', label: 'newest' },
+		{ id: 'name', label: 'a–z' }
+	] as const;
+	const sortItems = SORT_OPTIONS.map((option) => ({ value: option.id, label: option.label }));
+	const sortLabel = $derived(
+		SORT_OPTIONS.find((option) => option.id === data.sort)?.label ?? 'most used'
+	);
+
+	/* ── URL (ruling: filters ride the URL; q/sort/page/tag) ────── */
+	const url = (over: { q?: string; page?: number; sort?: string; dropTag?: boolean }) => {
 		const qs = new SvelteURLSearchParams();
 		const nq = over.q !== undefined ? over.q : data.q;
 		const np = over.page ?? data.page;
+		const ns = over.sort ?? data.sort;
 		if (nq) qs.set('q', nq);
 		if (np > 1) qs.set('page', String(np));
+		if (ns && ns !== 'most') qs.set('sort', ns);
 		if (!over.dropTag && data.tag) qs.set('tag', data.tag);
 		const str = qs.toString();
 		return `/tags${str ? `?${str}` : ''}`;
@@ -59,34 +72,58 @@
 	const total = $derived(data.search ? data.search.total : data.tags.length);
 	const totalPages = $derived(Math.max(1, Math.ceil(total / data.pageSize)));
 
-	/* ── bulk selection (the photos desk pattern, mirrored) ─────── */
-	const selection = new SvelteSet<string>();
-	// selection is a per-page context: any query change clears it so a bulk
-	// apply can never hit rows behind a different filter
-	$effect(() => {
-		void page.url.search;
-		selection.clear();
+	// The frame's four columns (DESIGN-PORTAL §14.3: the default DataTable
+	// header). Below lg the date/posts cells fold into the tag cell's second
+	// line, so the phone keeps the grow-left/trailing-right row (§9).
+	const columns: ContentColumn[] = [
+		{ key: 'tag', label: 'Tag', grow: true },
+		{ key: 'posts', label: 'Posts', width: '120px', hideOnMobile: true },
+		{ key: 'last', label: 'Last used', width: '160px', hideOnMobile: true },
+		{ key: 'manage', label: 'Manage', width: '90px', align: 'right' }
+	];
+
+	// The frame prints "Nov 29, 2026"; `updatedAt` is the only recency stamp
+	// the tag wire carries (lumen bumps it on every desk touch).
+	const dateFmt = new Intl.DateTimeFormat('en-US', {
+		month: 'short',
+		day: '2-digit',
+		year: 'numeric'
 	});
-	const toggleSelect = (name: string) =>
-		selection.has(name) ? selection.delete(name) : selection.add(name);
-	const selectAll = () => {
-		if (selection.size === rows.length) selection.clear();
-		else for (const r of rows) selection.add(r.name);
+	const stamp = (iso: string) => {
+		const d = new Date(iso);
+		return Number.isNaN(d.getTime()) ? '—' : dateFmt.format(d);
 	};
-	async function bulkFeature(featured: boolean) {
-		const names = [...selection];
-		if (!names.length) return;
-		await run(async () => {
-			const updated = await client.bulkFeatureTags(names, featured);
-			selection.clear();
-			if (!updated) return `already ${featured ? 'featured' : 'hidden'} — nothing changed`;
-			return `${updated} ${updated === 1 ? 'tag' : 'tags'} ${featured ? 'featured' : 'unfeatured'}`;
-		});
+	const postsLabel = (tag: TagCount) => `${tag.posts} ${tag.posts === 1 ? 'post' : 'posts'}`;
+
+	/* ── create (the frame's ink New tag door) ──────────────────── */
+	let createOpen = $state(false);
+	let createName = $state('');
+	let createError = $state('');
+	async function create() {
+		const name = createName.trim();
+		if (!name || busy) return;
+		busy = true;
+		createError = '';
+		try {
+			const t = await client.createTag(name);
+			createOpen = false;
+			createName = '';
+			message = { kind: 'ok', text: `created ${t.name} — feature it when it earns the widget` };
+			await invalidateAll();
+		} catch (e) {
+			// lumen's refusal (duplicate, empty, invalid) renders verbatim in
+			// the dialog that issued it; the create door stays open to retry.
+			createError = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = false;
+		}
 	}
 
-	/* ── the dialog ─────────────────────────────────────────────── */
+	/* ── the manage dialog (row click / the frame's ellipsis) ───── */
 	let dialogTag = $state<string | null>(null);
 	let draftName = $state('');
+	let message = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
+	let busy = $state(false);
 	let usedPosts = $state<{ slug: string; title: string; status: string }[]>([]);
 	let usedTotal = $state(0);
 	let usedBusy = $state(false);
@@ -193,20 +230,6 @@
 			return false;
 		}
 	}
-	async function create() {
-		const name = createName.trim();
-		if (!name) return;
-		const done = await run(async () => {
-			const t = await client.createTag(name);
-			return `created ${t.name} — feature it when it earns the widget`;
-		});
-		if (done) createName = '';
-	}
-	const fmtDate = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' });
-	const stamp = (iso: string) => {
-		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? '—' : fmtDate.format(d);
-	};
 
 	/* ── palette verbs ──────────────────────────────────────────── */
 	$effect(() => {
@@ -219,7 +242,7 @@
 				seed: '',
 				commit: (v) => {
 					createName = v;
-					void create();
+					createOpen = true;
 					return true;
 				}
 			})
@@ -231,20 +254,9 @@
 				pill: 'find',
 				seed: data.q,
 				commit: (v) => {
-					query = v;
 					go({ q: v.trim(), page: 1 });
 					return true;
 				}
-			})
-		);
-		cmds.push(
-			stateToggle({
-				id: 'tags.selectall',
-				title: selection.size ? 'Clear selection' : 'Select page',
-				on: selection.size > 0,
-				onHint: `${selection.size} on`,
-				offHint: 'none',
-				run: selectAll
 			})
 		);
 		setPageCommands(cmds);
@@ -256,69 +268,81 @@
 	<title>Tags · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5">
-	<div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
-		<div class="flex flex-col gap-1">
-			<h1 class="text-3xl font-semibold tracking-tight">Tags</h1>
-			<p class="font-mono text-xs text-muted-foreground">
-				{data.tags.length} names · {data.tags.filter((t) => t.featured).length} featured — the widget
-				lists featured ones that a published post actually uses
-			</p>
-		</div>
-		<form
-			class="flex items-center gap-2"
-			onsubmit={(e) => {
-				e.preventDefault();
-				void create();
-			}}
+<section class="flex flex-col gap-4">
+	<Dialog.Root
+		bind:open={createOpen}
+		onOpenChange={(open) => {
+			if (!open) {
+				createName = '';
+				createError = '';
+			}
+		}}
+	>
+		<PageHeader
+			title="Tags"
+			subtitle={`${data.tags.length} ${data.tags.length === 1 ? 'tag' : 'tags'} · the vocabulary lumen curates.`}
 		>
-			<Input
-				bind:value={createName}
-				aria-label="New tag name"
-				placeholder="new-tag-name"
-				class="w-full rounded-full bg-transparent px-3 py-1.5 text-xs placeholder:text-muted-foreground/60 focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40 md:w-48"
-			/>
-			<Button
-				type="submit"
-				variant="primary"
-				class="shrink-0 gap-1.5 px-3 py-1.5 text-xs disabled:opacity-40"
-				disabled={!createName.trim()}
-			>
-				<Plus class="size-3.5" /> create
-			</Button>
-		</form>
-	</div>
+			{#snippet actions()}
+				<Dialog.Trigger
+					class="flex h-8 shrink-0 items-center gap-2 rounded-md bg-foreground px-3.5 text-[13px] font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
+				>
+					New tag
+				</Dialog.Trigger>
+			{/snippet}
+		</PageHeader>
 
-	<!-- engine-backed vocabulary search (ruling 2026-11-10): the bar hits
-	     ALL names with typo tolerance, the URL carries the query -->
-	<div class="relative flex items-center">
-		<Search
-			class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground/60"
-			aria-hidden="true"
-		/>
-		<Input
-			type="search"
-			bind:value={query}
-			oninput={onSearchInput}
-			placeholder="search tags — whole vocabulary"
-			aria-label="Search tags"
-			class="w-full py-2 pr-9 pl-9 text-xs focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40"
-		/>
-		{#if query}
-			<Button
-				type="button"
-				variant="soft"
-				class="absolute right-2.5 rounded-full p-1"
-				onclick={() => {
-					query = '';
-					go({ q: '', page: 1 });
+		<!-- The frame's create door: a name, then the desk takes it. Closes on
+		     success only; a lumen refusal renders verbatim inside the dialog. -->
+		<Dialog.Content class="gap-0 overflow-hidden p-0 sm:max-w-[440px]">
+			<Dialog.Header class="gap-1 px-5 pt-5 pb-4">
+				<Dialog.Title class="text-xl font-semibold tracking-tight">New tag</Dialog.Title>
+				<Dialog.Description class="text-xs leading-relaxed text-muted-foreground">
+					The name is the vocabulary entry; assigning it stays with the posts.
+				</Dialog.Description>
+			</Dialog.Header>
+			<form
+				class="flex flex-col"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void create();
 				}}
-				aria-label="Clear tag search"
 			>
-				<X class="size-3.5" />
-			</Button>
-		{/if}
-	</div>
+				<div class="flex flex-col gap-3 px-5 pb-4">
+					<label class="flex flex-col gap-1.5">
+						<span class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+							>Name</span
+						>
+						<Input
+							bind:value={createName}
+							required
+							maxlength={32}
+							autofocus
+							placeholder="new-tag-name"
+							class="h-11 font-mono text-[13px]"
+						/>
+					</label>
+					{#if createError}
+						<p class="text-xs leading-relaxed text-danger" role="alert">{createError}</p>
+					{/if}
+				</div>
+				<div class="flex items-center justify-end gap-2 border-t border-border px-5 py-4">
+					<Dialog.Close
+						class="h-9 rounded-lg border border-border bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
+					>
+						Cancel
+					</Dialog.Close>
+					<Button
+						type="submit"
+						variant="primary"
+						class="h-9 rounded-md bg-foreground text-background hover:bg-foreground/90"
+						disabled={!createName.trim() || busy}
+					>
+						<Plus class="size-3.5" aria-hidden="true" /> Create tag
+					</Button>
+				</div>
+			</form>
+		</Dialog.Content>
+	</Dialog.Root>
 
 	{#if message}
 		<p
@@ -331,251 +355,292 @@
 		</p>
 	{/if}
 
+	<!-- Toolbar: the frame's one search field and its Sort · most used control
+	     (phones stack them; the select keeps its full-height hit on touch). -->
+	<div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-2.5">
+		<div class="relative min-w-0 grow">
+			<Search
+				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+				aria-hidden="true"
+			/>
+			<Input
+				type="text"
+				bind:value={query}
+				oninput={onSearchInput}
+				autocomplete="off"
+				aria-label="Search tags"
+				placeholder="Search tags"
+				class="h-9 w-full pr-9 pl-10 text-[13px] placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-brand/40"
+			/>
+			{#if query}
+				<Button
+					type="button"
+					variant="soft"
+					class="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-full"
+					onclick={() => {
+						query = '';
+						go({ q: '', page: 1 });
+					}}
+					aria-label="Clear tag search"
+					title="Clear search"
+				>
+					<X class="size-3.5" />
+				</Button>
+			{/if}
+		</div>
+
+		<!-- While ?q= lives the engine owns relevance; a sort pick would be
+		     silently dropped, so the control rests (the posts/photos guard). -->
+		<Select.Root
+			type="single"
+			items={sortItems}
+			value={data.sort}
+			disabled={!!data.q}
+			onValueChange={(value) => go({ sort: value, page: 1 })}
+		>
+			<Select.Trigger
+				aria-label="Sort tags"
+				title={data.q ? 'relevance order while searching' : undefined}
+				class="h-8 shrink-0 gap-2 rounded-lg bg-card px-3 text-[13px]"
+			>
+				<span class="whitespace-nowrap">
+					<span class="text-muted-foreground">Sort</span>
+					<span class="px-1 text-muted-foreground">·</span>
+					<span class="font-medium text-foreground">{sortLabel}</span>
+				</span>
+			</Select.Trigger>
+			<Select.Content>
+				{#each sortItems as item (item.value)}
+					<Select.Item value={item.value} label={item.label} />
+				{/each}
+			</Select.Content>
+		</Select.Root>
+	</div>
+
 	{#if data.q}
 		<p class="text-xs leading-relaxed text-muted-foreground" role="status">
 			engine results · {total} matching “{data.q}” — order is relevance
 		</p>
 	{/if}
 
-	<!-- bulk bar: curation is a mode, appears only with a live selection -->
-	{#if selection.size > 0}
-		<div
-			transition:fade={{ duration: 140 }}
-			class="flex flex-wrap items-center gap-3 rounded-lg border border-brand/40 bg-brand/5 px-3 py-2"
-			role="toolbar"
-			aria-label="Bulk tag curation"
-		>
-			<span class="text-xs font-medium text-brand">{selection.size} selected</span>
-			<Button
-				type="button"
-				variant="quiet"
-				class="gap-1.5 py-1"
-				onclick={() => void bulkFeature(true)}
-			>
-				<Check class="size-3" /> feature all
-			</Button>
-			<Button
-				type="button"
-				variant="quiet"
-				class="gap-1.5 py-1"
-				onclick={() => void bulkFeature(false)}
-			>
-				<Minus class="size-3" /> unfeature all
-			</Button>
-			<Button
-				type="button"
-				variant="soft"
-				class="ml-auto rounded-full p-1.5"
-				onclick={() => selection.clear()}
-				aria-label="Clear selection"
-			>
-				<X class="size-3.5" />
-			</Button>
-		</div>
-	{/if}
-
-	<div class="overflow-hidden rounded-lg border border-border bg-card">
-		<div
-			class="grid grid-cols-[2.25rem_minmax(0,1fr)_5rem_7.5rem] items-center gap-3 border-b border-border px-4 py-2 font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-		>
-			<Button
-				type="button"
-				variant="soft"
-				class="p-0 text-left tracking-widest"
-				onclick={selectAll}
-				aria-label={selection.size === rows.length && rows.length > 0
-					? 'Deselect all'
-					: 'Select all'}
-			>
-				<Check class="size-3" />{selection.size === rows.length && rows.length > 0 ? 'None' : 'All'}
-			</Button>
-			<span>name</span>
-			<span class="text-right">posts</span>
-			<span>featured</span>
-		</div>
-		{#each rows as tag (tag.name)}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<div
-				role="button"
-				tabindex="-1"
-				onclick={(e) => {
-					if (!(e.target as HTMLElement).closest('button')) openDialog(tag);
-				}}
-				class="grid grid-cols-[2.25rem_minmax(0,1fr)_5rem_7.5rem] items-center gap-3 border-b border-border/60 px-4 py-2.5 transition-colors last:border-b-0 hover:bg-card/60"
-			>
-				<button
-					type="button"
-					onclick={() => toggleSelect(tag.name)}
-					aria-pressed={selection.has(tag.name)}
-					aria-label={selection.has(tag.name) ? `Deselect ${tag.name}` : `Select ${tag.name}`}
-					class="flex size-6 items-center justify-center rounded border transition-colors {selection.has(
-						tag.name
-					)
-						? 'border-brand bg-brand text-primary-foreground'
-						: 'border-border text-muted-foreground hover:text-foreground'}"
-				>
-					<Check class="size-3" />
-				</button>
-				<Button
-					type="button"
-					variant="soft"
-					class="min-w-0 gap-1.5 p-0 text-left font-mono text-xs text-foreground underline-offset-2 hover:text-foreground hover:underline"
-					onclick={() => openDialog(tag)}
-					aria-label={`Open settings for ${tag.name}`}
-				>
-					<Hash class="size-3 shrink-0 text-muted-foreground/50" aria-hidden="true" />
-					<span class="truncate">{tag.name}</span>
-				</Button>
+	<DataTable
+		{columns}
+		{rows}
+		rowKey={(tag) => tag.name}
+		label="Tags"
+		onRowClick={(tag, event) => {
+			// the in-cell Manage control is the keyboard path; the row click is
+			// pointer sugar that must not double-fire from that button
+			if (!(event.target as HTMLElement).closest('button,a')) openDialog(tag);
+		}}
+	>
+		{#snippet cell(tag: TagCount, column: ContentColumn)}
+			{#if column.key === 'tag'}
+				<span class="block min-w-0">
+					<span class="block truncate text-[13px] leading-[18px] font-medium text-foreground">
+						{tag.name}
+					</span>
+					<span class="block text-[11px] leading-4 text-muted-foreground lg:hidden">
+						{postsLabel(tag)} · {stamp(tag.updatedAt)}
+					</span>
+					{#if tag.featured}
+						<span class="sr-only"> · in the earendil TOPICS widget</span>
+					{/if}
+				</span>
+			{:else if column.key === 'posts'}
 				<span
-					class="text-right font-mono text-xs {tag.posts
-						? 'text-foreground'
+					class="font-mono text-[12px] tabular-nums {tag.posts
+						? 'text-muted-foreground'
 						: 'text-muted-foreground/50'}"
 				>
 					{tag.posts}
 				</span>
+			{:else if column.key === 'last'}
+				<time
+					datetime={tag.updatedAt}
+					class="font-mono text-[12px] text-muted-foreground tabular-nums"
+				>
+					{stamp(tag.updatedAt)}
+				</time>
+			{:else if column.key === 'manage'}
 				<Button
 					type="button"
 					variant="quiet"
-					class="w-fit gap-1.5 px-2.5 py-1 text-[11px] {tag.featured
-						? 'border-brand bg-accent text-foreground'
-						: ''}"
-					onclick={() =>
-						void run(async () => {
-							await client.updateTag(tag.name, { featured: !tag.featured });
-							return tag.featured ? `unfeatured ${tag.name}` : `featured ${tag.name}`;
-						})}
-					aria-pressed={tag.featured}
-					aria-label={tag.featured ? `Unfeature ${tag.name}` : `Feature ${tag.name}`}
+					size="icon-sm"
+					class="touch-target ml-auto border-transparent bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
+					onclick={() => openDialog(tag)}
+					aria-label={`Manage ${tag.name}`}
+					title="Manage tag"
 				>
-					{#if tag.featured}<Check class="size-3" />{:else}<Minus class="size-3" />{/if}
-					{tag.featured ? 'in widget' : 'hidden'}
+					<Ellipsis class="size-4" aria-hidden="true" />
 				</Button>
-			</div>
-		{:else}
-			<p class="px-4 py-8 text-center text-xs text-muted-foreground">
-				{data.q ? `nothing matches “${data.q}”` : 'the vocabulary is empty'}
-			</p>
-		{/each}
-	</div>
+			{/if}
+		{/snippet}
 
-	{#if totalPages > 1}
-		<div class="flex items-center justify-between gap-4 text-xs">
-			{#if data.page > 1}
-				<a
-					href={url({ page: data.page - 1 })}
-					class="rounded-md border border-border px-3 py-1 text-muted-foreground transition-colors hover:text-foreground active:scale-[0.98]"
-					>← prev</a
+		{#snippet empty()}
+			{#if data.q}
+				<EmptyState
+					icon={SearchX}
+					title={`Nothing matches “${data.q}”`}
+					description="The engine searches the whole vocabulary — clear the query to browse it again."
 				>
+					{#snippet action()}
+						<Button
+							variant="quiet"
+							onclick={() => {
+								query = '';
+								go({ q: '', page: 1 });
+							}}>Clear search</Button
+						>
+					{/snippet}
+				</EmptyState>
 			{:else}
-				<span class="px-3 py-1 text-muted-foreground/40">← prev</span>
-			{/if}
-			<span class="text-muted-foreground">page {data.page} / {totalPages}</span>
-			{#if data.page < totalPages}
-				<a
-					href={url({ page: data.page + 1 })}
-					class="rounded-md border border-border px-3 py-1 text-muted-foreground transition-colors hover:text-foreground active:scale-[0.98]"
-					>next →</a
+				<EmptyState
+					icon={Hash}
+					title="The vocabulary is empty"
+					description="Tags exist independently of posts. Create the first name here; assign it in the editor."
 				>
-			{:else}
-				<span class="px-3 py-1 text-muted-foreground/40">next →</span>
+					{#snippet action()}
+						<Button variant="primary" onclick={() => (createOpen = true)}>New tag</Button>
+					{/snippet}
+				</EmptyState>
 			{/if}
-		</div>
-	{/if}
+		{/snippet}
+
+		{#snippet footer()}
+			{@const start = (data.page - 1) * data.pageSize + 1}
+			{@const end = Math.min(data.page * data.pageSize, total)}
+			<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+				{total === 0 ? '0' : `${start}–${end}`} of {total}
+			</span>
+			{#if totalPages > 1}
+				<div class="flex items-center gap-2">
+					{#if data.page > 1}
+						<a
+							href={url({ page: data.page - 1 })}
+							class="flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[13px] text-foreground transition-colors hover:bg-muted"
+							>← prev</a
+						>
+					{:else}
+						<span
+							class="flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[13px] text-muted-foreground/40"
+							aria-disabled="true">← prev</span
+						>
+					{/if}
+					{#if data.page < totalPages}
+						<a
+							href={url({ page: data.page + 1 })}
+							class="flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[13px] text-foreground transition-colors hover:bg-muted"
+							>next →</a
+						>
+					{:else}
+						<span
+							class="flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[13px] text-muted-foreground/40"
+							aria-disabled="true">next →</span
+						>
+					{/if}
+				</div>
+			{/if}
+		{/snippet}
+	</DataTable>
 
 	<p class="text-xs leading-relaxed text-muted-foreground/70">
-		click a row for its settings — rename propagates to every post (id-keyed), feature decides the
-		widget (a featured tag shows up once a published post uses it), delete refuses while any live
-		post references the name.
+		Manage opens the tag's settings — rename propagates to every post (id-keyed), feature decides
+		the widget (a featured tag shows up once a published post uses it), delete refuses while any
+		live post references the name.
 	</p>
 </section>
 
-{#if dialogTag && current}
-	<div
-		class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
-		role="dialog"
-		tabindex="-1"
-		aria-modal="true"
-		aria-label="Tag settings"
-		onclick={(e) => e.target === e.currentTarget && closeDialog()}
-		onkeydown={(e) => e.key === 'Escape' && closeDialog()}
+<Dialog.Root
+	open={dialogTag !== null && current !== null}
+	onOpenChange={(open) => {
+		if (!open) closeDialog();
+	}}
+>
+	<Dialog.Content
+		class="flex max-h-[85svh] w-full flex-col gap-0 overflow-hidden p-0 max-lg:top-auto max-lg:right-0 max-lg:bottom-0 max-lg:left-0 max-lg:mx-0 max-lg:my-0 max-lg:max-w-none max-lg:rounded-t-2xl max-lg:rounded-b-none lg:top-0 lg:right-0 lg:bottom-0 lg:left-auto lg:my-0 lg:h-full lg:max-h-none lg:w-[440px] lg:max-w-none lg:rounded-none lg:border-l lg:border-border"
 	>
-		<div
-			class="flex w-full max-w-md flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-2xl"
-		>
-			<div class="flex items-start justify-between gap-3">
-				<h2 class="flex items-center gap-2 text-lg font-semibold">
-					<Hash class="size-4 text-muted-foreground" aria-hidden="true" />
-					Tag settings
-				</h2>
-				<span
-					class="mt-1 rounded-sm border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
-				>
-					{current.posts} posts · created {stamp(current.createdAt)} · touched {stamp(
+		{#if current}
+			<Dialog.Header class="shrink-0 gap-1 border-b border-border px-5 py-4 pr-14">
+				<Dialog.Title class="flex min-w-0 items-center gap-2 text-xl font-semibold tracking-tight">
+					<Hash class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<span class="truncate">{current.name}</span>
+				</Dialog.Title>
+				<Dialog.Description class="font-mono text-[10px] text-muted-foreground">
+					{current.posts}
+					{current.posts === 1 ? 'post' : 'posts'} · created {stamp(current.createdAt)} · touched {stamp(
 						current.updatedAt
 					)}
-				</span>
-			</div>
+				</Dialog.Description>
+			</Dialog.Header>
 
-			<label class="flex flex-col gap-1">
-				<span class="text-xs font-medium tracking-widest text-muted-foreground uppercase">name</span
+			<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+				<label class="flex flex-col gap-1.5">
+					<span class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+						>Name</span
+					>
+					<input
+						bind:value={draftName}
+						use:focusOnMount
+						class="h-11 rounded-md border border-border bg-transparent px-3 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+					/>
+				</label>
+
+				<button
+					type="button"
+					onclick={() => void toggleFromDialog()}
+					aria-pressed={current.featured}
+					aria-label="Toggle featured"
+					class="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-xs transition-colors hover:border-brand/60"
 				>
-				<input
-					bind:value={draftName}
-					use:focusOnMount
-					class="rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-				/>
-			</label>
+					<span class="text-muted-foreground">In the earendil TOPICS widget</span>
+					<span
+						class="flex items-center gap-1.5 {current.featured
+							? 'text-brand'
+							: 'text-muted-foreground'}"
+					>
+						{#if current.featured}<Check class="size-3.5" /> featured{:else}<Minus
+								class="size-3.5"
+							/> hidden{/if}
+					</span>
+				</button>
 
-			<button
-				type="button"
-				onclick={() => void toggleFromDialog()}
-				aria-pressed={current.featured}
-				aria-label="Toggle featured"
-				class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs transition-colors hover:border-brand/60"
-			>
-				<span class="text-muted-foreground">In the earendil TOPICS widget</span>
-				<span
-					class="flex items-center gap-1.5 {current.featured
-						? 'text-brand'
-						: 'text-muted-foreground'}"
-				>
-					{#if current.featured}<Check class="size-3.5" /> featured{:else}<Minus class="size-3.5" /> hidden{/if}
-				</span>
-			</button>
+				<div class="flex flex-col gap-1">
+					<p class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
+						Used by {usedTotal}
+						{usedTotal === 1 ? 'post' : 'posts'}
+					</p>
+					{#if usedBusy}
+						<p class="text-xs text-muted-foreground/60">loading…</p>
+					{:else}
+						<div class="flex max-h-48 flex-col gap-1 overflow-y-auto">
+							{#each usedPosts as p (p.slug)}
+								<a
+									href="/posts/{p.slug}"
+									class="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+								>
+									<span class="truncate">{p.title}</span>
+									<span class="shrink-0 text-[10px] uppercase">{p.status}</span>
+								</a>
+							{:else}
+								<p class="px-2 text-xs text-muted-foreground/60">
+									Lives in the vocabulary only — free to delete.
+								</p>
+							{/each}
+						</div>
+					{/if}
+				</div>
 
-			<div class="flex flex-col gap-1">
-				<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">
-					used by {usedTotal}
-					{usedTotal === 1 ? 'post' : 'posts'}
-				</p>
-				{#if usedBusy}
-					<p class="text-xs text-muted-foreground/60">loading…</p>
-				{:else}
-					<div class="flex max-h-40 flex-col gap-1 overflow-y-auto">
-						{#each usedPosts as p (p.slug)}
-							<a
-								href="/posts/{p.slug}"
-								class="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-							>
-								<span class="truncate">{p.title}</span>
-								<span class="shrink-0 text-[10px] uppercase">{p.status}</span>
-							</a>
-						{:else}
-							<p class="px-2 text-xs text-muted-foreground/60">
-								lives in the vocabulary only — free to delete
-							</p>
-						{/each}
-					</div>
+				{#if message}
+					<p class="text-xs {message.kind === 'ok' ? 'text-brand' : 'text-danger'}" role="status">
+						{message.text}
+					</p>
 				{/if}
 			</div>
 
-			{#if message}
-				<p class="text-xs {message.kind === 'ok' ? 'text-brand' : 'text-danger'}" role="status">
-					{message.text}
-				</p>
-			{/if}
-
-			<div class="mt-1 flex items-center justify-between gap-2">
+			<div
+				class="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-4"
+			>
 				<Button
 					type="button"
 					variant="danger"
@@ -583,15 +648,10 @@
 					onclick={() => (deleteOpen = true)}
 					disabled={busy}
 				>
-					<Trash2 class="size-3.5" /> delete
+					<Trash2 class="size-3.5" /> Delete
 				</Button>
 				<div class="flex gap-2">
-					<Button
-						type="button"
-						variant="quiet"
-						class="border-transparent bg-transparent px-3 py-1.5"
-						onclick={closeDialog}
-					>
+					<Button type="button" variant="quiet" class="px-3 py-1.5" onclick={closeDialog}>
 						Close
 					</Button>
 					<Button
@@ -604,19 +664,19 @@
 						Save
 					</Button>
 				</div>
-
-				{#if deleteOpen}
-					<Confirm
-						heading={`Delete "${current.name}" from the vocabulary?`}
-						confirmLabel="Delete tag"
-						onConfirm={() => {
-							deleteOpen = false;
-							void deleteFromDialog();
-						}}
-						onClose={() => (deleteOpen = false)}
-					/>
-				{/if}
 			</div>
-		</div>
-	</div>
-{/if}
+
+			{#if deleteOpen}
+				<Confirm
+					heading={`Delete "${current.name}" from the vocabulary?`}
+					confirmLabel="Delete tag"
+					onConfirm={() => {
+						deleteOpen = false;
+						void deleteFromDialog();
+					}}
+					onClose={() => (deleteOpen = false)}
+				/>
+			{/if}
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

@@ -44,7 +44,12 @@ describe('finance desktop shell source contract', () => {
 	});
 
 	it('keeps the header and expense/plan dialogs wired', () => {
-		expect(source).toContain('text-2xl');
+		// the Finance title rides the Inter page-title scale: 20px phone,
+		// 24px desktop — the branded 30px exception is retired.
+		expect(source).toContain('text-xl leading-7');
+		expect(source).toContain('lg:text-2xl');
+		expect(source).not.toContain('font-brand');
+		expect(source).not.toContain('lg:text-[30px]');
 		expect(source).not.toContain('Workspace selector (mobile)');
 		expect(source).toContain('<PlanDialog');
 		expect(source).toContain('<ExpenseDialog');

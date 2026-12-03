@@ -1261,7 +1261,7 @@
 				<span class="text-[11px] text-muted-foreground"
 					>Finance{#if selected}<span class="px-1">/</span>{selected.name}{/if}</span
 				>
-				<h1 class="font-brand text-2xl leading-tight font-semibold tracking-tight lg:text-[30px]">
+				<h1 class="text-xl leading-7 font-semibold tracking-tight lg:text-2xl lg:leading-[34px]">
 					<span class="lg:hidden">{viewTitle}</span>
 					<span class="hidden lg:inline">Finance</span>
 				</h1>

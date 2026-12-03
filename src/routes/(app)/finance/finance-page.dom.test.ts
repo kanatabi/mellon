@@ -32,6 +32,22 @@ afterEach(() => {
 	page.url = new URL('http://localhost/');
 });
 
+describe('the Finance title (page-title scale)', () => {
+	it('is Inter at the page-title scale, never the Fraunces brand face', () => {
+		page.url = new URL('http://localhost/finance');
+		render(Fixture, { expenseWrite: true, expenseRead: true });
+
+		const title = screen.getByRole('heading', { level: 1 });
+		expect(title.textContent).toContain('Finance');
+		// phone ~20px (text-xl), desktop 24px (lg:text-2xl); the 30px legacy
+		// exception and font-brand are gone (DESIGN.md §11.2).
+		expect(title.className).toContain('text-xl');
+		expect(title.className).toContain('lg:text-2xl');
+		expect(title.className).not.toContain('font-brand');
+		expect(title.className).not.toContain('30px');
+	});
+});
+
 describe('the Finance Add expense FAB', () => {
 	it('opens the real expense sheet when expenseWrite and the view are available', async () => {
 		page.url = new URL('http://localhost/finance');
