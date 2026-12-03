@@ -160,7 +160,7 @@ describe('the table (§14.4/§14.3)', () => {
 	it('renders every row with its meta, real dates, and Not published', () => {
 		renderWith();
 		const row = screen
-			.getByRole('button', { name: 'On keeping a private ledger' })
+			.getByRole('link', { name: 'On keeping a private ledger' })
 			.closest('[role=row]')!;
 		const cells = within(row as HTMLElement).getAllByRole('cell');
 		expect(cells[0]!.textContent).toContain('Nov 29 · rev 7');
@@ -170,19 +170,36 @@ describe('the table (§14.4/§14.3)', () => {
 		expect(cells[4]!.textContent).toContain('Published');
 
 		const draftRow = screen
-			.getByRole('button', { name: 'The semicolon as a pen word' })
+			.getByRole('link', { name: 'The semicolon as a pen word' })
 			.closest('[role=row]')!;
 		const draftCells = within(draftRow as HTMLElement).getAllByRole('cell');
 		expect(draftCells[3]!.textContent?.trim()).toBe('Not published');
 		expect(draftCells[4]!.textContent).toContain('Draft');
 	});
 
-	it('the title is the peek door, not a route change', () => {
+	it('the title keeps link semantics while previewing on activation', async () => {
+		api.getPost.mockResolvedValue(
+			detail({
+				slug: 'reading-the-unseal-drill',
+				title: 'Reading the unseal drill',
+				status: 'unpublished'
+			})
+		);
 		renderWith();
-		const title = screen.getByRole('button', { name: 'Reading the unseal drill' });
-		expect(title.getAttribute('aria-controls')).toBe('post-peek');
-		expect(title.getAttribute('aria-expanded')).toBe('false');
+		const title = screen.getByRole('link', { name: 'Reading the unseal drill' });
+		// copy-link / open-in-new-tab get the real read view
+		expect(title.getAttribute('href')).toBe('/posts/reading-the-unseal-drill/view');
 		expect(title.closest('[role=row]')!.className).toContain('relative');
+		// aria-controls appears only while the peek it controls exists
+		expect(title.hasAttribute('aria-controls')).toBe(false);
+		expect(title.getAttribute('aria-expanded')).toBe('false');
+
+		await fireEvent.click(title);
+		expect(await peek()).toBeTruthy();
+		expect(title.getAttribute('aria-controls')).toBe('post-peek');
+		expect(title.getAttribute('aria-expanded')).toBe('true');
+		// the open row carries the wash
+		expect(title.closest('[role=row]')!.className).toContain('bg-accent');
 	});
 
 	it('the status cell carries the read-only view door for every status', () => {
@@ -285,7 +302,7 @@ describe('the peek (post-detail frame)', () => {
 	const openLedger = async () => {
 		api.getPost.mockResolvedValue(detail());
 		renderWith();
-		await fireEvent.click(screen.getByRole('button', { name: 'On keeping a private ledger' }));
+		await fireEvent.click(screen.getByRole('link', { name: 'On keeping a private ledger' }));
 		return peek();
 	};
 
@@ -328,7 +345,7 @@ describe('the peek (post-detail frame)', () => {
 		);
 		renderWith();
 		const row = screen
-			.getByRole('button', { name: 'Reading the unseal drill' })
+			.getByRole('link', { name: 'Reading the unseal drill' })
 			.closest('[role=row]')!;
 		await fireEvent.click(within(row as HTMLElement).getAllByRole('cell')[1]!);
 
@@ -340,7 +357,7 @@ describe('the peek (post-detail frame)', () => {
 	it('closes on Escape and hands focus back to the row title', async () => {
 		const panel = await openLedger();
 		expect(panel).toBeTruthy();
-		const title = screen.getByRole('button', { name: 'On keeping a private ledger' });
+		const title = screen.getByRole('link', { name: 'On keeping a private ledger' });
 		expect(title.getAttribute('aria-expanded')).toBe('true');
 
 		await fireEvent.keyDown(window, { key: 'Escape' });
@@ -350,6 +367,19 @@ describe('the peek (post-detail frame)', () => {
 		);
 		expect(title.getAttribute('aria-expanded')).toBe('false');
 		await waitFor(() => expect(document.activeElement).toBe(title));
+	});
+
+	it('leaves Esc to a layered popover/listbox instead of stealing it', async () => {
+		await openLedger();
+		// a select/popover/palette layer over the peek owns its own dismissal
+		const layer = document.createElement('div');
+		layer.setAttribute('role', 'listbox');
+		document.body.append(layer);
+
+		await fireEvent.keyDown(layer, { key: 'Escape' });
+		expect(screen.getByRole('complementary', { name: 'Post preview' })).toBeTruthy();
+
+		layer.remove();
 	});
 
 	it('unpublishes through the wire and repaints its badge', async () => {
@@ -365,11 +395,14 @@ describe('the peek (post-detail frame)', () => {
 		expect(invalidateAll).toHaveBeenCalled();
 		// unpublished posts are not shareable: the header door goes away
 		expect(within(panel).queryByRole('button', { name: 'Share post' })).toBeNull();
+		// the Unpublish verb unmounted; focus lands on the still-open panel
+		await waitFor(() => expect(document.activeElement).toBe(panel));
 	});
 
-	it('deletes through the retype-to-confirm dialog', async () => {
+	it('deletes through the retype-to-confirm dialog and lands focus on the next row', async () => {
 		const panel = await openLedger();
 		api.deletePost.mockResolvedValue(undefined);
+		const nextTitle = screen.getByRole('link', { name: 'The semicolon as a pen word' });
 
 		await fireEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
 
@@ -385,6 +418,8 @@ describe('the peek (post-detail frame)', () => {
 			expect(screen.queryByRole('complementary', { name: 'Post preview' })).toBeNull()
 		);
 		expect(invalidateAll).toHaveBeenCalled();
+		// the deleted row is gone; focus moves to its neighbour instead of <body>
+		await waitFor(() => expect(document.activeElement).toBe(nextTitle));
 	});
 
 	it('carries the same share card for a published post', async () => {
@@ -396,7 +431,7 @@ describe('the peek (post-detail frame)', () => {
 });
 
 describe('engine search focus (the keystroke remount)', () => {
-	it('keeps the caret in the field and commits the URL with keepFocus', async () => {
+	it('keeps the caret in the field and commits with reset:false', async () => {
 		renderWith();
 		const input = screen.getByRole('textbox', { name: 'Search posts' }) as HTMLInputElement;
 		input.focus();
@@ -406,11 +441,13 @@ describe('engine search focus (the keystroke remount)', () => {
 		// the field is the SAME node and still focused (no remount mid-word)
 		expect(document.activeElement).toBe(input);
 		await waitFor(() => expect(goto).toHaveBeenCalled(), { timeout: 1500 });
-		expect(goto).toHaveBeenCalledWith('/posts?q=ledger', {
-			keepFocus: true,
-			replaceState: true,
-			noScroll: true
-		});
+		// SvelteKit 3's GotoOptions: `reset: false` keeps focus + scroll,
+		// `replace` keeps one history entry. keepFocus/noScroll throw in dev.
+		expect(goto).toHaveBeenCalledWith('/posts?q=ledger', { replace: true, reset: false });
+		const opts = goto.mock.calls.at(-1)![1] as Record<string, unknown>;
+		expect(opts).not.toHaveProperty('keepFocus');
+		expect(opts).not.toHaveProperty('noScroll');
+		expect(opts).not.toHaveProperty('replaceState');
 		expect(input.value).toBe('ledger');
 		expect(document.activeElement).toBe(input);
 	});

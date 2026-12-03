@@ -246,10 +246,11 @@
 			qInput = fromUrl;
 		}
 	});
-	// The navigation must not take the caret with it: `keepFocus` stops the
-	// router's focus reset, `replaceState` keeps one history entry per typed
-	// burst, and `noScroll` stops the list jumping to the top mid-word.
-	const SEARCH_NAV = { keepFocus: true, replaceState: true, noScroll: true } as const;
+	// The navigation must not take the caret with it: SvelteKit 3's `reset:
+	// false` leaves focus and scroll alone (its `keepFocus`/`noScroll` were
+	// removed and now throw in dev), and `replace` keeps one history entry
+	// per typed burst instead of one per keystroke commit.
+	const SEARCH_NAV = { replace: true, reset: false } as const;
 	function searchSoon() {
 		clearTimeout(qTimer);
 		qTimer = setTimeout(() => {
@@ -311,7 +312,7 @@
 
 	/** Opens the peek from a row click or its title. The event's target names
 	 *  the restore point when it is a control; a bare row click resolves to
-	 *  that row's title button. */
+	 *  that row's title link. */
 	function openPeek(slug: string, event?: MouseEvent) {
 		const target = event?.currentTarget as HTMLElement | null;
 		const row = target?.closest('[role="row"]');
@@ -349,9 +350,20 @@
 	}
 
 	function onPeekKeydown(event: KeyboardEvent) {
-		// The delete dialog and the share popover own Esc while they are up.
 		if (event.key !== 'Escape' || peekSlug === null) return;
-		if (confirmDelete || peekShareOpen) return;
+		// Anything layered over the peek owns its own dismissal: the delete
+		// dialog, the share popover, the toolbar's selects, the palette.
+		// Esc must close THAT, never the panel behind it.
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		if (
+			confirmDelete ||
+			peekShareOpen ||
+			target?.closest(
+				'[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [data-slot="popover-content"], [data-slot="select-content"], [data-palette-mode]'
+			)
+		) {
+			return;
+		}
 		event.preventDefault();
 		closePeek();
 	}
@@ -367,6 +379,9 @@
 			if (peekSlug === slug) peekPost = updated;
 			flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf — draft again' });
 			await invalidateAll();
+			// The Unpublish verb unmounts with the new status; land focus on
+			// the still-open panel instead of dropping it to the body.
+			if (peekSlug === slug) void tick().then(() => peekPanel?.focus());
 		} catch (e) {
 			// relay honesty: lumen's copy renders verbatim
 			if (peekSlug === slug) peekActionError = errorText(e);
@@ -384,9 +399,19 @@
 	async function deletePeek() {
 		if (!peekPost) return;
 		const slug = peekPost.slug;
+		// The deleted row is about to leave the list: remember its neighbour
+		// (next, else previous) so focus has an honest landing place. Without
+		// this, focus fell to <body> the moment the confirm closed.
+		const titles = [...document.querySelectorAll<HTMLElement>('[data-post-title]')];
+		const index = peekRestore ? titles.indexOf(peekRestore) : -1;
+		const neighbour = index >= 0 ? (titles[index + 1] ?? titles[index - 1] ?? null) : null;
 		await client.deletePost(slug);
 		closePeek(false); // the row is about to disappear with it
 		await invalidateAll();
+		const landing = neighbour?.isConnected
+			? neighbour
+			: (document.querySelector<HTMLElement>('[data-post-title]') ?? searchInput);
+		landing?.focus();
 		flash({ kind: 'ok', title: 'Deleted', description: 'gone from every list and read' });
 	}
 
@@ -747,23 +772,31 @@
 			if (hit?.closest('a,button')) return;
 			openPeek(post.slug, event);
 		}}
-		rowClass={() => 'relative py-3 transition-colors focus-within:bg-accent/30 hover:bg-accent/30'}
+		rowClass={(post) =>
+			peekSlug === post.slug
+				? 'relative bg-accent py-3 transition-colors focus-within:bg-accent hover:bg-accent'
+				: 'relative py-3 transition-colors focus-within:bg-accent/30 hover:bg-accent/30'}
 	>
 		{#snippet cell(post: PostSummaryAdmin, column: ContentColumn)}
 			{#if column.key === 'title'}
-				<!-- The title is the peek's keyboard door; its hit area spans the
-				     row, so a pointer click anywhere but the trailing controls is
-				     this control. -->
-				<button
-					type="button"
+				<!-- The title is a REAL link to the read view, so copy-link and
+				     open-in-new-tab keep working; a plain activation previews
+				     instead of navigating. Its hit area spans the row, so a
+				     pointer click anywhere but the trailing controls lands here. -->
+				<a
+					href="/posts/{post.slug}/view"
 					data-post-title
-					aria-controls="post-peek"
+					aria-controls={peekSlug === post.slug ? 'post-peek' : undefined}
 					aria-expanded={peekSlug === post.slug}
-					onclick={(event) => openPeek(post.slug, event)}
-					class="text-left text-[15px] leading-5 font-semibold tracking-tight text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+					onclick={(event) => {
+						if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+						event.preventDefault();
+						openPeek(post.slug, event);
+					}}
+					class="text-[15px] leading-5 font-semibold tracking-tight text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:underline"
 				>
 					{post.title}
-				</button>
+				</a>
 				<p class="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
 					{fmtShort.format(new Date(post.updatedAt))} · rev {post.rev}
 				</p>
@@ -889,9 +922,11 @@
 			id="post-peek"
 			tabindex="-1"
 			aria-label="Post preview"
-			class="fixed inset-y-0 right-0 z-30 flex w-[360px] max-w-[94vw] flex-col overflow-hidden border-l border-border bg-card shadow-2xl outline-none lg:top-14"
+			class="fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 flex flex-col overflow-hidden border-border bg-card shadow-2xl outline-none lg:inset-x-auto lg:top-14 lg:right-0 lg:bottom-0 lg:z-30 lg:w-[360px] lg:max-w-[94vw] lg:border-l"
 		>
-			<header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+			<header
+				class="flex items-center justify-between gap-2 border-b border-border px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3"
+			>
 				<span
 					class="font-mono text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase"
 				>
@@ -940,7 +975,10 @@
 					</Button>
 				</div>
 			{:else if !peekPost}
-				<p class="px-4 py-6 text-xs text-muted-foreground">reading post…</p>
+				<!-- Announced, not silent: the panel speaks while the wire reads. -->
+				<div class="flex flex-col gap-2 px-4 py-6" role="status" aria-live="polite">
+					<p class="text-xs text-muted-foreground">reading post…</p>
+				</div>
 			{:else}
 				<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
 					<div class="flex flex-col gap-2">
