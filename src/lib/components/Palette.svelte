@@ -438,12 +438,12 @@
 	});
 </script>
 
-<!-- Modal scrim like the blog's palette (dim, no blur); sheet is
-     command-first. Escape/outside close; focus returns to the opener (the
-     shell owns that half). -->
+<!-- Modal scrim like the blog's palette (dim, no blur; the frame measures
+     38% black); sheet is command-first. Escape/outside close; focus returns
+     to the opener (the shell owns that half). -->
 <div
 	transition:fade={{ duration: 120 }}
-	class="fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 pt-[12vh]"
+	class="fixed inset-0 z-40 flex items-start justify-center bg-black/[0.38] p-4 pt-[12vh]"
 	role="presentation"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
@@ -452,15 +452,16 @@
 >
 	<div
 		transition:fly={{ y: -10, duration: 160 }}
-		class="w-full max-w-lg overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+		class="w-full max-w-lg overflow-hidden rounded-[10px] border border-border bg-card shadow-2xl"
 		role="dialog"
 		aria-modal="true"
 		aria-label="Command palette"
 		data-palette-mode={mode}
 	>
-		<!-- Search row: 50px, mono field, the mode chip reads as a named
-		     scope (DESIGN §14.2 command palette frames). -->
-		<label class="flex h-[50px] items-center gap-2.5 border-b border-border px-4">
+		<!-- Search row: 50px of content (box-content keeps the hairline outside
+		     the 50), mono field, the mode chip reads as a named scope
+		     (DESIGN §14.2 command palette frames). -->
+		<label class="box-content flex h-[50px] items-center gap-2.5 border-b border-border px-3">
 			<Command class="size-4 shrink-0 text-muted-foreground/80" />
 			{#if ModeIcon}
 				<!-- The chip: the consumed prefix, now a named mode. aria-hidden —
@@ -468,9 +469,9 @@
 				<span
 					aria-hidden="true"
 					data-palette-chip={mode}
-					class="flex shrink-0 items-center gap-1.5 rounded-md border border-brand bg-accent-subtle px-2 py-1.5 font-mono text-[9px] leading-[10px] tracking-widest text-brand uppercase select-none"
+					class="flex shrink-0 items-center gap-1.5 rounded-md border border-brand bg-accent-subtle px-1.5 py-1.5 font-mono text-[9px] leading-[10px] text-brand uppercase select-none"
 				>
-					<ModeIcon class="size-3 shrink-0" />
+					<ModeIcon class="size-2.5 shrink-0" />
 					{pillLabel}
 				</span>
 			{/if}
@@ -490,7 +491,7 @@
 			>
 		</label>
 		<ul
-			class="max-h-[min(48vh,300px)] overflow-y-auto p-1.5"
+			class="max-h-[min(48vh,300px)] overflow-y-auto px-[5px] py-1.5"
 			use:scrollActiveIntoView
 			role="listbox"
 			aria-label="Commands"
@@ -499,7 +500,7 @@
 				<li role="option" aria-selected={i === active} data-command-group={cmd.group}>
 					<button
 						type="button"
-						class="flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px] leading-[18px] {i ===
+						class="flex h-9 w-full items-center gap-4 rounded-md px-2 text-left text-[13px] leading-[18px] {i ===
 						active
 							? 'bg-accent text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
@@ -512,7 +513,7 @@
 						{#if mode === 'all' && !submenu}
 							<span
 								data-group-label
-								class="w-20 shrink-0 truncate font-mono text-[9px] leading-none tracking-widest uppercase {i ===
+								class="w-20 shrink-0 truncate font-mono text-[9px] leading-none uppercase {i ===
 								active
 									? 'text-muted-foreground'
 									: 'text-muted-foreground/60'}"
@@ -529,7 +530,7 @@
 							     echoes the nav. aria-hidden: the title speaks the meaning. -->
 							<span
 								aria-hidden="true"
-								class="shrink-0 rounded border px-1.5 py-1 font-mono text-[9px] leading-[10px] tracking-wider uppercase"
+								class="shrink-0 rounded border px-1 py-[3px] font-mono text-[8px] leading-[10px] tracking-wider uppercase"
 								style={groupPillStyle(cmd.group)}
 							>
 								{cmd.group}
@@ -564,22 +565,24 @@
 		{#if mode === 'all' && !query && !submenu}
 			<div
 				data-palette-legend
-				class="flex items-center gap-6 border-t border-border px-4 py-2 font-mono text-[9px] leading-none text-muted-foreground"
+				class="flex items-center gap-4 border-t border-border px-3 py-[7px] font-mono text-[9px] leading-none text-muted-foreground"
 			>
-				<span class="flex items-center gap-2">
+				<span class="flex items-center gap-1.5">
 					<ChevronRight class="size-3 text-foreground" />
 					commands
-					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">&gt;</kbd>
+					<kbd class="rounded bg-accent px-[5px] py-1 leading-[10px] text-muted-foreground"
+						>&gt;</kbd
+					>
 				</span>
-				<span class="flex items-center gap-2">
+				<span class="flex items-center gap-1.5">
 					<Search class="size-3 text-foreground" />
 					content
-					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">/</kbd>
+					<kbd class="rounded bg-accent px-[5px] py-1 leading-[10px] text-muted-foreground">/</kbd>
 				</span>
-				<span class="flex items-center gap-2">
+				<span class="flex items-center gap-1.5">
 					<Hash class="size-3 text-foreground" />
 					pages
-					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">#</kbd>
+					<kbd class="rounded bg-accent px-[5px] py-1 leading-[10px] text-muted-foreground">#</kbd>
 				</span>
 			</div>
 		{/if}
