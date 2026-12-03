@@ -116,6 +116,19 @@ describe('the photo metadata form', () => {
 		expect((save as HTMLButtonElement).disabled).toBe(false);
 	});
 
+	it('keeps the action row to Save and Delete, echo above it', () => {
+		render(Fixture);
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		const remove = screen.getByRole('button', { name: 'Delete image' });
+		const row = save.parentElement!;
+		expect(row).toBe(remove.parentElement);
+		expect([...row.children]).toEqual([save, remove]);
+		expect(row.querySelector('p')).toBeNull();
+
+		const echo = screen.getByText('not published to the gallery');
+		expect(row.contains(echo)).toBe(false);
+	});
+
 	it('arms the delete dialog with the photo id', async () => {
 		render(Fixture);
 		await fireEvent.click(screen.getByRole('button', { name: /Delete image/ }));

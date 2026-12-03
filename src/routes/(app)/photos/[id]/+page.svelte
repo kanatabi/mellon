@@ -353,41 +353,44 @@
 			{#snippet actions()}
 				<!-- Icon-only below sm (390 keeps the copy column whole); the label
 				     lives in an sr-only span, so the accessible name holds at every
-				     width and the text verbs return at sm+. -->
-				<Button
-					type="button"
-					variant="quiet"
-					size="mobile-chip"
-					class="gap-1.5 px-2 sm:px-3"
-					title="Download image"
-					onclick={() => void download()}
-				>
-					<Download class="size-3.5" aria-hidden="true" />
-					<span class="sr-only sm:not-sr-only">Download</span>
-				</Button>
-				<Button
-					type="button"
-					variant="quiet"
-					size="mobile-chip"
-					class="gap-1.5 px-2 sm:px-3"
-					title="Copy link"
-					onclick={() => void copyLink()}
-				>
-					<Link class="size-3.5" aria-hidden="true" />
-					<span class="sr-only sm:not-sr-only">Copy link</span>
-				</Button>
-				<Button
-					href={data.photo.src}
-					target="_blank"
-					rel="noopener"
-					variant="quiet"
-					size="mobile-chip"
-					class="gap-1.5 px-2 sm:px-3"
-					title="Open image"
-				>
-					<ExternalLink class="size-3.5" aria-hidden="true" />
-					<span class="sr-only sm:not-sr-only">Open image</span>
-				</Button>
+				     width and the text verbs return at sm+. The 32px chips ride a
+				     16px gap below sm, so their 48dp hit frames never overlap. -->
+				<div class="flex items-center gap-4 sm:gap-2">
+					<Button
+						type="button"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Download image"
+						onclick={() => void download()}
+					>
+						<Download class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Download</span>
+					</Button>
+					<Button
+						type="button"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Copy link"
+						onclick={() => void copyLink()}
+					>
+						<Link class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Copy link</span>
+					</Button>
+					<Button
+						href={data.photo.src}
+						target="_blank"
+						rel="noopener"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Open image"
+					>
+						<ExternalLink class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Open image</span>
+					</Button>
+				</div>
 			{/snippet}
 		</PageHeader>
 
@@ -640,38 +643,41 @@
 		</div>
 	</div>
 
-	<!-- Action band: pinned at the bottom of whichever surface hosts the pane. -->
+	<!-- Action band: pinned at the bottom of whichever surface hosts the pane.
+	     The gallery echo is quiet context ABOVE the verbs, never a third cell
+	     in the button row (288px panes left "Save changes" 34px wide). -->
 	<div
-		class="mt-5 flex items-center gap-2 border-t border-border/70 pt-4 {rail
+		class="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4 {rail
 			? 'sticky bottom-0 bg-card'
 			: ''}"
 	>
-		<Button
-			type="button"
-			variant="primary"
-			size="default"
-			class="h-10 min-w-0 flex-1 justify-center active:scale-[0.98] disabled:opacity-40"
-			onclick={() => void save()}
-			disabled={!dirty || saving}
-		>
-			{saving ? 'saving…' : 'Save changes'}
-		</Button>
-		<Button
-			type="button"
-			variant="quiet"
-			class="h-10 shrink-0 justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
-			aria-label="Delete image"
-			onclick={() => (confirmDelete = true)}
-		>
-			<Trash2 class="size-3.5" /> Delete
-		</Button>
-		<!-- gallery semantics echo (rail only, quiet) -->
 		{#if rail}
 			<p class="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/70">
 				{#if draft.gallery}<Eye class="size-3" />{:else}<EyeOff class="size-3" />{/if}
 				{draft.gallery ? 'in the public gallery' : 'not published to the gallery'}
 			</p>
 		{/if}
+		<div data-slot="photo-actions" class="flex items-center gap-2">
+			<Button
+				type="button"
+				variant="primary"
+				size="default"
+				class="h-10 min-w-0 flex-1 justify-center active:scale-[0.98] disabled:opacity-40"
+				onclick={() => void save()}
+				disabled={!dirty || saving}
+			>
+				{saving ? 'saving…' : 'Save changes'}
+			</Button>
+			<Button
+				type="button"
+				variant="quiet"
+				class="h-10 shrink-0 justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
+				aria-label="Delete image"
+				onclick={() => (confirmDelete = true)}
+			>
+				<Trash2 class="size-3.5" /> Delete
+			</Button>
+		</div>
 	</div>
 {/snippet}
 
