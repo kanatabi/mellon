@@ -15,10 +15,40 @@
 	interface Props {
 		expenseWrite?: boolean;
 		expenseRead?: boolean;
+		workspaceRead?: boolean;
+		workspaceManage?: boolean;
+		analysisRead?: boolean;
+		planRead?: boolean;
+		planWrite?: boolean;
+		budgetWrite?: boolean;
+		contributionRead?: boolean;
+		contributionWrite?: boolean;
 	}
 
-	let { expenseWrite = true, expenseRead = true }: Props = $props();
-	const initial = untrack(() => ({ expenseWrite, expenseRead }));
+	let {
+		expenseWrite = true,
+		expenseRead = true,
+		workspaceRead = false,
+		workspaceManage = false,
+		analysisRead = false,
+		planRead = false,
+		planWrite = false,
+		budgetWrite = false,
+		contributionRead = false,
+		contributionWrite = false
+	}: Props = $props();
+	const initial = untrack(() => ({
+		expenseWrite,
+		expenseRead,
+		workspaceRead,
+		workspaceManage,
+		analysisRead,
+		planRead,
+		planWrite,
+		budgetWrite,
+		contributionRead,
+		contributionWrite
+	}));
 
 	// The fixture principal holds finance:read only: Home, Finance, More.
 	const dockSlots = visibleMobileDockSlots(
@@ -29,16 +59,16 @@
 
 	const permissions: FinancePermissions = {
 		read: true,
-		workspaceRead: false,
-		planRead: false,
+		workspaceRead: initial.workspaceRead,
+		planRead: initial.planRead,
 		expenseRead: initial.expenseRead,
-		analysisRead: false,
-		contributionRead: false,
-		planWrite: false,
-		budgetWrite: false,
+		analysisRead: initial.analysisRead,
+		contributionRead: initial.contributionRead,
+		planWrite: initial.planWrite,
+		budgetWrite: initial.budgetWrite,
 		expenseWrite: initial.expenseWrite,
-		contributionWrite: false,
-		workspaceManage: false
+		contributionWrite: initial.contributionWrite,
+		workspaceManage: initial.workspaceManage
 	};
 	const workspace: FinanceWorkspace = {
 		id: 'w-family',

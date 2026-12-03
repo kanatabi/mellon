@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, HandCoins, Link2, Plus, SkipForward, Trash2 } from 'lucide-svelte';
+	import { Link2, Plus, SkipForward, Trash2 } from 'lucide-svelte';
 	import { client, errorText } from '#lib/api/client.ts';
 	import type {
 		FinanceAccount,
@@ -17,7 +17,8 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
-	import SectionHint from '#lib/components/SectionHint.svelte';
+	import SectionCard from '#lib/components/content/section-card.svelte';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 
@@ -411,139 +412,215 @@
 	}
 </script>
 
-<div class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<div class="flex items-center gap-1.5">
-			<HandCoins size={14} class="text-muted-foreground" />
-			<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-				{plan ? 'Commitments' : 'Workspace contributions'}
-			</h3>
-			<SectionHint
-				text={plan
-					? 'Recurring funding links and their planned/confirmed contributions for this plan.'
-					: 'Cross-workspace contribution links and their progress this month.'}
-				label="About commitments"
-				side="right"
-			/>
-		</div>
-		{#if plan && canWrite}
-			<Button variant="outline" size="xs" onclick={openForm}
-				><Plus size={14} /> New commitment</Button
-			>
-		{/if}
-	</div>
+{#snippet newCommitment()}
+	{#if plan && canWrite}
+		<Button variant="quiet" class="h-9 gap-1.5 px-3" onclick={openForm}
+			><Plus size={14} /> New commitment</Button
+		>
+	{/if}
+{/snippet}
 
-	{#if loading}
+{#if loading}
+	<SectionCard title={plan ? `Funded for ${plan.name}` : 'Workspace contributions'}>
 		<p class="text-xs text-muted-foreground">Loading contributions…</p>
-	{:else if loadError}
-		<p class="text-xs text-danger">{loadError}</p>
-	{:else}
-		{#if plan}
-			{@const progress = progressFor(plan.id)}
-			{#if progress && progress.expectedMinor > 0}
-				<div class="flex flex-col gap-1">
-					<div class="flex items-center justify-between text-[11px] text-muted-foreground">
-						<span>Funded for {plan.name}</span>
-						<span class="font-mono"
-							>{format(progress.fundedMinor)} / {format(progress.expectedMinor)}</span
-						>
+	</SectionCard>
+{:else if loadError}
+	<SectionCard title={plan ? `Funded for ${plan.name}` : 'Workspace contributions'}>
+		<p class="text-xs text-danger" role="alert">{loadError}</p>
+	</SectionCard>
+{:else if plan}
+	{@const progress = progressFor(plan.id)}
+	<div class="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+		<div class="flex min-w-0 flex-col gap-4">
+			<SectionCard
+				title={`Funded for ${plan.name}`}
+				description="Recurring links fund the plan and the workspace"
+				actions={newCommitment}
+			>
+				{#if progress && progress.expectedMinor > 0}
+					<div class="flex flex-col gap-2">
+						<div class="flex flex-wrap items-baseline gap-2">
+							<span class="font-mono text-2xl font-medium tracking-tight"
+								>{format(progress.fundedMinor)}</span
+							>
+							<span class="text-xs text-muted-foreground">
+								of {format(progress.expectedMinor)} ·
+								{percent(progress.fundedMinor, progress.expectedMinor)}%
+							</span>
+							{#if progress.fundedMinor >= progress.expectedMinor}
+								<StatusBadge label="fully funded" tone="positive" />
+							{/if}
+						</div>
+						<div class="h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+							<div
+								class="h-full rounded-sm bg-brand"
+								style={`width: ${percent(progress.fundedMinor, progress.expectedMinor)}%`}
+							></div>
+						</div>
+						<p class="text-[10px] text-muted-foreground">
+							{progress.fundedMinor >= progress.expectedMinor
+								? 'The plan is funded for this period.'
+								: `${format(progress.expectedMinor - progress.fundedMinor)} to go, expected from the commitments below.`}
+						</p>
 					</div>
-					<div class="h-1.5 overflow-hidden rounded-full bg-border">
-						<div
-							class="h-full rounded-sm bg-brand"
-							style={`width: ${percent(progress.fundedMinor, progress.expectedMinor)}%`}
-						></div>
-					</div>
-					{#if progress.fundedMinor >= progress.expectedMinor}
-						<span class="text-[10px] font-medium text-brand">Fully funded</span>
-					{/if}
-				</div>
-			{/if}
+				{:else}
+					<p class="text-xs text-muted-foreground">
+						No confirmed or expected funding for this period yet.
+					</p>
+				{/if}
+			</SectionCard>
 
-			{#if links.length === 0}
-				<p class="text-xs text-muted-foreground">No commitments fund this plan yet.</p>
-			{:else}
-				<ul class="divide-y divide-border rounded-md border border-border">
-					{#each links as link (link.id)}
-						<li class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
-							<span class="flex min-w-0 flex-col">
-								<span class="flex items-center gap-1 text-xs">
-									<Link2 size={12} class="text-muted-foreground" />
-									{link.targetPlanName ?? link.targetWorkspaceName}
-									<span class="text-[10px] text-muted-foreground">
-										· {link.cadence} · {link.mode}{link.anonymous
-											? ' · anonymous'
-											: ''}{link.autoConfirm ? ' · auto' : ''}
+			<SectionCard
+				title="Commitments"
+				description="Recurring links that fund this plan or another workspace"
+				actions={newCommitment}
+			>
+				{#if links.length === 0}
+					<p class="text-xs text-muted-foreground">No commitments fund this plan yet.</p>
+				{:else}
+					<ul class="divide-y divide-border rounded-lg border border-border">
+						{#each links as link (link.id)}
+							<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+								<span class="flex min-w-0 items-start gap-2">
+									<span
+										class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground"
+										aria-hidden="true"
+									>
+										<Link2 size={12} />
+									</span>
+									<span class="flex min-w-0 flex-col gap-0.5">
+										<span class="flex flex-wrap items-center gap-1.5">
+											<span class="truncate text-sm font-medium"
+												>{link.targetPlanName ?? link.targetWorkspaceName}</span
+											>
+											<span class="text-[10px] text-muted-foreground">
+												{link.cadence.replace('_', ' ')} · {link.mode}{link.anonymous
+													? ' · anonymous'
+													: ''}{link.autoConfirm ? ' · auto' : ''}
+											</span>
+											<StatusBadge
+												label={link.status}
+												tone={link.status === 'paused'
+													? 'attention'
+													: link.status === 'active'
+														? 'positive'
+														: 'neutral'}
+											/>
+										</span>
+										<span class="text-[10px] text-muted-foreground">
+											{link.sourceAccountName ?? 'envelope'} → {link.targetAccountName ??
+												'funded only'}
+										</span>
 									</span>
 								</span>
-								<span class="text-[10px] text-muted-foreground">
-									{link.sourceAccountName ?? 'envelope'}
-									<ArrowRight size={10} class="inline" />
-									{link.targetAccountName ?? 'funded only'} · {link.status}
-								</span>
-							</span>
-							<span class="flex items-center gap-1.5">
-								{#if canWrite && link.status !== 'unlinked'}
-									<Input
-										type="number"
-										min="1"
-										step="1"
-										bind:value={amountDrafts[link.id]}
-										class="w-24 font-mono"
-									/>
-									<Button
-										variant="ghost"
-										size="xs"
-										disabled={busyId === link.id || amountDrafts[link.id] === link.amountMinor}
-										onclick={() => void saveAmount(link)}>Save</Button
-									>
-									{#if link.status === 'active'}
+								<span class="flex items-center gap-1.5">
+									{#if canWrite && link.status !== 'unlinked'}
+										<Input
+											type="number"
+											min="1"
+											step="1"
+											bind:value={amountDrafts[link.id]}
+											aria-label={`Amount for ${link.targetPlanName ?? link.targetWorkspaceName}`}
+											class="w-24 font-mono"
+										/>
 										<Button
 											variant="ghost"
 											size="xs"
-											disabled={busyId === link.id}
-											onclick={() => void setStatus(link, 'paused')}>Pause</Button
+											disabled={busyId === link.id || amountDrafts[link.id] === link.amountMinor}
+											onclick={() => void saveAmount(link)}>Save</Button
 										>
-									{:else if link.status === 'paused'}
-										<Button
-											variant="ghost"
-											size="xs"
-											disabled={busyId === link.id}
-											onclick={() => void setStatus(link, 'active')}>Resume</Button
+										{#if link.status === 'active'}
+											<Button
+												variant="ghost"
+												size="xs"
+												disabled={busyId === link.id}
+												onclick={() => void setStatus(link, 'paused')}>Pause</Button
+											>
+										{:else if link.status === 'paused'}
+											<Button
+												variant="ghost"
+												size="xs"
+												disabled={busyId === link.id}
+												onclick={() => void setStatus(link, 'active')}>Resume</Button
+											>
+										{/if}
+										<button
+											type="button"
+											class="grid size-7 place-items-center rounded-md text-muted-foreground hover:text-danger focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+											aria-label="Unlink commitment"
+											onclick={() => (unlinkTarget = link)}
 										>
+											<Trash2 size={12} />
+										</button>
 									{/if}
-									<button
-										type="button"
-										class="text-muted-foreground hover:text-danger"
-										aria-label="Unlink commitment"
-										onclick={() => (unlinkTarget = link)}
-									>
-										<Trash2 size={12} />
-									</button>
-								{/if}
-							</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+								</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="mt-2 text-[10px] text-muted-foreground">
+						Unlinking cancels future planned contributions. Confirmed history stays.
+					</p>
+				{/if}
+			</SectionCard>
+		</div>
 
-			{#if contributions.length > 0}
-				<div class="flex flex-col gap-1">
-					<span class="text-[10px] tracking-wide text-muted-foreground uppercase">This period</span>
-					<ul class="divide-y divide-border rounded-md border border-border">
+		<div class="flex min-w-0 flex-col gap-4">
+			<SectionCard title="Workspace contributions" description={overview?.month ?? undefined}>
+				{#if overview}
+					<div class="flex flex-col gap-2">
+						<div class="flex flex-wrap items-baseline gap-2">
+							<span class="font-mono text-2xl font-medium tracking-tight"
+								>{format(overview.actualMinor)}</span
+							>
+							<span class="text-xs text-muted-foreground">
+								of {format(overview.expectedMinor)} ·
+								{percent(overview.actualMinor, overview.expectedMinor)}%
+							</span>
+						</div>
+						<div class="h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+							<div
+								class="h-full rounded-sm bg-brand"
+								style={`width: ${percent(overview.actualMinor, overview.expectedMinor)}%`}
+							></div>
+						</div>
+						<p class="text-[10px] text-muted-foreground">
+							Actual against expected across the workspace links · {overview.activeLinks}
+							active
+						</p>
+					</div>
+				{:else}
+					<p class="text-xs text-muted-foreground">Workspace totals are unavailable.</p>
+				{/if}
+			</SectionCard>
+
+			<SectionCard
+				title="This period"
+				description={period ? `${period.startsOn} → ${period.endsOn}` : undefined}
+			>
+				{#if contributions.length === 0}
+					<p class="text-xs text-muted-foreground">No contributions are planned for this period.</p>
+				{:else}
+					<ul class="divide-y divide-border">
 						{#each contributions as contribution (contribution.id)}
-							<li class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1">
-								<span class="flex min-w-0 flex-col">
-									<span class="text-xs">
-										{contribution.dueOn} · {contribution.status}
-										{#if contribution.anonymous}<span class="text-[10px] text-muted-foreground">
-												· anonymous</span
-											>{/if}
+							<li class="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0">
+								<span class="flex min-w-0 flex-col gap-0.5">
+									<span class="flex flex-wrap items-center gap-1.5">
+										<span class="truncate text-sm font-medium">
+											{contribution.sourcePlanName} → {contribution.targetPlanName ??
+												contribution.targetWorkspaceName}
+										</span>
+										<StatusBadge
+											label={contribution.status}
+											tone={contribution.status === 'confirmed'
+												? 'positive'
+												: contribution.status === 'skipped'
+													? 'neutral'
+													: 'attention'}
+										/>
 									</span>
 									<span class="text-[10px] text-muted-foreground">
-										{contribution.sourcePlanName}
-										<ArrowRight size={10} class="inline" />
-										{contribution.targetPlanName ?? contribution.targetWorkspaceName}
+										{contribution.dueOn} · {contribution.cadence.replace('_', ' ')} ·
+										{contribution.mode}{contribution.anonymous ? ' · anonymous' : ''}
 									</span>
 								</span>
 								<span class="flex items-center gap-1.5">
@@ -568,7 +645,7 @@
 						{/each}
 					</ul>
 					{#if nextCursor}
-						<div class="flex justify-center pt-1">
+						<div class="flex justify-center pt-2">
 							<Button
 								variant="ghost"
 								size="xs"
@@ -582,24 +659,38 @@
 					{#if contributionsError}
 						<p class="text-xs text-danger" role="alert">{contributionsError}</p>
 					{/if}
-				</div>
-			{/if}
-		{/if}
-
+				{/if}
+			</SectionCard>
+		</div>
+	</div>
+{:else}
+	<SectionCard title="Workspace contributions" description="Cross-workspace links">
 		{#if overview}
-			<div
-				class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5"
-			>
-				<span class="text-[11px] text-muted-foreground">
+			<div class="flex flex-col gap-2">
+				<div class="flex flex-wrap items-baseline gap-2">
+					<span class="font-mono text-2xl font-medium tracking-tight"
+						>{format(overview.actualMinor)}</span
+					>
+					<span class="text-xs text-muted-foreground">
+						of {format(overview.expectedMinor)} ·
+						{percent(overview.actualMinor, overview.expectedMinor)}%
+					</span>
+				</div>
+				<div class="h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+					<div
+						class="h-full rounded-sm bg-brand"
+						style={`width: ${percent(overview.actualMinor, overview.expectedMinor)}%`}
+					></div>
+				</div>
+				<p class="text-[10px] text-muted-foreground">
 					Workspace contributions · {overview.month} · {overview.activeLinks} active link(s)
-				</span>
-				<span class="font-mono text-xs">
-					{format(overview.actualMinor)} / {format(overview.expectedMinor)}
-				</span>
+				</p>
 			</div>
+		{:else}
+			<p class="text-xs text-muted-foreground">Workspace totals are unavailable.</p>
 		{/if}
-	{/if}
-</div>
+	</SectionCard>
+{/if}
 
 {#if formOpen && plan}
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">

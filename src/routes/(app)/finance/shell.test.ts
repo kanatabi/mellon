@@ -92,17 +92,15 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
 	});
 
-	it('summarises the period with StatCards in IDR', () => {
-		expect(source).toContain("import StatCard from '#lib/components/finance/StatCard.svelte'");
-		expect(source).toContain('label="Planned income"');
-		expect(source).toContain('label="Allocated"');
-		expect(source).toContain("unallocatedPreview < 0 ? 'Over-allocated' : 'Unallocated'");
-		expect(source).toContain('label="Spent"');
-		expect(source).toContain('`IDR ${format(budget.plannedIncomeMinor)}`');
-		expect(source).toContain('`IDR ${format(budget.spentMinor)}`');
-		expect(source).toContain("tone={unallocatedPreview < 0 ? 'danger' : 'default'}");
-		expect(source).toContain('No planned income is set for this period.');
-		expect(source).toContain('help="Income expected for this period."');
+	it('summarises the period in the allocation header', () => {
+		expect(source).toContain('Unallocated');
+		expect(source).toContain('of {format(budget.plannedIncomeMinor)} planned income');
+		expect(source).toContain(
+			'{format(budget.allocatedMinor)} planned · {format(budget.spentMinor)} spent'
+		);
+		expect(source).toContain('budgetGroups');
+		expect(source).toContain('budgetPct');
+		expect(source).toContain('over-allocated');
 		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
 	});
 
@@ -142,9 +140,10 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('ensurePeriods');
 	});
 
-	it('gives archive a danger accent and the copy mode a human label', () => {
+	it('gives archive a danger accent and keeps both plan doors', () => {
 		expect(source).toContain('variant="danger"');
-		expect(source).toContain('copyModeLabel(selectedPlan.budgetCopyMode)');
+		expect(source).toContain('Plan settings');
+		expect(source).toContain('Add category');
 		expect(source).not.toContain('{selectedPlan.budgetCopyMode}');
 	});
 

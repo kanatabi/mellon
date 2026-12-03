@@ -7,10 +7,11 @@
 		Ellipsis,
 		LoaderCircle,
 		Plus,
+		Search,
 		UserMinus,
 		UserPlus,
-		Users,
-		Wallet
+		Wallet,
+		X
 	} from 'lucide-svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { ApiError, client, errorText } from '#lib/api/client.ts';
@@ -25,11 +26,15 @@
 		FinancePeriod,
 		FinancePerson,
 		FinancePlan,
+		FinancePlanAnalysis,
 		FinanceRole
 	} from '#lib/api/types.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import SectionCard from '#lib/components/content/section-card.svelte';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import AccountsLedger from '#lib/components/finance/AccountsLedger.svelte';
 	import ExpensesList from '#lib/components/finance/ExpensesList.svelte';
 	import PlanDialog from '#lib/components/finance/PlanDialog.svelte';
@@ -40,11 +45,10 @@
 	import FinanceTabs from '#lib/components/finance/FinanceTabs.svelte';
 	import WorkspaceSheet from '#lib/components/finance/WorkspaceSheet.svelte';
 	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
-	import StatCard from '#lib/components/finance/StatCard.svelte';
+	import ProgressBar from '#lib/components/finance/visuals/ProgressBar.svelte';
 	import { registerDockFab } from '#lib/dock-fab.svelte.ts';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
-	import { copyModeLabel } from '#lib/finance/labels.ts';
 	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 	import {
 		FINANCE_VIEWS,
@@ -197,6 +201,7 @@
 	let createError = $state<string | null>(null);
 
 	let inviteUsername = $state('');
+	let inviteRole = $state<FinanceRole>('member');
 	let inviteBusy = $state(false);
 	let inviteError = $state<string | null>(null);
 	let people = $state<FinancePerson[]>([]);
@@ -219,6 +224,80 @@
 	let expenseDialogOpen = $state(false);
 	let editingExpense = $state<FinanceExpense | null>(null);
 	let expenseRevision = $state(0);
+
+	// ---- Settings: workspace fields, saved as one versioned patch ----
+	let wsName = $state('');
+	let wsCurrency = $state('');
+	let wsTimezone = $state('');
+	let wsBusy = $state(false);
+	let wsError = $state<string | null>(null);
+	let wsSaved = $state(false);
+	let wsSeedKey = '';
+
+	const wsDirty = $derived(
+		Boolean(selected) &&
+			(wsName.trim() !== selected!.name ||
+				wsCurrency.trim().toUpperCase() !== selected!.defaultCurrency ||
+				wsTimezone.trim() !== selected!.timezone)
+	);
+
+	$effect(() => {
+		if (!selected) return;
+		const key = `${selected.id}:${selected.version}`;
+		if (key === wsSeedKey) return;
+		wsSeedKey = key;
+		wsName = selected.name;
+		wsCurrency = selected.defaultCurrency;
+		wsTimezone = selected.timezone;
+		wsError = null;
+		wsSaved = false;
+	});
+
+	async function saveWorkspace() {
+		if (!selected || wsBusy || !wsDirty) return;
+		const name = wsName.trim();
+		const currency = wsCurrency.trim().toUpperCase();
+		const timezone = wsTimezone.trim();
+		if (!name) {
+			wsError = 'A workspace needs a name.';
+			return;
+		}
+		if (!currency) {
+			wsError = 'A workspace needs a currency.';
+			return;
+		}
+		if (!timezone) {
+			wsError = 'A workspace needs a timezone.';
+			return;
+		}
+		wsBusy = true;
+		wsError = null;
+		wsSaved = false;
+		try {
+			await client.financeWorkspaceUpdate(
+				selected.id,
+				{ name, defaultCurrency: currency, timezone },
+				selected.version
+			);
+			await invalidateAll();
+			wsSaved = true;
+			flash({ kind: 'ok', title: 'Workspace saved' });
+		} catch (e) {
+			wsError = errorText(e);
+			if (e instanceof ApiError && e.status === 409) await invalidateAll();
+		} finally {
+			wsBusy = false;
+		}
+	}
+
+	function resetWorkspaceDraft() {
+		if (!selected) return;
+		wsName = selected.name;
+		wsCurrency = selected.defaultCurrency;
+		wsTimezone = selected.timezone;
+		wsError = null;
+		wsSaved = false;
+	}
 
 	// Keep the selection honest after invalidateAll: a workspace archived
 	// in another tab (or removed by another admin) must not strand the page
@@ -294,8 +373,9 @@
 		inviteBusy = true;
 		inviteError = null;
 		try {
-			await client.financeInviteCreate(selected.id, inviteUsername.trim(), 'member');
+			await client.financeInviteCreate(selected.id, inviteUsername.trim(), inviteRole);
 			inviteUsername = '';
+			inviteRole = 'member';
 			closePeople();
 			peopleError = null;
 			flash({ kind: 'ok', title: 'Invitation sent' });
@@ -462,6 +542,9 @@
 
 	// ---- M2: plans, periods, categories, budgets ----
 	let plans = $state<FinancePlan[]>([]);
+	// Settings lists plans but must not bind the Budget/Analysis selector or
+	// rewrite ?plan= while the reader is on another surface.
+	let settingsPlans = $state<FinancePlan[]>([]);
 	let periodsError = $state<string | null>(null);
 	let plansGen = 0;
 	let plansError = $state<string | null>(null);
@@ -490,6 +573,15 @@
 	let planBusy = $state(false);
 	// Absent key = expanded: sub-item detail is visible until the user folds it.
 	let collapsedLines = $state<Record<string, boolean>>({});
+	let budgetTab = $state<'allocation' | 'contributions'>('allocation');
+	let budgetQuery = $state('');
+	let addingLine = $state(false);
+	// The plan analysis row is the only read that carries spent-per-category.
+	// It feeds the Actual/Left/Progress columns without inventing line-level
+	// money the API does not expose.
+	let budgetAnalysis = $state<FinancePlanAnalysis | null>(null);
+	let budgetAnalysisError = $state<string | null>(null);
+	let budgetAnalysisGen = 0;
 
 	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
 
@@ -641,6 +733,41 @@
 		budgetLoading = false;
 		if (!id) return;
 		void loadBudget(id, gen);
+	});
+
+	$effect(() => {
+		const planID = planId;
+		const periodID = periodId;
+		const visible = effectiveView === 'budget';
+		const gen = ++budgetAnalysisGen;
+		budgetAnalysis = null;
+		budgetAnalysisError = null;
+		if (!visible || !planID || !periodID) return;
+		void client
+			.financePlanAnalysis(planID, periodID)
+			.then((analysis) => {
+				if (gen !== budgetAnalysisGen) return;
+				budgetAnalysis = analysis;
+			})
+			.catch((e) => {
+				if (gen !== budgetAnalysisGen) return;
+				budgetAnalysisError = errorText(e);
+			});
+	});
+
+	$effect(() => {
+		const workspaceID = selectedId;
+		const visible = effectiveView === 'settings';
+		settingsPlans = [];
+		if (!visible || !workspaceID) return;
+		void client
+			.financePlans(workspaceID)
+			.then((rows) => {
+				settingsPlans = rows;
+			})
+			.catch(() => {
+				settingsPlans = [];
+			});
 	});
 
 	async function loadBudget(id: string, gen: number) {
@@ -878,6 +1005,56 @@
 	const unallocatedPreview = $derived(
 		(budget?.plannedIncomeMinor ?? 0) - (budget?.allocatedMinor ?? 0)
 	);
+
+	interface BudgetGroup {
+		key: string;
+		label: string;
+		lines: FinanceBudgetLine[];
+		planned: number;
+		spent: number | null;
+	}
+
+	const budgetGroups = $derived.by<BudgetGroup[]>(() => {
+		if (!budget) return [];
+		const needle = budgetQuery.trim().toLowerCase();
+		const spendByCategory: Record<string, number> = {};
+		for (const row of budgetAnalysis?.categories ?? []) {
+			spendByCategory[row.categoryId] = row.spentMinor;
+		}
+		const groups: Record<string, BudgetGroup> = {};
+		for (const line of budget.lines) {
+			const label = line.category?.name ?? line.kind.replace('_', ' ');
+			if (
+				needle &&
+				!label.toLowerCase().includes(needle) &&
+				!line.subItems.some((sub) => sub.name.toLowerCase().includes(needle))
+			)
+				continue;
+			const key = line.categoryId ?? `line:${line.id}`;
+			let group = groups[key];
+			if (!group) {
+				group = {
+					key,
+					label,
+					lines: [],
+					planned: 0,
+					spent: line.categoryId ? (spendByCategory[line.categoryId] ?? 0) : null
+				};
+				groups[key] = group;
+			}
+			group.lines.push(line);
+			group.planned += line.amountMinor;
+		}
+		return Object.values(groups);
+	});
+
+	const budgetTotal = $derived(budgetGroups.reduce((sum, group) => sum + group.planned, 0));
+	const budgetSpentTotal = $derived(budget?.spentMinor ?? 0);
+	const budgetPct = (spent: number | null, planned: number) => {
+		if (spent === null) return null;
+		if (planned <= 0) return spent > 0 ? 100 : 0;
+		return Math.round((spent / planned) * 100);
+	};
 </script>
 
 <svelte:head>
@@ -1186,6 +1363,26 @@
 					{#if plansError}
 						<p class="max-w-56 text-[11px] text-danger">{plansError}</p>
 					{/if}
+					{#if effectiveView === 'budget'}
+						{#if budgetCanWrite && selectedPeriod}
+							<Button
+								variant="quiet"
+								class="h-9 gap-1.5 px-3"
+								disabled={planBusy}
+								onclick={() => void copyLastPeriod()}>Copy last period</Button
+							>
+						{/if}
+						{#if planCanWrite && selectedPlan}
+							<Button
+								variant="quiet"
+								class="h-9 gap-1.5 px-3"
+								onclick={() => {
+									planDialogEdit = true;
+									planDialogOpen = true;
+								}}><Plus size={14} /> Add category</Button
+							>
+						{/if}
+					{/if}
 					{#if canAddExpense}
 						<Button
 							variant="primary"
@@ -1239,358 +1436,780 @@
 			</div>
 		{:else if selected}
 			<div
-				class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+				class="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]"
 				class:hidden={effectiveView !== 'settings' ||
 					(!selected.permissions.workspaceRead && !selected.permissions.workspaceManage)}
 			>
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div class="flex flex-col gap-0.5">
-						<h2 class="text-lg font-semibold tracking-tight">{selected.name}</h2>
-						<p class="text-xs text-muted-foreground">
-							{selected.defaultCurrency} · {selected.timezone} · your role: {selected.role}
-						</p>
-					</div>
+				<div class="flex min-w-0 flex-col gap-4">
+					<SectionCard title="Workspace" description="Visible to every member" actions={undefined}>
+						<form
+							class="flex flex-col gap-3"
+							onsubmit={(e) => {
+								e.preventDefault();
+								void saveWorkspace();
+							}}
+						>
+							<div class="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,1fr)]">
+								<label class="flex min-w-0 flex-col gap-1.5">
+									<span
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										>Name</span
+									>
+									<Input
+										bind:value={wsName}
+										maxlength={80}
+										autocomplete="off"
+										disabled={!selected.permissions.workspaceManage || wsBusy}
+									/>
+								</label>
+								<label class="flex min-w-0 flex-col gap-1.5">
+									<span
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										>Currency</span
+									>
+									<Input
+										bind:value={wsCurrency}
+										maxlength={3}
+										autocomplete="off"
+										class="font-mono uppercase"
+										disabled={!selected.permissions.workspaceManage || wsBusy}
+									/>
+								</label>
+								<label class="flex min-w-0 flex-col gap-1.5">
+									<span
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										>Timezone</span
+									>
+									<Input
+										bind:value={wsTimezone}
+										autocomplete="off"
+										class="font-mono"
+										disabled={!selected.permissions.workspaceManage || wsBusy}
+									/>
+								</label>
+							</div>
+							{#if wsError}
+								<p class="text-xs text-danger" role="alert">{wsError}</p>
+							{:else if wsSaved}
+								<p class="text-xs text-muted-foreground" aria-live="polite">saved</p>
+							{/if}
+							<div class="flex flex-wrap items-center gap-2">
+								{#if selected.permissions.workspaceManage}
+									<Button
+										type="submit"
+										variant="primary"
+										class="h-9 rounded-lg px-4"
+										disabled={wsBusy || !wsDirty}>{wsBusy ? 'Saving…' : 'Save workspace'}</Button
+									>
+									<Button
+										type="button"
+										variant="quiet"
+										class="h-9 rounded-lg px-4"
+										disabled={wsBusy || !wsDirty}
+										onclick={resetWorkspaceDraft}>Cancel</Button
+									>
+								{:else}
+									<p class="text-[11px] text-muted-foreground">
+										Changing the workspace needs
+										<code class="font-mono">finance:workspace.manage</code>.
+									</p>
+								{/if}
+								<span class="ml-auto text-[11px] text-muted-foreground">
+									your role: {selected.role}
+								</span>
+							</div>
+						</form>
+					</SectionCard>
+
+					<SectionCard
+						title="Members"
+						description="Roles decide what each member can change"
+						actions={undefined}
+					>
+						<div class="flex flex-col gap-3">
+							{#if membersLoading}
+								<p class="text-xs text-muted-foreground">Loading the roster…</p>
+							{:else if membersError}
+								<p class="text-xs text-danger">{membersError}</p>
+							{:else}
+								<ul class="divide-y divide-border rounded-lg border border-border">
+									{#each members as member (member.userId)}
+										<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+											<div class="flex min-w-0 items-center gap-2">
+												<span
+													class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[10px] font-semibold"
+													aria-hidden="true"
+												>
+													{(member.name || member.username || '?').slice(0, 2).toUpperCase()}
+												</span>
+												<span class="flex min-w-0 flex-col">
+													<span class="flex items-center gap-1.5">
+														<span class="truncate text-sm"
+															>{member.name || member.username || member.userId}</span
+														>
+														{#if member.userId === me}
+															<span
+																class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-medium"
+																>you</span
+															>
+														{/if}
+													</span>
+													<span class="text-[11px] text-muted-foreground"
+														>@{member.username || 'unknown'}</span
+													>
+												</span>
+											</div>
+											<div class="flex items-center gap-1.5">
+												{#if selected.permissions.workspaceManage && !(member.role === 'admin' && adminCount <= 1)}
+													<Select.Root
+														type="single"
+														items={[
+															{ value: 'admin', label: 'Admin' },
+															{ value: 'member', label: 'Member' }
+														]}
+														value={member.role}
+														disabled={roleBusyId === member.userId}
+														onValueChange={(next) => {
+															if (next && next !== member.role)
+																void setRole(member, next as FinanceRole);
+														}}
+													>
+														<Select.Trigger
+															aria-label={`Role for ${member.name || member.username}`}
+															class="h-8 w-28 justify-between rounded-md text-xs"
+														>
+															<Select.Value />
+														</Select.Trigger>
+														<Select.Content>
+															<Select.Item value="admin" label="Admin" />
+															<Select.Item value="member" label="Member" />
+														</Select.Content>
+													</Select.Root>
+												{:else}
+													<StatusBadge
+														label={member.role === 'admin' ? 'Admin' : 'Member'}
+														tone={member.role === 'admin' ? 'positive' : 'neutral'}
+													/>
+												{/if}
+												{#if selected.permissions.workspaceManage}
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														aria-label="Remove member"
+														onclick={() => (removeTarget = member)}
+													>
+														<UserMinus size={14} />
+													</Button>
+												{/if}
+											</div>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+
+							{#if selected.role === 'admin' && !selected.permissions.workspaceManage}
+								<p
+									class="rounded-md border border-border bg-background p-2 text-xs text-muted-foreground"
+								>
+									You are a workspace admin, but member management also needs
+									<code class="font-mono">finance:workspace.manage</code>.
+								</p>
+							{/if}
+						</div>
+					</SectionCard>
+
 					{#if selected.permissions.workspaceManage}
-						<Button variant="danger" size="xs" onclick={() => (archiveOpen = true)}>Archive</Button>
+						<SectionCard
+							title="Invite someone"
+							description="They need an account first. Search by @username or display name."
+						>
+							<form
+								class="flex flex-col gap-3"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void invite();
+								}}
+							>
+								<div
+									class="relative flex flex-col gap-1.5"
+									onfocusout={(e) => {
+										const next = e.relatedTarget as Node | null;
+										if (!(e.currentTarget as HTMLElement).contains(next)) closePeople();
+									}}
+								>
+									<label
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										for="invite-user">Username or display name</label
+									>
+									<Input
+										id="invite-user"
+										bind:value={inviteUsername}
+										placeholder="@username"
+										autocomplete="off"
+										role="combobox"
+										aria-expanded={peopleOpen}
+										aria-controls="finance-people"
+										oninput={onInviteInput}
+										onkeydown={onInviteKeydown}
+										onfocus={() => {
+											if (people.length > 0) peopleOpen = true;
+										}}
+									/>
+									{#if peopleError}
+										<p class="text-xs text-danger">{peopleError}</p>
+									{/if}
+									{#if peopleOpen || peopleLoading}
+										<div
+											id="finance-people"
+											role="listbox"
+											class="absolute top-full z-20 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+										>
+											{#if peopleLoading}
+												<p class="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
+											{:else}
+												{#each people as person, index (person.id)}
+													<button
+														type="button"
+														role="option"
+														aria-selected={activePerson === index}
+														class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent {activePerson ===
+														index
+															? 'bg-accent'
+															: ''}"
+														onclick={() => pickPerson(person)}
+													>
+														<span class="text-sm">{person.name || person.username}</span>
+														<span class="text-[11px] text-muted-foreground">@{person.username}</span
+														>
+													</button>
+												{/each}
+											{/if}
+										</div>
+									{/if}
+								</div>
+
+								<fieldset class="flex flex-col gap-1.5">
+									<legend
+										class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+										>Role</legend
+									>
+									<div class="grid gap-2 sm:grid-cols-2">
+										<label
+											class="flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 {inviteRole ===
+											'admin'
+												? 'border-brand bg-accent/60'
+												: 'border-border'}"
+										>
+											<input
+												type="radio"
+												name="invite-role"
+												value="admin"
+												bind:group={inviteRole}
+												class="mt-0.5 size-4 accent-brand"
+											/>
+											<span class="flex flex-col gap-0.5">
+												<span class="text-sm font-medium">Admin</span>
+												<span class="text-[11px] text-muted-foreground"
+													>Members, plans, workspace settings and archive.</span
+												>
+											</span>
+										</label>
+										<label
+											class="flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 {inviteRole ===
+											'member'
+												? 'border-brand bg-accent/60'
+												: 'border-border'}"
+										>
+											<input
+												type="radio"
+												name="invite-role"
+												value="member"
+												bind:group={inviteRole}
+												class="mt-0.5 size-4 accent-brand"
+											/>
+											<span class="flex flex-col gap-0.5">
+												<span class="text-sm font-medium">Member</span>
+												<span class="text-[11px] text-muted-foreground"
+													>Reads and writes the surfaces their scopes allow.</span
+												>
+											</span>
+										</label>
+									</div>
+								</fieldset>
+
+								{#if inviteError}
+									<p class="text-xs text-danger" role="alert">{inviteError}</p>
+								{/if}
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<p class="text-[11px] text-muted-foreground">
+										The invite is pending until it is accepted.
+									</p>
+									<div class="flex items-center gap-2">
+										<Button
+											type="button"
+											variant="quiet"
+											class="h-9 rounded-lg px-4"
+											disabled={inviteBusy}
+											onclick={() => {
+												inviteUsername = '';
+												inviteRole = 'member';
+												inviteError = null;
+												closePeople();
+											}}>Cancel</Button
+										>
+										<Button
+											type="submit"
+											variant="primary"
+											class="h-9 rounded-lg px-4"
+											disabled={inviteBusy || !inviteUsername.trim()}
+										>
+											<UserPlus size={14} />
+											{inviteBusy ? 'Sending…' : 'Send invite'}
+										</Button>
+									</div>
+								</div>
+							</form>
+						</SectionCard>
 					{/if}
 				</div>
 
-				{#if selected.permissions.workspaceRead}
-					<div class="flex flex-col gap-2">
-						<div class="flex items-center gap-1.5">
-							<Users size={14} class="text-muted-foreground" />
-							<h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-								Members
-							</h3>
-						</div>
-						{#if membersLoading}
-							<p class="text-xs text-muted-foreground">Loading the roster…</p>
-						{:else if membersError}
-							<p class="text-xs text-danger">{membersError}</p>
+				<aside class="flex min-w-0 flex-col gap-4">
+					<SectionCard title="Roles">
+						<dl class="flex flex-col gap-3 text-xs">
+							<div>
+								<dt class="font-medium text-foreground">Admin</dt>
+								<dd class="text-muted-foreground">
+									Members, plans, workspace settings and archive.
+								</dd>
+							</div>
+							<div>
+								<dt class="font-medium text-foreground">Member</dt>
+								<dd class="text-muted-foreground">
+									Reads and writes the surfaces their estate scopes allow.
+								</dd>
+							</div>
+						</dl>
+					</SectionCard>
+
+					<SectionCard
+						title="Plans"
+						description={`${settingsPlans.length} ${settingsPlans.length === 1 ? 'plan' : 'plans'}`}
+					>
+						{#if settingsPlans.length === 0}
+							<p class="text-xs text-muted-foreground">No plans yet.</p>
 						{:else}
-							<ul class="divide-y divide-border rounded-lg border border-border">
-								{#each members as member (member.userId)}
-									<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-										<div class="flex min-w-0 items-center gap-2">
-											<span
-												class="grid size-7 place-items-center rounded-full bg-accent text-xs font-medium"
-											>
-												{(member.name || member.username || '?').slice(0, 1).toUpperCase()}
-											</span>
-											<span class="flex min-w-0 flex-col">
-												<span class="truncate text-sm"
-													>{member.name || member.username || member.userId}</span
-												>
-												<span class="text-[11px] text-muted-foreground"
-													>@{member.username || 'unknown'}</span
-												>
-											</span>
-											{#if member.role === 'admin'}
-												<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-medium"
-													>admin</span
-												>
-											{/if}
-										</div>
-										<div class="flex items-center gap-1.5">
-											{#if selected.permissions.workspaceManage && member.role === 'member'}
-												<Button
-													variant="ghost"
-													size="xs"
-													disabled={roleBusyId === member.userId}
-													onclick={() => void setRole(member, 'admin')}>Make admin</Button
-												>
-											{:else if selected.permissions.workspaceManage && member.role === 'admin' && adminCount > 1}
-												<Button
-													variant="ghost"
-													size="xs"
-													disabled={roleBusyId === member.userId}
-													onclick={() => void setRole(member, 'member')}>Make member</Button
-												>
-											{/if}
-											{#if selected.permissions.workspaceManage}
-												<Button
-													variant="ghost"
-													size="xs"
-													aria-label="Remove member"
-													onclick={() => (removeTarget = member)}
-												>
-													<UserMinus size={14} />
-												</Button>
-											{/if}
-										</div>
+							<ul class="divide-y divide-border">
+								{#each settingsPlans as plan (plan.id)}
+									<li class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+										<span class="truncate text-sm">{plan.name}</span>
+										<StatusBadge
+											label={plan.status === 'active' ? 'active' : 'archived'}
+											tone={plan.status === 'active' ? 'positive' : 'neutral'}
+										/>
 									</li>
 								{/each}
 							</ul>
 						{/if}
-					</div>
+					</SectionCard>
 
-					{#if selected.role === 'admin' && !selected.permissions.workspaceManage}
-						<p
-							class="rounded-md border border-border bg-background p-2 text-xs text-muted-foreground"
-						>
-							You are a workspace admin, but member management also needs
-							<code class="font-mono">finance:workspace.manage</code>.
-						</p>
-					{/if}
-
-					{#if selected.permissions.workspaceManage}
-						<form
-							class="flex flex-col gap-2 sm:flex-row sm:items-end"
-							onsubmit={(e) => {
-								e.preventDefault();
-								void invite();
-							}}
-						>
-							<div
-								class="relative flex flex-1 flex-col gap-1"
-								onfocusout={(e) => {
-									const next = e.relatedTarget as Node | null;
-									if (!(e.currentTarget as HTMLElement).contains(next)) closePeople();
-								}}
-							>
-								<label
-									class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-									for="invite-user">Invite by username</label
-								>
-								<Input
-									id="invite-user"
-									bind:value={inviteUsername}
-									placeholder="@username"
-									autocomplete="off"
-									role="combobox"
-									aria-expanded={peopleOpen}
-									aria-controls="finance-people"
-									oninput={onInviteInput}
-									onkeydown={onInviteKeydown}
-									onfocus={() => {
-										if (people.length > 0) peopleOpen = true;
-									}}
-								/>
-								{#if peopleError}
-									<p class="text-xs text-danger">{peopleError}</p>
-								{/if}
-								{#if peopleOpen || peopleLoading}
-									<div
-										id="finance-people"
-										role="listbox"
-										class="absolute top-full z-20 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
-									>
-										{#if peopleLoading}
-											<p class="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
-										{:else}
-											{#each people as person, index (person.id)}
-												<button
-													type="button"
-													role="option"
-													aria-selected={activePerson === index}
-													class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent {activePerson ===
-													index
-														? 'bg-accent'
-														: ''}"
-													onclick={() => pickPerson(person)}
-												>
-													<span class="text-sm">{person.name || person.username}</span>
-													<span class="text-[11px] text-muted-foreground">@{person.username}</span>
-												</button>
-											{/each}
-										{/if}
-									</div>
-								{/if}
-							</div>
+					<SectionCard title="Archive this workspace">
+						{#if selected.permissions.workspaceManage}
+							<p class="text-xs leading-relaxed text-muted-foreground">
+								It leaves every member's picker. Expenses and plans stay readable in history.
+								Nothing is deleted.
+							</p>
 							<Button
-								type="submit"
-								variant="primary"
-								size="xs"
-								disabled={inviteBusy || !inviteUsername.trim()}
+								variant="danger"
+								class="mt-3 h-10 w-full rounded-lg"
+								onclick={() => (archiveOpen = true)}>Archive this workspace</Button
 							>
-								<UserPlus size={14} /> Invite
-							</Button>
-						</form>
-						{#if inviteError}
-							<p class="text-xs text-danger">{inviteError}</p>
+						{:else}
+							<p class="text-xs leading-relaxed text-muted-foreground">
+								Archiving needs <code class="font-mono">finance:workspace.manage</code>.
+							</p>
 						{/if}
-					{/if}
-				{/if}
+					</SectionCard>
+				</aside>
 			</div>
 
-			<div
-				class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
-				class:hidden={effectiveView !== 'budget'}
-			>
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div class="flex items-center gap-1.5">
-						<h2 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Plans</h2>
-						{#if selectedPlan}
-							<span class="rounded-sm bg-accent px-1.5 py-0.5 text-[10px]"
-								>{copyModeLabel(selectedPlan.budgetCopyMode)}</span
-							>
-						{/if}
+			<div class="flex min-w-0 flex-col gap-3" class:hidden={effectiveView !== 'budget'}>
+				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+					<div
+						role="tablist"
+						aria-label="Budget surfaces"
+						class="inline-flex items-center gap-1 rounded-lg bg-muted p-0.5"
+					>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={budgetTab === 'allocation'}
+							class="h-8 rounded-md px-3 text-xs font-medium transition-colors motion-reduce:transition-none {budgetTab ===
+							'allocation'
+								? 'bg-card text-foreground shadow-sm'
+								: 'text-muted-foreground hover:text-foreground'}"
+							onclick={() => (budgetTab = 'allocation')}>Allocation</button
+						>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={budgetTab === 'contributions'}
+							class="h-8 rounded-md px-3 text-xs font-medium transition-colors motion-reduce:transition-none {budgetTab ===
+							'contributions'
+								? 'bg-card text-foreground shadow-sm'
+								: 'text-muted-foreground hover:text-foreground'}"
+							onclick={() => (budgetTab = 'contributions')}>Contributions</button
+						>
 					</div>
+
+					{#if selectedPlan && selectedPeriod && budget}
+						<div class="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+							<span>
+								Funded by
+								<strong class="font-mono font-medium text-foreground"
+									>{format(budget.fundedMinor)}</strong
+								>
+								of <span class="font-mono">{format(budget.savingsExpectedMinor)}</span>
+							</span>
+							<div class="h-1.5 w-32 overflow-hidden rounded-full bg-border" aria-hidden="true">
+								<div
+									class="h-full rounded-sm bg-brand"
+									style={`width: ${
+										budget.savingsExpectedMinor > 0
+											? Math.min(
+													100,
+													Math.round((budget.fundedMinor / budget.savingsExpectedMinor) * 100)
+												)
+											: 0
+									}%`}
+								></div>
+							</div>
+							{#if selected.permissions.contributionRead}
+								<button
+									type="button"
+									class="text-brand underline-offset-2 hover:underline"
+									onclick={() => (budgetTab = 'contributions')}>Review contributions</button
+								>
+							{/if}
+						</div>
+					{/if}
 				</div>
 
-				{#if periodsError}
-					<p class="text-xs text-danger">{periodsError}</p>
-				{/if}
+				<div class="flex min-w-0 flex-col gap-3" class:hidden={budgetTab !== 'allocation'}>
+					{#if periodsError}
+						<p class="text-xs text-danger">{periodsError}</p>
+					{/if}
 
-				{#if selectedPlan && selectedPeriod && budget}
-					<div class="flex flex-col gap-2 border-t border-border pt-3">
-						<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 xl:grid-cols-4">
-							<StatCard
-								label="Planned income"
-								value={`IDR ${format(budget.plannedIncomeMinor)}`}
-								tone="brand"
-								help="Income expected for this period."
-							/>
-							<StatCard
-								label="Allocated"
-								value={`IDR ${format(budget.allocatedMinor)}`}
-								help="Total money assigned to category allocations in this period."
-							/>
-							<StatCard
-								label={unallocatedPreview < 0 ? 'Over-allocated' : 'Unallocated'}
-								value={`IDR ${format(Math.abs(unallocatedPreview))}`}
-								tone={unallocatedPreview < 0 ? 'danger' : 'default'}
-								help={unallocatedPreview < 0
-									? 'Allocations exceed planned income by this amount.'
-									: 'Planned income not yet assigned to allocations.'}
-								hint={budget.plannedIncomeMinor === 0 && unallocatedPreview < 0
-									? 'No planned income is set for this period.'
-									: undefined}
-							/>
-							<StatCard
-								label="Spent"
-								value={`IDR ${format(budget.spentMinor)}`}
-								help="Expenses recorded in this period."
-							/>
-						</div>
-						{#if budgetCanWrite}
-							<div class="flex justify-end">
-								<Button
-									variant="outline"
-									size="xs"
-									disabled={planBusy}
-									onclick={() => void copyLastPeriod()}>Copy last period</Button
+					{#if selectedPlan && selectedPeriod && budget}
+						<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+							<p class="text-xs">
+								<span class="text-muted-foreground">Unallocated</span>
+								<strong
+									class="ml-1.5 font-mono font-medium {unallocatedPreview < 0
+										? 'text-danger'
+										: 'text-foreground'}">{format(Math.abs(unallocatedPreview))}</strong
 								>
-							</div>
-						{/if}
-					</div>
-				{/if}
-
-				{#if selectedPeriod}
-					{#if budgetLoading}
-						<p class="text-xs text-muted-foreground">Loading budget…</p>
-					{:else if budgetError}
-						<p class="flex flex-wrap items-center gap-2 text-xs text-danger">
-							{budgetError}
-							<button
-								type="button"
-								class="underline underline-offset-2 hover:text-foreground"
-								onclick={() => periodId && void loadBudget(periodId, ++budgetGen)}>Retry</button
-							>
-						</p>
-					{:else if !budget}
-						<p class="text-xs text-muted-foreground">No budget for this period.</p>
-					{:else}
-						{#if budgetNarrow}
-							<div class="flex flex-col gap-2">
-								{#each budget.lines as line (line.id)}
-									{@const folded = collapsedLines[line.id] ?? false}
-									<article class="overflow-hidden rounded-lg border border-border bg-card">
-										<div class="flex flex-col gap-2.5 p-3">
-											<div class="flex items-center gap-2">
-												{@render allocationToggle(line, folded)}
-												<span class="min-w-0 flex-1 truncate text-sm font-medium"
-													>{line.category?.name ?? line.kind}</span
-												>
-												{#if line.kind !== 'expense'}
-													<span class="shrink-0 text-[10px] text-muted-foreground">{line.kind}</span
-													>
-												{/if}
-												{@render allocationMoney(line)}
-												{@render allocationMenu(line)}
-											</div>
-										</div>
-										{@render allocationPanel(line, folded)}
-									</article>
-								{:else}
-									<p
-										class="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground"
-									>
-										No allocations yet — add a category allocation below.
-									</p>
-								{/each}
-							</div>
-						{:else}
-							<div class="rounded-lg border border-border">
-								<table class="w-full table-fixed text-sm">
-									<colgroup>
-										<col class="w-[55%]" />
-										<col class="w-[35%]" />
-										<col class="w-[10%]" />
-									</colgroup>
-									<thead
-										class="bg-background text-[10px] tracking-wide text-muted-foreground uppercase"
-									>
-										<tr>
-											<th class="px-3 py-2 text-left font-medium">Category / Allocation</th>
-											<th class="px-3 py-2 text-right font-medium">Amount</th>
-											<th class="px-2 py-2"></th>
-										</tr>
-									</thead>
-									<tbody class="divide-y divide-border">
-										{#each budget.lines as line (line.id)}
-											{@const folded = collapsedLines[line.id] ?? false}
-											<tr>
-												<td class="px-3 py-2">
-													<div class="flex items-center gap-1.5">
-														{@render allocationToggle(line, folded)}
-														<span>{line.category?.name ?? line.kind}</span>
-														{#if line.kind !== 'expense'}
-															<span class="text-[10px] text-muted-foreground">{line.kind}</span>
-														{/if}
-													</div>
-												</td>
-												<td class="px-3 py-2">
-													<div class="flex justify-end">{@render allocationMoney(line)}</div>
-												</td>
-												<td class="px-2 py-2">
-													<div class="flex justify-end">{@render allocationMenu(line)}</div>
-												</td>
-											</tr>
-											{#if line.kind === 'expense'}
-												<tr>
-													<td colspan="3" class="p-0">
-														{@render allocationPanel(line, folded)}
-													</td>
-												</tr>
-											{/if}
-										{:else}
-											<tr>
-												<td colspan="3" class="px-3 py-3 text-xs text-muted-foreground">
-													No allocations yet — add a category allocation below.
-												</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
-						{/if}
-						{#if budgetCanWrite && availableCategories.length > 0}
-							<div class="flex flex-wrap items-center gap-1.5">
-								<span class="text-[11px] text-muted-foreground">Add allocation:</span>
-								{#each availableCategories as category (category.id)}
+								<span class="ml-1 text-muted-foreground"
+									>of {format(budget.plannedIncomeMinor)} planned income</span
+								>
+								{#if unallocatedPreview < 0}
+									<span class="ml-1 text-[10px] text-danger">over-allocated</span>
+								{/if}
+							</p>
+							<div class="relative min-w-0 flex-1 sm:max-w-64">
+								<Search
+									size={13}
+									class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<Input
+									bind:value={budgetQuery}
+									placeholder="Find a category or line"
+									aria-label="Find a category or line"
+									class="h-9 w-full rounded-lg pr-7 pl-7 text-xs"
+								/>
+								{#if budgetQuery}
 									<button
 										type="button"
-										class="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-accent"
-										onclick={() => void addLine(category)}
+										class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
+										aria-label="Clear the budget search"
+										onclick={() => (budgetQuery = '')}><X size={12} /></button
 									>
-										+ {category.name}
-									</button>
-								{/each}
+								{/if}
 							</div>
+							<p class="font-mono text-[11px] text-muted-foreground">
+								{format(budget.allocatedMinor)} planned · {format(budget.spentMinor)} spent
+							</p>
+						</div>
+					{/if}
+
+					{#if budgetAnalysisError}
+						<p class="text-[11px] text-muted-foreground">
+							Category spending unavailable · {budgetAnalysisError}
+						</p>
+					{/if}
+
+					{#if selectedPeriod}
+						{#if budgetLoading}
+							<p class="text-xs text-muted-foreground">Loading budget…</p>
+						{:else if budgetError}
+							<p class="flex flex-wrap items-center gap-2 text-xs text-danger">
+								{budgetError}
+								<button
+									type="button"
+									class="underline underline-offset-2 hover:text-foreground"
+									onclick={() => periodId && void loadBudget(periodId, ++budgetGen)}>Retry</button
+								>
+							</p>
+						{:else if !budget}
+							<p class="text-xs text-muted-foreground">No budget for this period.</p>
+						{:else}
+							{#if budgetNarrow}
+								<div class="flex flex-col gap-2">
+									{#each budgetGroups as group (group.key)}
+										<article class="overflow-hidden rounded-lg border border-border bg-card">
+											<header
+												class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 py-2"
+											>
+												<span class="flex min-w-0 items-center gap-2">
+													<span class="truncate text-sm font-medium">{group.label}</span>
+													<span class="text-[10px] text-muted-foreground"
+														>{group.lines.length} line{group.lines.length === 1 ? '' : 's'}</span
+													>
+												</span>
+												<span class="text-right font-mono text-xs">{format(group.planned)}</span>
+											</header>
+											{#if group.spent !== null}
+												<div class="flex items-center gap-2 border-b border-border px-3 py-2">
+													<ProgressBar
+														value={budgetPct(group.spent, group.planned) ?? 0}
+														label={`${group.label} spend: ${budgetPct(group.spent, group.planned)}%`}
+														tone={(budgetPct(group.spent, group.planned) ?? 0) > 100
+															? 'danger'
+															: 'brand'}
+													/>
+													<span class="shrink-0 font-mono text-[10px] text-muted-foreground"
+														>{format(group.spent)} spent</span
+													>
+												</div>
+											{/if}
+											{#each group.lines as line (line.id)}
+												{@const folded = collapsedLines[line.id] ?? false}
+												<div
+													class="flex flex-col gap-1.5 border-b border-border px-3 py-2.5 last:border-b-0"
+												>
+													<div class="flex items-center gap-2">
+														{@render allocationToggle(line, folded)}
+														<span class="min-w-0 flex-1 truncate text-sm"
+															>{line.category?.name ?? line.kind.replace('_', ' ')}</span
+														>
+														{#if line.kind !== 'expense'}
+															<span class="shrink-0 text-[10px] text-muted-foreground"
+																>{line.kind.replace('_', ' ')}</span
+															>
+														{/if}
+														{@render allocationMoney(line)}
+														{@render allocationMenu(line)}
+													</div>
+													{@render allocationPanel(line, folded)}
+												</div>
+											{/each}
+										</article>
+									{:else}
+										<p
+											class="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground"
+										>
+											{#if budgetQuery}
+												No category or line matches “{budgetQuery.trim()}”.
+											{:else}
+												No allocations yet — add a category allocation below.
+											{/if}
+										</p>
+									{/each}
+								</div>
+							{:else}
+								<div class="overflow-hidden rounded-lg border border-border bg-card">
+									<div
+										class="hidden min-h-10 items-center gap-3 border-b border-border bg-muted/40 px-3 text-[10px] font-medium tracking-wide text-muted-foreground uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
+										role="row"
+									>
+										<span role="columnheader">Category / line</span>
+										<span role="columnheader" class="text-right">Planned</span>
+										<span role="columnheader" class="text-right">Actual</span>
+										<span role="columnheader" class="text-right">Left</span>
+										<span role="columnheader">Progress</span>
+									</div>
+
+									{#each budgetGroups as group (group.key)}
+										{@const pct = budgetPct(group.spent, group.planned)}
+										{@const left = group.spent === null ? null : group.planned - group.spent}
+										<div
+											class="grid items-center gap-3 border-b border-border bg-muted/50 px-3 py-2 lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
+										>
+											<div class="flex min-w-0 items-center gap-2">
+												<span class="truncate text-sm font-medium">{group.label}</span>
+												<span class="text-[10px] text-muted-foreground"
+													>{group.lines.length} line{group.lines.length === 1 ? '' : 's'}</span
+												>
+											</div>
+											<span class="font-mono text-xs lg:text-right">{format(group.planned)}</span>
+											<span class="font-mono text-xs lg:text-right"
+												>{group.spent === null ? '—' : format(group.spent)}</span
+											>
+											<span
+												class="font-mono text-xs lg:text-right"
+												class:text-danger={left !== null && left < 0}
+												>{left === null ? '—' : format(left)}</span
+											>
+											{#if pct === null}
+												<span class="text-[10px] text-muted-foreground"
+													>spending is per category</span
+												>
+											{:else}
+												<div class="flex items-center gap-2">
+													<ProgressBar
+														value={pct}
+														label={`${group.label} spend: ${pct}%`}
+														tone={pct > 100 ? 'danger' : 'brand'}
+													/>
+													<span
+														class="w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground"
+														>{pct}%</span
+													>
+												</div>
+											{/if}
+										</div>
+
+										{#each group.lines as line (line.id)}
+											{@const folded = collapsedLines[line.id] ?? false}
+											<div
+												class="grid items-center gap-3 border-b border-border px-3 py-2 pl-6 lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
+											>
+												<div class="flex min-w-0 items-center gap-1.5">
+													{@render allocationToggle(line, folded)}
+													<span class="min-w-0 flex-1 truncate text-sm"
+														>{line.category?.name ?? line.kind.replace('_', ' ')}</span
+													>
+													{#if line.kind !== 'expense'}
+														<span class="shrink-0 text-[10px] text-muted-foreground"
+															>{line.kind.replace('_', ' ')}</span
+														>
+													{/if}
+												</div>
+												<div class="flex justify-end">{@render allocationMoney(line)}</div>
+												<span class="hidden text-right text-[10px] text-muted-foreground lg:block"
+													>—</span
+												>
+												<span class="hidden text-right text-[10px] text-muted-foreground lg:block"
+													>—</span
+												>
+												<div class="flex items-center justify-end">
+													{@render allocationMenu(line)}
+												</div>
+											</div>
+											{#if line.kind === 'expense'}
+												<div class="border-b border-border">
+													{@render allocationPanel(line, folded)}
+												</div>
+											{/if}
+										{/each}
+									{:else}
+										<div class="px-3 py-4 text-xs text-muted-foreground">
+											{#if budgetQuery}
+												No category or line matches “{budgetQuery.trim()}”.
+											{:else}
+												No allocations yet — add a category allocation below.
+											{/if}
+										</div>
+									{/each}
+
+									<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+										{#if budgetCanWrite}
+											<button
+												type="button"
+												class="inline-flex h-8 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+												aria-expanded={addingLine}
+												onclick={() => (addingLine = !addingLine)}
+											>
+												<Plus size={14} aria-hidden="true" /> Add budget line
+											</button>
+										{/if}
+										<span class="text-[10px] text-muted-foreground">
+											Amounts save on commit · Tab moves down the column
+										</span>
+									</div>
+									{#if addingLine && budgetCanWrite}
+										<div
+											class="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2"
+										>
+											{#if availableCategories.length === 0}
+												<p class="text-[11px] text-muted-foreground">
+													Every category already has a line in this period.
+												</p>
+											{:else}
+												{#each availableCategories as category (category.id)}
+													<button
+														type="button"
+														class="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-accent"
+														onclick={() => void addLine(category)}
+													>
+														+ {category.name}
+													</button>
+												{/each}
+											{/if}
+										</div>
+									{/if}
+
+									<div
+										class="flex flex-wrap items-center justify-between gap-2 bg-muted/70 px-3 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_120px_120px_120px_150px]"
+									>
+										<span class="text-xs font-medium">Total</span>
+										<span class="font-mono text-xs lg:text-right">{format(budgetTotal)}</span>
+										<span class="font-mono text-xs lg:text-right">{format(budgetSpentTotal)}</span>
+										<span
+											class="font-mono text-xs lg:text-right"
+											class:text-danger={budgetTotal - budgetSpentTotal < 0}
+											>{format(budgetTotal - budgetSpentTotal)}</span
+										>
+										<div class="flex items-center gap-2">
+											<ProgressBar
+												value={budgetPct(budgetSpentTotal, budgetTotal) ?? 0}
+												label={`Total spend: ${budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%`}
+												tone={(budgetPct(budgetSpentTotal, budgetTotal) ?? 0) > 100
+													? 'danger'
+													: 'brand'}
+											/>
+											<span
+												class="w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground"
+												>{budgetPct(budgetSpentTotal, budgetTotal) ?? 0}%</span
+											>
+										</div>
+									</div>
+								</div>
+							{/if}
+							<p class="text-[10px] leading-relaxed text-muted-foreground">
+								Copy last period merges the missing lines and keeps every amount that already
+								exists. Plan math is lumen's; the tree renders what the period returns.
+							</p>
 						{/if}
 					{/if}
-				{/if}
+				</div>
+
+				<div class="flex min-w-0 flex-col gap-3" class:hidden={budgetTab !== 'contributions'}>
+					{#if selected.permissions.contributionRead}
+						<Contributions
+							workspace={selected!}
+							workspaces={data.workspaces}
+							plan={selectedPlan}
+							period={selectedPeriod}
+						/>
+					{:else}
+						<p
+							class="rounded-lg border border-dashed border-border px-3 py-3 text-xs text-muted-foreground"
+						>
+							Reading commitments needs <code class="font-mono">finance:contribution.read</code>.
+						</p>
+					{/if}
+				</div>
 			</div>
 
 			{#if effectiveView === 'overview'}

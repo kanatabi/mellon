@@ -1,0 +1,249 @@
+// The Budget frame: the Allocation/Contributions switch, the category groups
+// with their plan-analysis spend, and the client-side finder all run against
+// the real page and the real contribution surface.
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from '$app/state';
+import Fixture from './finance-page-fixture.svelte';
+
+const api = vi.hoisted(() => ({
+	financeOverview: vi.fn(),
+	financePlans: vi.fn(),
+	financePeriods: vi.fn(),
+	financeCategories: vi.fn(),
+	financeBudget: vi.fn(),
+	financePlanAnalysis: vi.fn(),
+	financeExpenses: vi.fn(),
+	financeAccounts: vi.fn(),
+	financeLinks: vi.fn(),
+	financeContributions: vi.fn()
+}));
+
+vi.mock('#lib/api/client.ts', () => {
+	class ApiError extends Error {
+		status = 0;
+	}
+	return {
+		ApiError,
+		errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+		client: api
+	};
+});
+
+const category = {
+	id: 'cat-groceries',
+	planId: 'plan-1',
+	name: 'Groceries',
+	icon: 'shopping-cart',
+	color: '#7C3AED',
+	recurring: true,
+	sortOrder: 0,
+	version: 1
+};
+
+const transport = {
+	...category,
+	id: 'cat-transport',
+	name: 'Transport',
+	color: '#0D9488',
+	sortOrder: 1
+};
+
+const plan = {
+	id: 'plan-1',
+	workspaceId: 'w-family',
+	name: 'Family Monthly',
+	scheduleType: 'recurring',
+	recurrence: 'monthly',
+	startsOn: '2026-12-01',
+	endsOn: null,
+	currency: 'IDR',
+	budgetCopyMode: 'none',
+	targetMinor: null,
+	targetDate: null,
+	status: 'active',
+	version: 1,
+	createdAt: '2026-01-01T00:00:00Z'
+};
+
+const period = {
+	id: 'per-1',
+	planId: 'plan-1',
+	startsOn: '2026-12-01',
+	endsOn: '2026-12-31',
+	plannedIncomeMinor: 8_500_000,
+	version: 1,
+	status: 'current'
+};
+
+const budget = {
+	period,
+	lines: [
+		{
+			id: 'line-1',
+			periodId: period.id,
+			kind: 'expense',
+			categoryId: category.id,
+			accountId: null,
+			amountMinor: 2_000_000,
+			recurring: true,
+			version: 1,
+			category,
+			subItems: [
+				{
+					id: 'sub-1',
+					periodId: period.id,
+					categoryId: category.id,
+					categoryItemId: 'item-1',
+					name: 'Weekly market',
+					amountMinor: 1_400_000,
+					sortOrder: 0,
+					version: 1
+				}
+			]
+		},
+		{
+			id: 'line-2',
+			periodId: period.id,
+			kind: 'expense',
+			categoryId: category.id,
+			accountId: null,
+			amountMinor: 600_000,
+			recurring: true,
+			version: 1,
+			category,
+			subItems: []
+		},
+		{
+			id: 'line-3',
+			periodId: period.id,
+			kind: 'expense',
+			categoryId: transport.id,
+			accountId: null,
+			amountMinor: 1_500_000,
+			recurring: true,
+			version: 1,
+			category: transport,
+			subItems: []
+		}
+	],
+	plannedIncomeMinor: 8_500_000,
+	allocatedMinor: 4_100_000,
+	unallocatedMinor: 4_400_000,
+	spentMinor: 1_800_000,
+	plannedSavingsMinor: 0,
+	fundedMinor: 0,
+	savingsExpectedMinor: 0
+};
+
+const analysis = {
+	planId: plan.id,
+	planName: plan.name,
+	workspaceId: 'w-family',
+	currency: 'IDR',
+	period,
+	accrual: {
+		plannedIncomeMinor: 8_500_000,
+		expenseBudgetMinor: 4_100_000,
+		spentMinor: 1_800_000,
+		budgetRemainingMinor: 2_300_000,
+		allocatedMinor: 4_100_000,
+		unallocatedMinor: 4_400_000,
+		plannedSavingsMinor: 0,
+		fundedMinor: 0,
+		savingsExpectedMinor: 0,
+		debtCommitmentsMinor: 0
+	},
+	cash: {
+		cashAvailableMinor: 0,
+		cardDueMinor: 0,
+		loanDueMinor: 0,
+		debtDueMinor: 0,
+		cashAfterDebtMinor: 0
+	},
+	income: { earnedMinor: 0, memberContributionsMinor: 0 },
+	savings: { fundedMinor: 0, expectedMinor: 0, progressPercent: 0 },
+	categories: [
+		{
+			categoryId: category.id,
+			name: category.name,
+			budgetMinor: 2_600_000,
+			spentMinor: 1_540_000,
+			remainingMinor: 1_060_000,
+			unbudgeted: false
+		},
+		{
+			categoryId: transport.id,
+			name: transport.name,
+			budgetMinor: 1_500_000,
+			spentMinor: 247_000,
+			remainingMinor: 1_253_000,
+			unbudgeted: false
+		}
+	],
+	pace: { dayOfPeriod: 1, daysInPeriod: 31, expectedSpentMinor: 0, varianceMinor: 0 },
+	previous: null,
+	loans: []
+};
+
+beforeEach(() => {
+	for (const fn of Object.values(api)) fn.mockReset();
+	api.financeOverview.mockResolvedValue({ month: '2026-12', plans: [] });
+	api.financePlans.mockResolvedValue([plan]);
+	api.financePeriods.mockResolvedValue([period]);
+	api.financeCategories.mockResolvedValue([category, transport]);
+	api.financeBudget.mockResolvedValue(budget);
+	api.financePlanAnalysis.mockResolvedValue(analysis);
+	api.financeExpenses.mockResolvedValue({ expenses: [], nextCursor: '' });
+	api.financeAccounts.mockResolvedValue([]);
+	api.financeLinks.mockResolvedValue([]);
+	api.financeContributions.mockResolvedValue({ contributions: [], nextCursor: '' });
+	page.url = new URL('http://localhost/finance?view=budget&plan=plan-1&period=per-1');
+});
+
+afterEach(() => {
+	page.url = new URL('http://localhost/');
+});
+
+function renderBudget() {
+	render(Fixture, {
+		planRead: true,
+		planWrite: true,
+		budgetWrite: true,
+		contributionRead: true,
+		contributionWrite: true
+	});
+}
+
+describe('the Finance budget frame', () => {
+	it('groups allocations by category and joins the plan-analysis spend', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+		expect(screen.getAllByText('Groceries').length).toBeGreaterThan(0);
+		expect(screen.getByText('1.540.000')).toBeTruthy();
+		expect(screen.getAllByText('Transport').length).toBeGreaterThan(0);
+		expect(screen.getByText('247.000')).toBeTruthy();
+		expect(screen.getByText('Unallocated')).toBeTruthy();
+	});
+
+	it('filters the tree by category or sub-item name', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+		const finder = screen.getByLabelText('Find a category or line') as HTMLInputElement;
+		await fireEvent.input(finder, { target: { value: 'transport' } });
+
+		await waitFor(() => expect(screen.queryByText('Weekly market')).toBeNull());
+		expect(screen.getAllByText('Transport').length).toBeGreaterThan(0);
+		expect(screen.queryByText('Groceries')).toBeNull();
+	});
+
+	it('switches to the Contributions surface without leaving Budget', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+		await fireEvent.click(screen.getByRole('tab', { name: 'Contributions' }));
+
+		expect((await screen.findAllByText('Funded for Family Monthly')).length).toBeGreaterThan(0);
+		expect(screen.getAllByText('Commitments').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('This period').length).toBeGreaterThan(0);
+	});
+});

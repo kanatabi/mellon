@@ -376,3 +376,26 @@ describe('the expenses table', () => {
 		).toBe('true');
 	});
 });
+
+describe('the expenses filters', () => {
+	it('narrows the ledger by category and then by account', async () => {
+		const { container } = renderList();
+		await screen.findAllByText('Weekly groceries');
+
+		await fireEvent.click(screen.getByLabelText('Filter expenses by category'));
+		const transport = await screen.findByRole('option', { name: 'Transport' });
+		await fireEvent.pointerDown(transport);
+		await fireEvent.pointerUp(transport);
+		await fireEvent.click(transport);
+		await waitFor(() => expect(descriptions(container)).toHaveLength(1));
+		expect(descriptions(container)[0]).toContain('Fuel top-up');
+
+		await fireEvent.click(screen.getByLabelText('Filter expenses by account'));
+		const wallet = await screen.findByRole('option', { name: 'Wallet' });
+		await fireEvent.pointerDown(wallet);
+		await fireEvent.pointerUp(wallet);
+		await fireEvent.click(wallet);
+		await waitFor(() => expect(descriptions(container)).toHaveLength(1));
+		expect(descriptions(container)[0]).toContain('Fuel top-up');
+	});
+});

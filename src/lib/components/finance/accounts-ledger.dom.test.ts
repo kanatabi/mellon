@@ -628,3 +628,37 @@ describe('the ledger entry dialog seed', () => {
 		expect(within(dialog).getByLabelText('Interest amount')).toBeTruthy();
 	});
 });
+
+describe('the accounts grouping and filter', () => {
+	it('groups the ledger by account and clears the group to one flat list', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		expect(screen.getByText('Account · Main bank')).toBeTruthy();
+
+		await fireEvent.click(screen.getByLabelText('Group ledger by'));
+		const none = await screen.findByRole('option', { name: 'None' });
+		await fireEvent.pointerDown(none);
+		await fireEvent.pointerUp(none);
+		await fireEvent.click(none);
+
+		await waitFor(() => expect(screen.queryByText('Account · Main bank')).toBeNull());
+		expect(screen.getByText(/one flat list across accounts/)).toBeTruthy();
+	});
+
+	it('filters the ledger from a card and restores it with Clear filter', async () => {
+		render(AccountsLedger, {
+			props: { workspace: workspace({ workspaceManage: true }) }
+		});
+
+		await screen.findByText('Main bank');
+		await fireEvent.click(screen.getByRole('button', { name: 'Filter ledger by Main bank' }));
+		expect(screen.getByText(/filtered/)).toBeTruthy();
+		expect(screen.getByText('Monthly salary')).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+		await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear filter' })).toBeNull());
+	});
+});
