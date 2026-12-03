@@ -482,20 +482,22 @@ mid-rail.
 **Topbar page context + in-page path crumb** (owner QA call 2026-12-03,
 supersedes the empty-desktop-left-zone half of the 2026-11-17 call): the
 desktop left zone carries the frames' exact trail — `Content / Photos`,
-`Tasks / Family`, `Finance / Family`, `Vault`, `Vault / lumen / production`,
-`Dashboard`. Section slugs appear only where a frame shows one (Content, Admin,
-Settings); the rail's `Tools` and `Control plane` group labels are never topbar
-copy. The segment that IS the page carries the ink emphasis and
-`aria-current="page"`; trailing project/workspace/app/env context stays muted.
-It is context, never a second title: no h1 is repeated, no request is added, and
-an absent label is omitted rather than faked. Below `lg` the left zone stays the
-brand mark's home, and the ⌘K field stays dead-center via the three-zone grid.
+`Tasks / Family`, `Finance / Family`, `Vault`, `Dashboard`. Section slugs
+appear only where a frame shows one (Content, Admin, Settings); the rail's
+`Tools` and `Control plane` group labels are never topbar copy. The LEAD
+segment carries the ink emphasis (the frames print `Content`, `Admin`,
+`Settings`, `Tasks` in ink); the page segment carries `aria-current="page"`
+even when it is muted (`Photos`, `Users`, `Profile`), and trailing
+project/workspace context stays muted. It is context, never a second title: no
+h1 is repeated, no request is added, and an absent label is omitted rather than
+faked. Below `lg` the left zone stays the brand mark's home, and the ⌘K field
+stays dead-center via the three-zone grid.
 
 The same path is never shown twice. Finance has no in-page workspace crumb (the
-topbar names it); Vault Values keeps an in-page `app / env` crumb while the
-topbar stays `Vault`; Vault Compare moves the whole trail to the topbar
-(`Vault / app / env`) and renders no in-page path; Browse names `Vault` in the
-topbar and keeps only its app filter.
+topbar names it); Vault Browse, Values and Compare keep the topbar to `Vault`.
+Values and Compare each render the in-page `app / env` picker, and every tab
+href preserves the live `app`/`env` query, so Compare → Values → Compare keeps
+its path. Browse keeps only its app filter.
 
 Only SUB-pages carry an in-page parent crumb,
 rendered above the title block and naming only the PARENT (the title itself is

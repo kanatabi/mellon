@@ -54,18 +54,9 @@
 	const pageDataChild = $derived.by((): string[] => {
 		const data = page.data as
 			| {
-					app?: unknown;
-					env?: unknown;
 					workspaces?: Array<{ name?: unknown }>;
 			  }
 			| undefined;
-		// Compare carries the full trail in the topbar (`Vault / app / env`);
-		// Values keeps it in-page and Browse has no selected path.
-		if (pathname === '/configs/compare' || pathname.startsWith('/configs/compare/')) {
-			return [data?.app, data?.env].filter(
-				(value): value is string => typeof value === 'string' && value !== ''
-			);
-		}
 		if (pathname === '/finance' || pathname.startsWith('/finance/')) {
 			const name = data?.workspaces?.[0]?.name;
 			return typeof name === 'string' && name !== '' ? [name] : [];
@@ -253,7 +244,7 @@
 		     truncate siblings). The frame's field: 40px tall, 8px radius,
 		     magnifier + "Search or jump to…" + the ⌘K keycap. The LEFT zone
 		     carries the page context the frames show (`Content / Photos`,
-		     `Tasks / Family`, `Vault / lumen / production`) on desktop; below
+		     `Tasks / Family`, `Vault`) on desktop; below
 		     lg it stays the brand mark, and the dock's More slot owns
 		     navigation (DESIGN-PORTAL §5.3). -->
 		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
@@ -286,7 +277,7 @@
 							<span
 								data-slot="topbar-crumb-part"
 								aria-current={segment.current ? 'page' : undefined}
-								class="min-w-0 truncate {segment.current
+								class="min-w-0 truncate {index === 0
 									? 'font-medium text-foreground'
 									: 'text-muted-foreground'}"
 							>

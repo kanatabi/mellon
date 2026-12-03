@@ -2,9 +2,9 @@
 // links under one layout, active by pathname, and every direct route still
 // renders its own page. The fixture mounts the REAL layout around the REAL
 // page for the current `$app/state` URL — the seam the tab logic lives on.
-// The shared header carries Values' in-page `app / env` crumb; Compare's trail
-// lives in the topbar instead, so Compare renders no in-page path. A selection
-// writes the URL and never invents a path.
+// The shared header carries the in-page `app / env` crumb and pickers on
+// Values AND Compare (the topbar owns `Vault`). A selection writes the URL and
+// never invents a path; every tab preserves the live app/env query.
 import { render, within, fireEvent, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
@@ -90,13 +90,66 @@ describe('the Vault surface', () => {
 		expect(nav?.textContent).toContain('pinned v13');
 	});
 
-	it('renders no in-page path crumb on Compare (the topbar owns the trail)', () => {
+	it('keeps the app / env picker on Compare (the topbar owns only Vault)', () => {
 		page.url = new URL('http://localhost/configs/compare');
 		const { container } = render(Fixture);
 
-		expect(crumb(container)).toBeNull();
-		expect(within(container).queryByRole('combobox', { name: 'App namespace' })).toBeNull();
-		expect(within(container).queryByRole('combobox', { name: 'Environment' })).toBeNull();
+		const nav = crumb(container);
+		expect(nav).toBeTruthy();
+		expect(nav?.textContent?.trim().startsWith('lumen')).toBe(true);
+		expect(within(nav as HTMLElement).queryByRole('link', { name: 'Vault' })).toBeNull();
+		expect(
+			within(nav as HTMLElement).getByRole('combobox', { name: 'App namespace' })
+		).toBeTruthy();
+		expect(within(nav as HTMLElement).getByRole('combobox', { name: 'Environment' })).toBeTruthy();
+	});
+
+	it('navigates with both params when Compare changes app or env', async () => {
+		page.url = new URL('http://localhost/configs/compare');
+		const { container } = render(Fixture);
+
+		const appTrigger = within(crumb(container) as HTMLElement).getAllByRole('combobox')[0];
+		await fireEvent.click(appTrigger);
+		const appOption = await waitFor(() =>
+			within(document.body).getByRole('option', { name: 'earendil' })
+		);
+		await fireEvent.pointerDown(appOption, { pointerType: 'mouse' });
+		await fireEvent.pointerUp(appOption, { pointerType: 'mouse' });
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/configs/compare?app=earendil&env=production')
+		);
+
+		goto.mockReset();
+		const envTrigger = within(crumb(container) as HTMLElement).getAllByRole('combobox')[1];
+		await fireEvent.click(envTrigger);
+		const envOption = await waitFor(() =>
+			within(document.body).getByRole('option', { name: 'staging' })
+		);
+		await fireEvent.pointerDown(envOption, { pointerType: 'mouse' });
+		await fireEvent.pointerUp(envOption, { pointerType: 'mouse' });
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/configs/compare?app=lumen&env=staging')
+		);
+	});
+
+	it('keeps the live app / env on every tab href', () => {
+		page.url = new URL('http://localhost/configs/compare?app=lumen&env=staging');
+		const { container } = render(Fixture);
+
+		expect(tabs(container).map((a) => a.getAttribute('href'))).toEqual([
+			'/configs?app=lumen&env=staging',
+			'/configs/vault?app=lumen&env=staging',
+			'/configs/compare?app=lumen&env=staging'
+		]);
+	});
+
+	it('carries the loaded default path from Values into the Compare tab', () => {
+		page.url = new URL('http://localhost/configs/vault');
+		const { container } = render(Fixture);
+
+		expect(tabs(container)[2].getAttribute('href')).toBe(
+			'/configs/compare?app=lumen&env=production'
+		);
 	});
 
 	it('writes an app selection into the current surface URL', async () => {
@@ -158,22 +211,22 @@ describe('the Vault surface', () => {
 		const { container, getByRole } = render(Fixture);
 
 		// one shared surface header, then the page's own descriptive heading.
-		// Values' header starts at app/env (the topbar owns `Vault`); Browse and
-		// Compare carry no in-page path. The tab nav names the surface.
+		// Values and Compare start their header at app/env (the topbar owns
+		// `Vault`); Browse carries no in-page path. The tab nav names the surface.
 		expect(container.querySelector('nav[aria-label="Vault sections"]')).toBeTruthy();
-		if (path === '/configs/vault') {
-			expect(crumb(container)?.textContent).toContain('lumen');
-		} else {
+		if (path === '/configs') {
 			expect(crumb(container)).toBeNull();
+		} else {
+			expect(crumb(container)?.textContent).toContain('lumen');
 		}
 		expect(getByRole('heading', { level: 1, name: heading })).toBeTruthy();
 	});
 
-	it('keeps the Compare direct route full: pair and diff table', () => {
+	it('keeps the Compare direct route full: crumb, pair and diff table', () => {
 		page.url = new URL('http://localhost/configs/compare');
 		const { container, getByRole } = render(Fixture);
 
-		expect(crumb(container)).toBeNull();
+		expect(crumb(container)).toBeTruthy();
 		expect(getByRole('combobox', { name: 'From version' }).textContent).toContain('v13');
 		expect(getByRole('combobox', { name: 'To version' }).textContent).toContain('v14');
 		expect(getByRole('button', { name: 'Swap versions' })).toBeTruthy();

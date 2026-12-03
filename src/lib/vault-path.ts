@@ -1,7 +1,7 @@
 /**
  * The Vault path crumb's pure arithmetic (DESIGN-PORTAL §4.4): the shared
- * header renders `Vault / app / env` for Values and Compare, and a selection
- * stays on the surface it was made on. The page loads already resolve the
+ * header renders `app / env` for Values and Compare (the topbar owns `Vault`),
+ * and a selection stays on the surface it was made on. The page loads already resolve the
  * URL's default (or the first granted path), so this module never invents an
  * app or env the server did not hand back.
  */

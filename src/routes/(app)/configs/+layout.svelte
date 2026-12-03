@@ -13,13 +13,12 @@
 	 * link — direct routes and palette doors keep working; the rail's Vault
 	 * door stays `/configs` and is active on all three paths (destinations.ts).
 	 *
-	 * The frames split the path between the two surfaces: Values keeps an
-	 * in-page `app / env` crumb, while Compare puts the whole trail in the
-	 * topbar (`Vault / app / env`) and renders none in-page. Browse names the
-	 * surface only in the topbar and keeps its app filter. The pages' loads
-	 * already resolved the URL — or the first granted path — so the crumb
-	 * renders the loaded default and a selection only writes the URL; it never
-	 * invents a path.
+	 * Values and Compare both keep the in-page `app / env` crumb (the topbar
+	 * owns `Vault`); Browse names the surface only in the topbar and keeps its
+	 * app filter. Every tab preserves the live `app`/`env` query, so the
+	 * Compare ↔ Values hop keeps its path. The pages' loads already resolved
+	 * the URL — or the first granted path — so the crumb renders the loaded
+	 * default and a selection only writes the URL; it never invents a path.
 	 */
 	interface Props {
 		children: Snippet;
@@ -57,25 +56,44 @@
 	const envs = $derived(orderEnvs(apps.find((a) => a.app === app)?.envs ?? []));
 	const pinnedVersion = $derived(meta?.pinnedVersion ?? null);
 	const cas = $derived(meta?.currentVersion ?? 0);
-	// Only Values shows an in-page path crumb, and it names just `app / env`
-	// (the frames). The topbar owns `Vault` there. Compare carries the whole
-	// trail in the topbar instead (`Vault / app / env`), so it renders no
-	// in-page path; Browse has no selected path, only its app filter.
+	// Values and Compare both show the in-page path crumb, naming just
+	// `app / env` (the topbar owns `Vault`). Browse has no selected path, only
+	// its app filter.
 	const showPath = $derived(
-		apps.length > 0 && app !== '' && env !== '' && pathname.startsWith('/configs/vault')
+		apps.length > 0 &&
+			app !== '' &&
+			env !== '' &&
+			(pathname.startsWith('/configs/vault') || pathname.startsWith('/configs/compare'))
 	);
 
 	const selectPath = (nextApp: string, nextEnv: string) => {
 		void goto(vaultPathHref(pathname, nextApp, nextEnv));
+	};
+
+	// Every tab keeps the live path: a Compare → Values hop (or back) must not
+	// silently fall to the first granted app/env. The URL is the first truth
+	// (a direct /configs/vault reads the loaded default from page.data), so a
+	// Browse visit between the two also keeps it.
+	const activeApp = $derived(
+		page.url.searchParams.get('app') ?? (typeof page.data?.app === 'string' ? page.data.app : '')
+	);
+	const activeEnv = $derived(
+		page.url.searchParams.get('env') ?? (typeof page.data?.env === 'string' ? page.data.env : '')
+	);
+	const tabHref = (href: string): string => {
+		const params: string[] = [];
+		if (activeApp) params.push(`app=${encodeURIComponent(activeApp)}`);
+		if (activeEnv) params.push(`env=${encodeURIComponent(activeEnv)}`);
+		return params.length ? `${href}?${params.join('&')}` : href;
 	};
 </script>
 
 <div class="flex min-w-0 flex-col gap-4">
 	<header class="flex min-w-0 flex-col gap-2">
 		{#if showPath}
-			<!-- Values keeps the frame's in-page path: app / env, the env carrying
-			     the pin lock. `Vault` stays in the topbar, so it is not repeated
-			     here; Compare renders no in-page path at all. -->
+			<!-- Values and Compare keep the frame's in-page path: app / env, the
+			     env carrying the pin lock, plus the real pickers. `Vault` stays
+			     in the topbar, so it is not repeated here. -->
 			<nav
 				data-slot="vault-breadcrumb"
 				class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs"
@@ -104,7 +122,7 @@
 			{#each tabs as tab (tab.href)}
 				{@const current = isActive(tab)}
 				<a
-					href={tab.href}
+					href={tabHref(tab.href)}
 					aria-current={current ? 'page' : undefined}
 					class="relative flex h-10 shrink-0 items-center px-1 text-[13px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none {current
 						? 'text-foreground after:bg-foreground'

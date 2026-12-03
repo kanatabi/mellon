@@ -9,7 +9,7 @@ import { DESTINATION_GROUPS } from './destinations.ts';
  *   `/finance`         → Finance / Family (selected workspace)
  *   `/configs`         → Vault
  *   `/configs/vault`   → Vault            (the in-page crumb owns app/env)
- *   `/configs/compare` → Vault / lumen / production
+ *   `/configs/compare` → Vault            (the in-page crumb owns app/env)
  *   `/`                → Dashboard
  *
  * There is NO `Tools /` or `Control plane /` prefix: those are rail group
@@ -17,15 +17,16 @@ import { DESTINATION_GROUPS } from './destinations.ts';
  * Settings keeps `Settings / <page>`.
  *
  * The trail is CONTEXT, not a second h1: no page title is repeated and no
- * router is re-derived. `current` marks the segment that IS the page (it
- * carries `aria-current="page"` and the ink emphasis); trailing context
- * (project, workspace, app/env) stays muted.
+ * router is re-derived. The LEAD segment carries the ink emphasis (the frames
+ * print `Content`, `Admin`, `Settings`, `Tasks`… in ink); `current` marks the
+ * segment that IS the page for `aria-current="page"` (Photos, Users, Profile).
+ * Trailing context (project, workspace, app/env) stays muted.
  */
-const CHILD_ROUTES = ['/tasks', '/finance', '/configs/compare'] as const;
+const CHILD_ROUTES = ['/tasks', '/finance'] as const;
 
 export interface CrumbSegment {
 	label: string;
-	/** The page itself — ink emphasis + `aria-current="page"`. */
+	/** The page itself — `aria-current="page"` (the LEAD owns the ink). */
 	current: boolean;
 }
 
@@ -107,14 +108,9 @@ export function topbarCrumb(pathname: string, child: readonly string[] = []): Cr
 	if (path === '/') return [{ label: 'Dashboard', current: true }];
 	if (under(path, '/settings')) return settingsCrumb(path);
 
-	// The Vault surface is one door. Browse and Values keep the topbar to
-	// `Vault`; their path lives in the page (Browse's filter / Values' crumb).
-	// Compare puts the whole trail in the topbar and carries no in-page crumb.
-	if (under(path, '/configs/compare')) {
-		const trail: CrumbSegment[] = [{ label: 'Vault', current: true }];
-		trail.push(...cleanChild(child).map((label) => ({ label, current: false })));
-		return trail;
-	}
+	// The Vault surface is one door. Browse, Values and Compare all keep the
+	// topbar to `Vault`; the selected path lives in-page (Values and Compare
+	// render the app/env picker, Browse its app filter).
 	if (under(path, '/configs')) return [{ label: 'Vault', current: true }];
 
 	const route = ROUTES.filter((candidate) => under(path, candidate.prefix)).sort(

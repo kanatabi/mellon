@@ -36,11 +36,7 @@ describe('the topbar crumb mapping', () => {
 			{ label: 'Family', current: false }
 		]);
 		const vault = topbarCrumb('/configs/compare', ['lumen', 'production']);
-		expect(vault).toEqual([
-			{ label: 'Vault', current: true },
-			{ label: 'lumen', current: false },
-			{ label: 'production', current: false }
-		]);
+		expect(vault).toEqual([{ label: 'Vault', current: true }]);
 	});
 
 	it('drops the rail-group prefixes the frames do not show', () => {
@@ -70,13 +66,9 @@ describe('the topbar crumb mapping', () => {
 		expect(labels(topbarCrumb('/settings/themes/edit/abc'))).toEqual(['Settings', 'Theme editor']);
 	});
 
-	it('appends app/env only on Compare, where the topbar owns the trail', () => {
-		expect(labels(topbarCrumb('/configs/compare', ['lumen', 'production']))).toEqual([
-			'Vault',
-			'lumen',
-			'production'
-		]);
-		// Values keeps its path in-page; Browse has no selected path.
+	it('keeps Vault alone on every surface; the path lives in-page', () => {
+		// Values and Compare render the app/env picker in the page header.
+		expect(labels(topbarCrumb('/configs/compare', ['lumen', 'production']))).toEqual(['Vault']);
 		expect(labels(topbarCrumb('/configs/vault', ['lumen', 'production']))).toEqual(['Vault']);
 		expect(labels(topbarCrumb('/configs', ['lumen', 'production']))).toEqual(['Vault']);
 	});
@@ -89,7 +81,7 @@ describe('the topbar crumb mapping', () => {
 
 	it('drops empty child labels instead of painting blanks', () => {
 		expect(labels(topbarCrumb('/tasks', ['', '  ']))).toEqual(['Tasks']);
-		expect(labels(topbarCrumb('/configs/compare', ['lumen', '']))).toEqual(['Vault', 'lumen']);
+		expect(labels(topbarCrumb('/configs/compare', ['lumen', '']))).toEqual(['Vault']);
 	});
 
 	it('invents nothing for an unknown route', () => {

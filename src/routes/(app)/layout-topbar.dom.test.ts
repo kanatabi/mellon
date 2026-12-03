@@ -107,13 +107,14 @@ describe('the topbar page context', () => {
 		expect(classTokens(crumb as Element)).toContain('lg:flex');
 		expect(crumb?.getAttribute('aria-label')).toBe('Page context');
 
-		// the PAGE is current and ink; the section stays quiet context
+		// the LEAD is ink; the PAGE is current but muted (the frames)
 		const current = currentPart(container);
 		expect(current?.textContent?.trim()).toBe('Photos');
-		expect(classTokens(current as Element)).toContain('text-foreground');
-		expect(classTokens(current as Element)).toContain('font-medium');
-		const section = crumb?.querySelector('[data-slot="topbar-crumb-part"]') as HTMLElement;
-		expect(classTokens(section)).toContain('text-muted-foreground');
+		expect(classTokens(current as Element)).toContain('text-muted-foreground');
+		const lead = crumb?.querySelector('[data-slot="topbar-crumb-part"]') as HTMLElement;
+		expect(lead.textContent?.trim()).toBe('Content');
+		expect(classTokens(lead)).toContain('text-foreground');
+		expect(classTokens(lead)).toContain('font-medium');
 
 		// mobile still leads with the brand mark
 		const brand = container.querySelector('[data-slot="topbar-brand"]');
@@ -154,18 +155,26 @@ describe('the topbar page context', () => {
 		expect(currentPart(container)?.textContent?.trim()).toBe('Finance');
 	});
 
-	it('keeps Vault alone on Browse and Values, full trail on Compare', () => {
-		page.url = new URL('http://localhost/configs/vault');
-		(page as unknown as { data: unknown }).data = { app: 'lumen', env: 'production' };
-		const values = render(Fixture);
-		expect(crumbParts(values.container)).toEqual(['Vault']);
-		expect(currentPart(values.container)?.textContent?.trim()).toBe('Vault');
-		values.unmount();
+	it('keeps Vault alone on Browse, Values and Compare', () => {
+		for (const path of ['/configs', '/configs/vault', '/configs/compare']) {
+			page.url = new URL(`http://localhost${path}`);
+			(page as unknown as { data: unknown }).data = { app: 'lumen', env: 'production' };
+			const view = render(Fixture);
+			expect(crumbParts(view.container)).toEqual(['Vault']);
+			expect(currentPart(view.container)?.textContent?.trim()).toBe('Vault');
+			view.unmount();
+		}
+	});
 
-		page.url = new URL('http://localhost/configs/compare');
-		const compare = render(Fixture);
-		expect(crumbParts(compare.container)).toEqual(['Vault', 'lumen', 'production']);
-		expect(currentPart(compare.container)?.textContent?.trim()).toBe('Vault');
+	it('keeps the lead ink on Settings / Profile while Profile is current', () => {
+		page.url = new URL('http://localhost/settings/profile');
+		const { container } = render(Fixture);
+
+		const parts = [...container.querySelectorAll<HTMLElement>('[data-slot="topbar-crumb-part"]')];
+		expect(parts.map((part) => part.textContent?.trim())).toEqual(['Settings', 'Profile']);
+		expect(classTokens(parts[0])).toContain('text-foreground');
+		expect(classTokens(parts[1])).toContain('text-muted-foreground');
+		expect(currentPart(container)?.textContent?.trim()).toBe('Profile');
 	});
 
 	it('shows no crumb for an unknown route', () => {
