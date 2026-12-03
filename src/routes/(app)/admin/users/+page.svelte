@@ -376,15 +376,18 @@
 							>
 								{#if named}
 									<span class="min-w-0 truncate">{user.name}</span>
-									{#if user.email}
-										<span class="shrink-0" aria-hidden="true">·</span>
-									{/if}
 								{/if}
 								{#if user.email}
-									<span
-										class="min-w-0 truncate font-mono text-[10px] text-muted-foreground/70 max-lg:hidden"
-										>{user.email}</span
-									>
+									<!-- the dot rides the email group so <=lg hides both
+									     (the mobile span supplies its own single separator) -->
+									<span class="flex min-w-0 items-baseline gap-1.5 max-lg:hidden">
+										{#if named}
+											<span class="shrink-0" aria-hidden="true">·</span>
+										{/if}
+										<span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground/70"
+											>{user.email}</span
+										>
+									</span>
 								{/if}
 								<span class="shrink-0 text-[11px] lg:hidden">
 									{named ? '· ' : ''}{scopeLabel(user)}

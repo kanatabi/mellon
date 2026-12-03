@@ -111,6 +111,46 @@ describe('the users roster', () => {
 		expect(classes(faiz)).toContain('bg-accent');
 	});
 
+	it('keeps exactly one separator in the secondary line at both breakpoints', () => {
+		render(Fixture);
+		const secondaryLine = (username: string) => {
+			const cell = within(rowOf(username)).getAllByRole('cell')[0]!;
+			return (cell.querySelector('.flex-col') as HTMLElement).children[1] as HTMLElement;
+		};
+		// Tailwind does not run in happy-dom, so read the breakpoint contract:
+		// drop what the breakpoint hides, then compare the remaining text.
+		const visibleText = (line: HTMLElement, mode: 'lg' | 'max-lg') => {
+			const clone = line.cloneNode(true) as HTMLElement;
+			// lg hides `lg:hidden`; <=lg hides `max-lg:hidden` — one token each
+			const hiddenTokens = mode === 'lg' ? ['lg:hidden'] : ['max-lg:hidden'];
+			for (const el of [...clone.querySelectorAll('*')]) {
+				const tokens = (el.getAttribute('class') ?? '').split(/\s+/);
+				if (tokens.some((token) => hiddenTokens.includes(token))) el.remove();
+			}
+			return clone.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+		};
+		const dots = (text: string) => (text.match(/·/g) ?? []).length;
+
+		// lg keeps name · email; the scope count lives in its own column there
+		expect(visibleText(secondaryLine('faiz'), 'lg')).toBe('Faiz · faiz@family.local');
+		expect(visibleText(secondaryLine('gofar'), 'lg')).toBe('Gofar · gofar@gofar.id');
+		expect(visibleText(secondaryLine('nadia'), 'lg')).toBe('Nadia');
+
+		// <=lg folds the scope count in and hides the email WITH its dot, so the
+		// line never doubles the separator (`Faiz · · 4 scopes`)
+		expect(visibleText(secondaryLine('faiz'), 'max-lg')).toBe('Faiz · 4 scopes');
+		expect(visibleText(secondaryLine('gofar'), 'max-lg')).toBe('Gofar · 3 scopes');
+		expect(visibleText(secondaryLine('nadia'), 'max-lg')).toBe('Nadia · 2 scopes');
+		expect(visibleText(secondaryLine('rifqi'), 'max-lg')).toBe('1 scope');
+
+		for (const name of ['faiz', 'gofar', 'nadia', 'rifqi']) {
+			const line = secondaryLine(name);
+			for (const mode of ['lg', 'max-lg'] as const) {
+				expect(dots(visibleText(line, mode))).toBeLessThanOrEqual(1);
+			}
+		}
+	});
+
 	it('reads the real account states: active, temp password, disabled', () => {
 		const { unmount } = render(Fixture);
 		expect(within(rowOf('rifqi')).getByText('Temp password')).toBeTruthy();
