@@ -4,6 +4,7 @@
 		ArrowLeft,
 		ClipboardCopy,
 		Download,
+		EllipsisVertical,
 		FileCog,
 		FileText,
 		ImagePlus,
@@ -830,10 +831,19 @@ flowchart LR
 	}
 
 	async function exportPdf() {
-		// Prefer the LIVE pane (mermaid SVGs already hydrated inside it); fall
-		// back to a fresh render for preview-off exports.
-		const body =
-			showPreview && html && previewEl ? previewEl.innerHTML : (await preview(draft.content)).html;
+		// The artifact is the ARTICLE BODY, never the pane's shell: the live
+		// pane is cloned and its preview header (eyebrow, headline, dek, tags)
+		// is removed, so the markdown body's own H1 is the only title. The
+		// fallback renders the same body from the wire, so Write-only and
+		// Preview-only exports print identically (mermaid SVGs are the only
+		// difference the live clone buys).
+		const liveBody = (() => {
+			if (!previewLive || !html || !previewEl) return null;
+			const clone = previewEl.cloneNode(true) as HTMLElement;
+			clone.querySelector('[data-region="preview-article"]')?.remove();
+			return clone.innerHTML;
+		})();
+		const body = liveBody ?? (await preview(draft.content)).html;
 		const safeTitle = (draft.title || 'Untitled').replace(
 			/[&<>"]/g,
 			(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string
@@ -1105,6 +1115,14 @@ flowchart LR
 		year: 'numeric'
 	});
 	const fmtDay = (iso: string | null) => (iso ? fmtDate.format(new Date(iso)) : '—');
+	// The editorial date is a CALENDAR date (`yyyy-mm-dd`), not an instant:
+	// `new Date('2026-12-01')` is UTC midnight and slips to 30 Nov west of
+	// UTC. Build the local date explicitly, the same reading DatePicker uses,
+	// so SSR and the hydrated client agree at every offset.
+	const fmtCalendarDate = (iso: string) => {
+		const [y, m, d] = iso.split('-').map(Number);
+		return y && m && d ? fmtDate.format(new Date(y, m - 1, d, 12)) : '—';
+	};
 	const fmtTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 	// Page-shell readouts (DESIGN-PORTAL §5.4 compose head and pane bars).
@@ -1210,12 +1228,12 @@ flowchart LR
 			data-region="compose-actions"
 			class="flex flex-wrap items-center justify-end gap-2 @max-[42.99rem]/editor:hidden"
 		>
-			{@render syncToggle('hidden @min-[64rem]/editor:flex')}
-			{@render wrapToggle('hidden @min-[64rem]/editor:flex')}
-			{@render imageTrigger('hidden @min-[64rem]/editor:flex')}
+			{@render syncToggle('hidden @min-[43rem]/editor:flex')}
+			{@render wrapToggle('hidden @min-[43rem]/editor:flex')}
+			{@render imageTrigger('hidden @min-[43rem]/editor:flex')}
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
 			<div
-				class="flex w-fit rounded-lg border border-border bg-muted p-0.5"
+				class="hidden w-fit rounded-lg border border-border bg-muted p-0.5 lg:flex"
 				role="toolbar"
 				aria-label="Editor layout"
 				onkeydown={(e) => {
@@ -1233,7 +1251,7 @@ flowchart LR
 						type="button"
 						aria-pressed={paneMode === item.id}
 						onclick={() => setPaneMode(item.id as 'write' | 'split' | 'preview')}
-						class="flex h-8 items-center rounded-md px-3 text-xs transition-colors {paneMode ===
+						class="touch-target flex h-8 items-center rounded-md px-3 text-xs transition-colors {paneMode ===
 						item.id
 							? 'bg-card font-medium text-foreground ring-1 ring-border'
 							: 'text-muted-foreground hover:text-foreground'}"
@@ -1246,7 +1264,7 @@ flowchart LR
 				type="button"
 				disabled={saving}
 				onclick={() => (status === 'published' ? requestSave() : requestPublish())}
-				class="flex h-9 items-center rounded-lg bg-brand px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 xl:hidden"
+				class="touch-target flex h-9 items-center rounded-lg bg-brand px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 lg:hidden"
 			>
 				{status === 'published' ? 'Save Post' : 'Publish'}
 			</button>
@@ -1257,9 +1275,9 @@ flowchart LR
 				aria-expanded={railSheet}
 				aria-label="Open post settings"
 				title="Post settings"
-				class="touch-target flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden"
+				class="touch-target flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"
 			>
-				<FileCog class="size-[18px]" strokeWidth={1.75} />
+				<EllipsisVertical class="size-[18px]" strokeWidth={1.75} />
 			</button>
 		</div>
 	</div>
@@ -1298,7 +1316,7 @@ flowchart LR
 				data-region="compose-panes"
 				data-pane-mode={paneMode}
 				class="relative min-h-0 flex-1 transition-[grid-template-columns,gap] duration-200 ease-out @min-[43rem]/editor:grid {previewOnly
-					? '@min-[43rem]/editor:grid-cols-1 @min-[43rem]/editor:gap-0'
+					? '@min-[43rem]/editor:grid-cols-[minmax(0,0fr)_minmax(0,1fr)] @min-[43rem]/editor:gap-0'
 					: paneMode === 'split'
 						? '@min-[43rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[43rem]/editor:gap-5'
 						: '@min-[43rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,0fr)] @min-[43rem]/editor:gap-0'}"
@@ -1307,11 +1325,11 @@ flowchart LR
 					id="pane-write"
 					role="tabpanel"
 					aria-labelledby="tab-write"
+					data-collapsed={previewOnly}
 					onfocusin={() => (editorFocused = true)}
 					onfocusout={() => (editorFocused = false)}
-					class="absolute inset-0 flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-opacity duration-150 @max-[42.99rem]/editor:border-transparent @max-[42.99rem]/editor:bg-transparent @min-[43rem]/editor:static @min-[43rem]/editor:min-h-0 {previewOnly
-						? '@min-[43rem]/editor:hidden'
-						: ''} {editorTab === 'preview'
+					class="absolute inset-0 flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card transition-opacity duration-150 @max-[42.99rem]/editor:border-transparent @max-[42.99rem]/editor:bg-transparent @min-[43rem]/editor:static @min-[43rem]/editor:min-h-0 {editorTab ===
+					'preview'
 						? '@max-[42.99rem]/editor:invisible @max-[42.99rem]/editor:opacity-0'
 						: ''}"
 				>
@@ -1352,10 +1370,9 @@ flowchart LR
 					id="pane-preview"
 					role="tabpanel"
 					aria-labelledby="tab-preview"
-					class="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-150 @min-[43rem]/editor:static {paneMode ===
+					data-collapsed={paneMode === 'write'}
+					class="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-150 @min-[43rem]/editor:static {editorTab ===
 					'write'
-						? '@min-[43rem]/editor:hidden'
-						: ''} {editorTab === 'write'
 						? '@max-[42.99rem]/editor:invisible @max-[42.99rem]/editor:opacity-0'
 						: ''}"
 				>
@@ -1379,9 +1396,9 @@ flowchart LR
 						<!-- The preview reads the compiled post, not just the body:
 					     the date/read-time eyebrow, headline, dek and tags match the
 					     published article frame (§5.4 preview). -->
-						<header class="mb-5 border-b border-border pb-4">
+						<header data-region="preview-article" class="mb-5 border-b border-border pb-4">
 							<p class="font-mono text-[9px] tracking-[0.12em] text-muted-foreground uppercase">
-								{fmtDay(draft.date)} · {readMinutes} min read
+								{fmtCalendarDate(draft.date)} · {readMinutes} min read
 							</p>
 							<p class="mt-2 font-brand text-[28px] leading-9 font-semibold tracking-tight">
 								{draft.title || 'Untitled'}
@@ -1528,10 +1545,10 @@ flowchart LR
 		<!-- Post rail — actions + slug/date/tags/thumbnail + export + timeline.
 	     The header names the whole rail; sections label themselves. The
 	     container animates its width; the content curtains inside it (item #6).
-	     From xl the rail is the settings door; below it the header's settings
+	     From lg the rail is the settings door; below it the header's settings
 	     control opens the same body as the bottom sheet. -->
 		<div
-			class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block {editorRail.collapsed
+			class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block {editorRail.collapsed
 				? 'w-9'
 				: 'w-84'}"
 		>
@@ -1583,11 +1600,11 @@ flowchart LR
 		<button
 			type="button"
 			onclick={() => (pickerMode = 'insert')}
-			class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+			class="{cls} touch-target flex h-8 items-center gap-2 rounded-md border border-border px-3 text-xs text-muted-foreground transition-colors hover:text-foreground"
 			aria-label="Insert image into the post"
 		>
 			<ImagePlus class="size-3.5" />
-			Image
+			<span class="hidden @min-[55rem]/editor:inline">Image</span>
 		</button>
 	{/snippet}
 
@@ -1600,13 +1617,14 @@ flowchart LR
 			type="button"
 			onclick={() => setSyncScroll(!syncScroll)}
 			aria-pressed={syncScroll}
+			aria-label="Sync"
 			title="synced scrolling — the preview follows the editor and back"
-			class="{cls} items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors {syncScroll
+			class="{cls} touch-target flex h-8 items-center gap-2 rounded-md border px-3 text-xs transition-colors {syncScroll
 				? 'border-accent-amber bg-accent-amber/10 text-accent-amber'
 				: 'border-border text-muted-foreground hover:text-foreground'}"
 		>
 			<ArrowLeftRight class="size-3.5" />
-			Sync
+			<span class="hidden @min-[55rem]/editor:inline">Sync</span>
 		</button>
 	{/snippet}
 
@@ -1615,12 +1633,13 @@ flowchart LR
 			type="button"
 			onclick={toggleWrap}
 			aria-pressed={wrapped}
-			class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs transition-colors {wrapped
+			aria-label="Wrap"
+			class="{cls} touch-target flex h-8 items-center gap-2 rounded-md border border-border px-3 text-xs transition-colors {wrapped
 				? 'border-brand bg-accent text-foreground'
 				: 'text-muted-foreground hover:text-foreground'}"
 		>
 			<WrapText class="size-3.5" />
-			Wrap
+			<span class="hidden @min-[55rem]/editor:inline">Wrap</span>
 		</button>
 	{/snippet}
 

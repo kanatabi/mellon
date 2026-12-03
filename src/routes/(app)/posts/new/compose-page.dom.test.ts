@@ -7,8 +7,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { tick } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PostEditor from '#lib/components/PostEditor.svelte';
+import { preview } from '#lib/api/client.ts';
 import { isMobileDockHidden } from '#lib/mobile-dock.ts';
 import type { PostDetailAdmin } from '#lib/api/types.ts';
+
+const previewMock = vi.mocked(preview);
 
 const api = vi.hoisted(() => ({
 	updatePost: vi.fn(),
@@ -56,9 +59,18 @@ async function mount(over: Partial<PostDetailAdmin> = {}) {
 	return result;
 }
 
+async function retitle(value: string) {
+	const title = document.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+	title.value = value;
+	title.dispatchEvent(new Event('input', { bubbles: true }));
+	await tick();
+}
+
 beforeEach(() => {
 	localStorage.clear();
 	for (const fn of Object.values(api)) fn.mockReset();
+	previewMock.mockReset();
+	previewMock.mockImplementation(async () => ({ html: '<p>preview ok</p>', toc: [] }));
 	api.updatePost.mockImplementation(async (_s: string, draft: PostDetailAdmin, rev: number) => ({
 		...seed(),
 		...draft,
@@ -79,6 +91,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 beforeAll(() => {
@@ -114,15 +127,23 @@ describe('the desktop shell (1440)', () => {
 		expect(within(layout).getByRole('button', { name: 'Preview' })).toBeTruthy();
 		expect(within(header).getByRole('button', { name: 'Sync' })).toBeTruthy();
 		expect(within(header).getByRole('button', { name: 'Wrap' })).toBeTruthy();
-		expect(within(header).getByRole('button', { name: 'Publish' })).toBeTruthy();
+		// the rail owns the verb at 1440 (the head band ends at the switch)
+		const rail = container.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+		expect(within(rail).getByRole('button', { name: 'Publish' })).toBeTruthy();
 	});
 
 	it('puts the editor and preview bars on the split grid and reads the preview as the article', async () => {
 		const { container } = await mount();
 		const panes = container.querySelector('[data-region="compose-panes"]') as HTMLElement;
 		expect(panes.getAttribute('data-pane-mode')).toBe('split');
-		expect(panes.className).toContain('@min-[43rem]/editor:grid');
-		expect(panes.className).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
+		expect(
+			(container.querySelector('#pane-write') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
+		expect(
+			(container.querySelector('#pane-preview') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
 
 		const editorBar = container.querySelector('[data-region="editor-bar"]') as HTMLElement;
 		expect(editorBar.textContent).toContain('a-post.md');
@@ -136,12 +157,13 @@ describe('the desktop shell (1440)', () => {
 		const preview = container.querySelector('#pane-preview') as HTMLElement;
 		expect(preview.textContent).toContain('A post');
 		expect(preview.textContent).toContain('sub');
+		// calendar date, not UTC midnight (the TZ blocker): 1 Dec stays 1 Dec
 		expect(preview.textContent).toContain('1 Dec 2026');
 		expect(preview.textContent).toContain('estate');
 		expect(preview.textContent).toContain('infra');
 	});
 
-	it('the Write / Split / Preview switch collapses a pane without unmounting it', async () => {
+	it('the Write / Split / Preview switch collapses a pane to 0fr without unmounting it', async () => {
 		const { container } = await mount();
 		const header = container.querySelector('[data-region="compose-header"]') as HTMLElement;
 		const layout = within(header).getByRole('toolbar', { name: 'Editor layout' });
@@ -150,30 +172,95 @@ describe('the desktop shell (1440)', () => {
 		await tick();
 		const panes = container.querySelector('[data-region="compose-panes"]') as HTMLElement;
 		expect(panes.getAttribute('data-pane-mode')).toBe('preview');
-		expect(panes.className).toContain('grid-cols-1');
-		expect((container.querySelector('#pane-write') as HTMLElement).className).toContain(
-			'@min-[43rem]/editor:hidden'
-		);
+		// the invariant is a 0fr track + a state marker, never display:none
+		expect(panes.className).toContain('grid-cols-[minmax(0,0fr)_minmax(0,1fr)]');
+		expect(
+			(container.querySelector('#pane-write') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('true');
 		// both panes are still in the document; the return trip never remounts
 		expect(container.querySelector('#pane-write')).toBeTruthy();
 		expect(container.querySelector('#pane-preview')).toBeTruthy();
+		expect(
+			(container.querySelector('#pane-preview') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
 
 		await fireEvent.click(within(layout).getByRole('button', { name: 'Write' }));
 		await tick();
 		expect(panes.getAttribute('data-pane-mode')).toBe('write');
-		expect((container.querySelector('#pane-preview') as HTMLElement).className).toContain(
-			'@min-[43rem]/editor:hidden'
+		expect(
+			(container.querySelector('#pane-preview') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('true');
+		expect(
+			(container.querySelector('#pane-write') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
+		expect(container.querySelector('#pane-write')).toBeTruthy();
+		expect(container.querySelector('#pane-preview')).toBeTruthy();
+	});
+
+	it('publishes from the rail primary on desktop through the same gate', async () => {
+		const { container } = await mount();
+		await retitle('Rail publish');
+		const rail = container.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+
+		await fireEvent.click(within(rail).getByRole('button', { name: 'Publish' }));
+		await tick();
+		const dialog = screen.getByRole('alertdialog');
+		expect(dialog.textContent).toContain('Publish changes?');
+
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+		await waitFor(() => expect(api.publishPost).toHaveBeenCalledWith('a-post'));
+	});
+
+	it('exports the article body only, with one title, in every pane mode', async () => {
+		previewMock.mockImplementation(async () => ({
+			html: '<h1>A post</h1><p>body</p>',
+			toc: []
+		}));
+		const { container } = await mount();
+		await waitFor(() =>
+			expect(container.querySelector('#pane-preview .prose')?.textContent).toContain('body')
 		);
+
+		const write = vi.fn();
+		const open = vi.spyOn(window, 'open').mockReturnValue({
+			document: { write, close: vi.fn() },
+			focus: vi.fn(),
+			print: vi.fn()
+		} as unknown as Window);
+
+		const exportBtn = screen.getByRole('button', { name: 'Save as PDF' });
+		await fireEvent.click(exportBtn);
+		await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+		const liveHtml = write.mock.calls[0][0] as string;
+		expect(liveHtml.match(/<h1/g) ?? []).toHaveLength(1);
+		expect(liveHtml).toContain('<p>body</p>');
+		expect(liveHtml).not.toContain('preview-article');
+		expect(liveHtml).not.toContain('1 Dec 2026');
+
+		// Write-only exports the same body from the wire — no pane shell leaks
+		const header = container.querySelector('[data-region="compose-header"]') as HTMLElement;
+		await fireEvent.click(
+			within(within(header).getByRole('toolbar', { name: 'Editor layout' })).getByRole('button', {
+				name: 'Write'
+			})
+		);
+		await fireEvent.click(exportBtn);
+		await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+		const wireHtml = write.mock.calls[1][0] as string;
+		expect(wireHtml.match(/<h1/g) ?? []).toHaveLength(1);
+		expect(wireHtml).toContain('<p>body</p>');
+		expect(wireHtml).not.toContain('preview-article');
+		open.mockRestore();
 	});
 });
 
 describe('the phone shell (390)', () => {
-	it('keeps the 56px compose bar with tabs, word count, settings and the primary verb', async () => {
+	it('keeps the compose bar with tabs, word count, settings and the primary verb', async () => {
 		const { container } = await mount();
 		const bar = container.querySelector('[data-region="compose-bar"]') as HTMLElement;
 		expect(bar).toBeTruthy();
-		// the bar is the phone band; the split takes over from 43rem
-		expect(bar.className).toContain('@min-[43rem]/editor:hidden');
 
 		const tabs = within(bar).getByRole('tablist', { name: 'Editor pane' });
 		expect(within(tabs).getByRole('tab', { name: 'Write' }).getAttribute('aria-selected')).toBe(
@@ -186,6 +273,25 @@ describe('the phone shell (390)', () => {
 
 		// the focus screen contract: the dock stays away on this route
 		expect(isMobileDockHidden('/posts/new')).toBe(true);
+	});
+
+	it('publishes from the phone bar primary through the confirm gate', async () => {
+		const { container } = await mount();
+		await retitle('Phone publish');
+		const bar = container.querySelector('[data-region="compose-bar"]') as HTMLElement;
+
+		await fireEvent.click(within(bar).getByRole('button', { name: 'Publish' }));
+		await tick();
+		const dialog = screen.getByRole('alertdialog');
+		expect(dialog.textContent).toContain('Publish changes?');
+
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+		await waitFor(() => expect(api.publishPost).toHaveBeenCalledWith('a-post'));
+		expect(api.updatePost).toHaveBeenCalledWith(
+			'a-post',
+			expect.objectContaining({ title: 'Phone publish' }),
+			7
+		);
 	});
 
 	it('opens the one settings sheet with the status, metadata and actions', async () => {
@@ -213,32 +319,43 @@ describe('the phone shell (390)', () => {
 });
 
 describe('the tablet shell (768)', () => {
-	it('uses the two-pane split and the header action band, not the phone compose bar', async () => {
+	it('uses the two-pane split, the header verb and kebab, and no layout switch', async () => {
 		const { container } = await mount();
 		const panes = container.querySelector('[data-region="compose-panes"]') as HTMLElement;
-		expect(panes.className).toContain('@min-[43rem]/editor:grid');
-		expect(panes.className).toContain('grid-cols-[minmax(0,1fr)_minmax(0,1fr)]');
+		expect(panes.getAttribute('data-pane-mode')).toBe('split');
+		expect(
+			(container.querySelector('#pane-write') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
+		expect(
+			(container.querySelector('#pane-preview') as HTMLElement).getAttribute('data-collapsed')
+		).toBe('false');
 
 		const header = container.querySelector('[data-region="compose-header"]') as HTMLElement;
-		expect(within(header).getByRole('button', { name: 'Publish' })).toBeTruthy();
+		const publish = within(header).getByRole('button', { name: 'Publish' });
+		expect(publish.className).toContain('h-9'); // 36px visible, per the frame
+		expect(publish.className).toContain('touch-target'); // 44px hit
 		expect(within(header).getByRole('button', { name: 'Open post settings' })).toBeTruthy();
 
-		// the rail is the wide settings home; it is not painted at tablet width
+		// the tablet frame has no Write/Split/Preview switch; the rail arrives at lg
+		const layout = within(header).getByRole('toolbar', { name: 'Editor layout' });
+		expect(layout.className).toContain('hidden');
+		expect(layout.className).toContain('lg:flex');
 		const rail = container.querySelector('[aria-label="Post actions and settings"]') as HTMLElement;
-		expect(rail.closest('div')?.className).toContain('xl:block');
-		const bar = container.querySelector('[data-region="compose-bar"]') as HTMLElement;
-		expect(bar.className).toContain('@min-[43rem]/editor:hidden');
+		expect(rail.closest('div')?.className).toContain('lg:block');
 	});
 });
 
 describe('published state', () => {
-	it('names the state and swaps the primary verb to Save Post', async () => {
+	it('names the state and swaps the rail verb to Save Post', async () => {
 		const { container } = await mount({
 			status: 'published',
 			publishedAt: '2026-11-29T14:02:00Z'
 		});
 		const header = container.querySelector('[data-region="compose-header"]') as HTMLElement;
 		expect(within(header).getByText('Published')).toBeTruthy();
-		expect(within(header).getByRole('button', { name: 'Save Post' })).toBeTruthy();
+		const rail = container.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+		expect(within(rail).getByRole('button', { name: 'Save Post' })).toBeTruthy();
 	});
 });
