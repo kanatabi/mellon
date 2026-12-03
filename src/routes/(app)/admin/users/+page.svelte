@@ -401,42 +401,40 @@
 					class={state.className}
 				/>
 			{:else if column.key === 'since'}
-				<time
-					datetime={user.createdAt}
-					class="font-mono text-xs text-muted-foreground tabular-nums"
+				<time datetime={user.createdAt} class="font-mono text-xs text-muted-foreground tabular-nums"
 					>{fmtDate(user.createdAt)}</time
-					>
-				{:else if column.key === 'manage'}
-					<Button
-						type="button"
-						variant="quiet"
-						class="touch-target py-1.5"
-						data-manage-user={user.username}
-						onclick={(event) => openManage(user.username, event)}
-					>
-						Manage<span class="sr-only"> {user.username}</span>
-					</Button>
-				{/if}
-			{/snippet}
-
-			{#snippet empty()}
-				<EmptyState
-					icon={Users}
-					title="No users yet"
-					description="The roster comes from lumen. Create the first account to grant access."
 				>
-					{#snippet action()}
-						<Button
-							variant="primary"
-							onclick={(event) => {
-								createOrigin = event.currentTarget as HTMLElement;
-								createOpen = true;
-							}}>New user</Button
-						>
-					{/snippet}
-				</EmptyState>
-			{/snippet}
-		</DataTable>
+			{:else if column.key === 'manage'}
+				<Button
+					type="button"
+					variant="quiet"
+					class="touch-target py-1.5"
+					data-manage-user={user.username}
+					onclick={(event) => openManage(user.username, event)}
+				>
+					Manage<span class="sr-only"> {user.username}</span>
+				</Button>
+			{/if}
+		{/snippet}
+
+		{#snippet empty()}
+			<EmptyState
+				icon={Users}
+				title="No users yet"
+				description="The roster comes from lumen. Create the first account to grant access."
+			>
+				{#snippet action()}
+					<Button
+						variant="primary"
+						onclick={(event) => {
+							createOrigin = event.currentTarget as HTMLElement;
+							createOpen = true;
+						}}>New user</Button
+					>
+				{/snippet}
+			</EmptyState>
+		{/snippet}
+	</DataTable>
 
 	{#if manageTarget && manageUser}
 		<Dialog.Root

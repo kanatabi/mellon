@@ -1321,7 +1321,6 @@
 	{/if}
 {/snippet}
 
-
 {#snippet workspaceVisibility()}
 	<span class="text-[10px] text-muted-foreground">Visible to every member</span>
 {/snippet}
