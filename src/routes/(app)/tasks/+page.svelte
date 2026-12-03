@@ -32,6 +32,7 @@
 	import TaskFilters from '#lib/components/tasks/TaskFilters.svelte';
 	import TaskRow from '#lib/components/tasks/TaskRow.svelte';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
+	import { registerTopbarContext } from '#lib/topbar-context.svelte.ts';
 	import { taskCommands } from '#lib/tasks/commands.ts';
 	import { dueDayOffset } from '#lib/tasks/dates.ts';
 	import { tasksSections } from '#lib/sections.svelte.ts';
@@ -108,6 +109,13 @@
 	const tasks = $derived(workspace?.tasks ?? []);
 	const trimmedQuery = $derived(query.trim());
 	const selectedProject = $derived(projects.find((p) => p.id === projectId) ?? null);
+	// The topbar names the project the reader is actually looking at
+	// (`Tasks / Family`, the frame's crumb). The tasks workspace is
+	// client-loaded (no server load), so this registration is the first point
+	// the project exists: first paint is `Tasks`, then the child lands with
+	// the workspace. "All projects" publishes no child — real state, never a
+	// placeholder.
+	registerTopbarContext(() => (selectedProject ? [selectedProject.name] : []));
 	const adminProjectIds = $derived(
 		projects.filter((project) => project.role === 'admin').map((project) => project.id)
 	);

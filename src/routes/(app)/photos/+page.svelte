@@ -453,11 +453,12 @@
 </svelte:head>
 
 <section class="flex h-full min-h-0 gap-4">
-	<div class="flex min-w-0 grow flex-col gap-6">
-		<!-- The controls block owns its rhythm (flex-col gap-4): the b61dead split
-	     made title/search/chips grandchildren of the page's gap-6 — a plain
-	     block stacks with zero margin. gap-4 inside, gap-6 to the rows. -->
-		<div class="flex shrink-0 flex-col gap-4">
+	<div class="flex min-w-0 grow flex-col gap-4">
+		<!-- The controls block owns its rhythm (flex-col gap-3): the b61dead split
+	     made title/search/chips grandchildren of the page's gap-4 — a plain
+	     block stacks with zero margin. The frame's rhythm is 12 inside,
+	     16 to the rows. -->
+		<div class="flex shrink-0 flex-col gap-3">
 			<PageHeader
 				title="Photos"
 				subtitle="Curate the image library: collections, gallery, alt text."
@@ -521,7 +522,7 @@
 					autocomplete="off"
 					aria-label="Search photos"
 					placeholder="search photos: alt text, collections"
-					class="w-full py-2 pr-9 pl-9 text-xs placeholder:text-muted-foreground/60 focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40"
+					class="h-11 w-full py-2 pr-9 pl-9 text-xs placeholder:text-muted-foreground/60 focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40 lg:h-9"
 				/>
 				{#if qInput}
 					<Button

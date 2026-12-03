@@ -484,15 +484,33 @@ edge near-white. Rail footers (clear + notes) own `order:999` — pane order
 starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
-**Page context lives in the topbar; parent hops stay in-page** (owner call
-2026-12-03, superseding the 2026-11-17 "empty left zone"): the desktop topbar's
-left zone carries the section/page crumb (`Content / Photos`, `Tasks / Family`,
-`Vault`) with the lead segment in ink; below `lg` it stays the brand mark. Only
-SUB-pages carry a parent hop, naming only the PARENT (the title itself is the
-current crumb — showing it twice is noise): the post editor and the photo detail
-(`← Photos`) put their **Back** control INLINE with the title row. PARENT pages
-show none. The Secrets page's kv-path line (`kv / <app> / <env> · v<cas>` — a
-record identifier, not wayfinding) stays a muted micro-label above its title.
+======
+**Topbar page context + in-page path crumb** (owner QA call 2026-12-03,
+supersedes the empty-desktop-left-zone half of the 2026-11-17 call): the
+desktop left zone carries the frames' exact trail — `Content / Photos`,
+`Tasks / Family`, `Finance / Family`, `Vault`, `Dashboard`. Section slugs
+appear only where a frame shows one (Content, Admin, Settings); the rail's
+`Tools` and `Control plane` group labels are never topbar copy. The LEAD
+segment carries the ink emphasis (the frames print `Content`, `Admin`,
+`Settings`, `Tasks` in ink); the page segment carries `aria-current="page"`
+even when it is muted (`Photos`, `Users`, `Profile`), and trailing
+project/workspace context stays muted. It is context, never a second title: no
+h1 is repeated, no request is added, and an absent label is omitted rather than
+faked. Below `lg` the left zone stays the brand mark's home, and the ⌘K field
+stays dead-center via the three-zone grid.
+
+The same path is never shown twice. Finance has no in-page workspace crumb (the
+topbar names it); Vault Browse, Values and Compare keep the topbar to `Vault`.
+Values and Compare each render the in-page `app / env` picker, and every tab
+href preserves the live `app`/`env` query, so Compare → Values → Compare keeps
+its path. Browse keeps only its app filter.
+
+Only SUB-pages carry an in-page parent hop, naming only the PARENT (the title
+itself is the current crumb — showing it twice is noise): the post editor and
+the photo detail (`← Photos`) put their **Back** control INLINE with the title
+row. PARENT pages show none. The Secrets page's kv-path line
+(`kv / <app> / <env> · v<cas>` — a record identifier, not wayfinding) stays a
+muted micro-label above its title.
 **The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
 contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
 with a 44px hit — a 44px square carrying a 19px icon in the collapsed rail, a
@@ -527,8 +545,8 @@ checkbox fieldset now, 2026-11-24.)
   states; the brand owns the header row alone. Collapsed rail icons get CSS tooltips
   on hover AND focus-visible — `aria-label`s stay regardless (the a11y-trap lesson:
   nothing fades into an unfocusable blank).
-- **Top bar**: a three-zone flow grid — left zone (brand mark below `lg`; empty at
-  desktop, where page context and breadcrumbs live in the page), the
+- **Top bar**: a three-zone flow grid — left zone (brand mark below `lg`; the
+  page-context trail at desktop, with in-page parent crumbs on sub-pages), the
   **⌘K affordance centered** (a
   VS Code/Raycast convention — the shell _advertises_ the keyboard-first promise
   rather than burying it; it reserves its space, never floats over content), and

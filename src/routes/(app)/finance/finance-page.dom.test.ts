@@ -46,6 +46,17 @@ describe('the Finance title (page-title scale)', () => {
 		expect(title.className).not.toContain('font-brand');
 		expect(title.className).not.toContain('30px');
 	});
+
+	it('keeps the workspace crumb out of the page header (the topbar owns it)', () => {
+		page.url = new URL('http://localhost/finance');
+		render(Fixture, { expenseWrite: true, expenseRead: true });
+
+		// the frames show no in-page `Finance / Family` line; the workspace is
+		// named by the topbar trail and the subtitle, never repeated as a crumb
+		expect(screen.queryByText(/^Finance\s*\/\s*Family$/)).toBeNull();
+		const heading = screen.getByRole('heading', { level: 1 });
+		expect(heading.previousElementSibling).toBeNull();
+	});
 });
 
 describe('the Finance Add expense FAB', () => {

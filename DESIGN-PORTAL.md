@@ -79,10 +79,13 @@ written contract wins on labels, navigation and these known deltas:
   **Compare**. The export file name `vault-diff-desktop.png` is historical too.
 - `vault-values-phone.png` predates the global dock and the Vault tab strip; mobile now
   has both.
-- Phone and desktop topbars in the exports differ from the shipped shell: the desktop
-  left zone is empty (page context and breadcrumbs live in-page), and the mobile left
-  zone carries the `m;` brand. Any topbar context string shown in an export is
-  illustrative.
+- Phone and desktop topbars in the exports differ from the shipped shell: the shipped
+  desktop left zone renders the exports' page-context trail (`Content / Photos`,
+  `Tasks / Family`, `Finance / Family`, `Vault`, `Dashboard`; owner QA call
+  2026-12-03). The lead segment is ink; the page segment keeps `aria-current` even
+  when muted. The rail group labels (`Tools`, `Control plane`) are not topbar copy.
+  The mobile left zone carries the `m;` brand, and an export string with no real child
+  label is illustrative only.
 - The collapsed-rail export places Collapse above Users; the shipped rail pins Users
   above the footer and puts the collapse control in the footer.
 - `content-photos-upload-desktop.png` names `JPEG, PNG, WebP or AVIF`; lumen decodes
@@ -342,15 +345,20 @@ rail is neutral.
 
 ### 4.3 Topbar and page grammar
 
-- The topbar is global chrome: the desktop left zone is empty (page context and
-  breadcrumbs live in the page, following `DESIGN.md` §11.1); the mobile left zone
-  carries the `m;` brand. The search field is centered on desktop; notifications and
-  account sit on the right.
+- The topbar is global chrome: the desktop left zone carries the frames' page-context
+  trail — `Content / Photos`, `Tasks / Family`, `Finance / Family`, `Vault`,
+  `Dashboard`. Sections appear only where a frame shows one (Content, Admin,
+  Settings); `Tools` and `Control plane` are rail group labels, never topbar copy.
+  The LEAD segment is ink; the page segment carries `aria-current="page"` even when
+  muted; trailing project/workspace context is muted. The mobile left zone carries
+  the `m;` brand. The search field is centered on desktop; notifications and account
+  sit on the right.
 - The desktop search field is the palette door: 40px tall, 8px radius, a magnifier,
   the copy `Search or jump to…`, and the `⌘K` keycap. Content sits flat on the canvas
   (no card, border, shadow or inset margin) — the canvas runs to the viewport edge.
 - No page-level tabs live in the topbar. The rejected D direction must not reappear.
-- Breadcrumbs live in the page, following the existing app pattern (`DESIGN.md` §11.1).
+- Breadcrumbs: the topbar carries the page context; sub-pages keep the in-page parent
+  crumb, following the existing app pattern (`DESIGN.md` §11.1).
 - Content screens use the page title, subtitle, filters and table. Do not add a dedicated
   Content surface tab row.
 - 1024×768 uses the collapsed 56px rail, the topbar and the content. It is a small
@@ -368,6 +376,10 @@ rail is neutral.
 - The palette keeps Configs, Vault and Compare as searchable destinations, even though
   the rail consolidates them.
 - The rail's Vault is active on all three paths.
+- Path copy is split so it is never shown twice: Browse, Values and Compare keep the
+  topbar to `Vault`. Values and Compare both carry the in-page `app / env` crumb and
+  pickers, and every tab preserves the live `app`/`env` query, so Compare → Values →
+  Compare keeps its path. Browse keeps its app filter.
 - The labels in the surface tabs use the same underline or segmented grammar as the rest
   of the app; they are not a new topbar switch.
 
@@ -461,8 +473,8 @@ branch lands on `feat/portal-redesign` with the integration merge.
 ### 5.3 Mobile topbar and Finance
 
 - The mobile topbar's left zone carries the `m;` brand; the search icon,
-  notifications and account sit on the right. Page context and breadcrumbs live in
-  the page.
+  notifications and account sit on the right. Page context lives in the topbar on
+  desktop, not below `lg`.
 - The More slot owns navigation; there is no second hamburger navigation door on mobile.
 - Finance has a horizontally scrollable top strip: Overview, Budget, Expenses, Analysis,
   Accounts, Settings.
