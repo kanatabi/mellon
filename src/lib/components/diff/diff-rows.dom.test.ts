@@ -102,6 +102,41 @@ describe('DiffRowsSplit — the split body’s table semantics (DESIGN-PORTAL §
 	});
 });
 
+describe('DiffRowsSplit — the six-track anatomy mirrors the page’s pane-head grid', () => {
+	// the pane head and the body must share ONE track grammar, or the
+	// split's cells drift off their panes (the review's 1440 bug: two
+	// cells auto-placed into the 3rem/1.25rem tracks, content squeezed
+	// to one character per line)
+	const TRACKS = 'grid-cols-[3rem_1.25rem_1fr_3rem_1.25rem_1fr]';
+
+	it('spans each pane cell across its number, marker and content tracks (col-span-3)', () => {
+		render(Fixture);
+		const split = body('split-full');
+		const rows = split
+			.getAllByRole('row')
+			.filter((r) => r.querySelectorAll(':scope > [role="cell"]').length === 2);
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) {
+			expect(row.classList.contains('grid')).toBe(true);
+			expect(row.classList.contains(TRACKS)).toBe(true);
+			for (const cell of row.querySelectorAll(':scope > [role="cell"]')) {
+				expect(cell.classList.contains('col-span-3')).toBe(true);
+			}
+		}
+	});
+
+	it('spans the gap band across all six tracks (col-span-6)', () => {
+		render(Fixture);
+		const collapsed = body('split-collapsed');
+		const band = collapsed.getByText('⋯ 1 unchanged line');
+		const cell = band.closest('[role="cell"]') as HTMLElement;
+		expect(cell.classList.contains('col-span-6')).toBe(true);
+		const row = band.closest('[role="row"]') as HTMLElement;
+		expect(row.classList.contains('grid')).toBe(true);
+		expect(row.classList.contains(TRACKS)).toBe(true);
+	});
+});
+
 describe('DiffRowsUnified — the mobile unified body', () => {
 	it('two number bars, one content column: the − line carries the OLD bar only', () => {
 		render(Fixture);

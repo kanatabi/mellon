@@ -1,12 +1,29 @@
-// The diff page MOUNTS + reads its pending side from the browser store —
-// the layer the node tests can't reach (localStorage, tabs, toggles, the
-// gap bands). The fixture: a 10-line body with a MIDDLE edit + a trailing
-// token — the exact shape that hid changes in the full-document table.
-import { render, fireEvent } from '@testing-library/svelte';
+// The diff page shell, mounted: the header/states grammar, the tab switch,
+// the split and unified bodies over the shared row model, the metadata
+// table + field cards, the conflict banner, the empty state, and the
+// save/discard verbs against a mocked client. The bodies' own anatomy is
+// the core suite's (diff-rows.dom.test.ts); this file pins the SHELL.
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Fixture from './diff-page-fixture.svelte';
 import { bufferKey } from '#lib/pending-edit.ts';
 
+const api = vi.hoisted(() => ({ updatePost: vi.fn() }));
+const nav = vi.hoisted(() => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
+
+vi.mock('#lib/api/client.ts', () => ({
+	client: api,
+	errorText: (e: unknown) => (e instanceof Error ? e.message : String(e))
+}));
+// The dom project aliases $app/env and $app/navigation onto ONE stub, so
+// both specifiers must mock the same shape: the page imports browser from
+// the former and goto/invalidateAll from the latter.
+vi.mock('$app/navigation', () => ({ ...nav, browser: true }));
+vi.mock('$app/env', () => ({ ...nav, browser: true }));
+
+// A 10-line body with a MIDDLE edit + a trailing token: two change
+// regions, one 1-line gap between them — the shape that exercises the
+// regions, the bands and the receipts.
 const HEAD = {
 	slug: 'a-post',
 	title: 'A post',
@@ -24,153 +41,206 @@ const HEAD = {
 	updatedAt: '2026-11-20T10:00:00Z'
 };
 
-const PENDING = {
-	slug: 'a-post',
-	baseRev: 3,
-	at: Date.parse('2026-11-21T12:00:00Z'),
-	draft: {
-		...HEAD,
-		title: 'A renamed post',
-		content: 'l0\nl1\nl2\nl3\nEDITED\nl5\nl6\nl7\nl8\nl9\n\nasdkjasdkj'
-	}
-};
+function pendingBuffer(baseRev = 3) {
+	return JSON.stringify({
+		slug: 'a-post',
+		baseRev,
+		at: Date.parse('2026-11-21T12:00:00Z'),
+		draft: {
+			...HEAD,
+			title: 'A renamed post',
+			content: 'l0\nl1\nl2\nl3\nEDITED\nl5\nl6\nl7\nl8\nl9\n\nasdkjasdkj'
+		}
+	});
+}
 
-beforeEach(() => localStorage.clear());
+async function renderPending(baseRev = 3) {
+	localStorage.setItem(bufferKey('a-post'), pendingBuffer(baseRev));
+	const mounted = render(Fixture);
+	await waitFor(() => expect(mounted.getByRole('button', { name: /Save/ })).toBeTruthy());
+	return mounted;
+}
 
-describe('the diff page — empty state', () => {
-	it('mounts and reports nothing pending when no buffer exists', async () => {
-		const { getByText } = render(Fixture);
-		await vi.waitFor(() => expect(getByText('nothing pending — the editor is clean')).toBeTruthy());
+beforeEach(() => {
+	localStorage.clear();
+	localStorage.removeItem('mellon.diff-view');
+	localStorage.removeItem('mellon.diff-changed-only');
+	api.updatePost.mockReset();
+	nav.goto.mockReset();
+	nav.invalidateAll.mockReset();
+});
+
+describe('the diff page shell — empty state', () => {
+	it('centers the frozen empty vocabulary with two doors back to the editor', async () => {
+		const { getAllByRole, queryByRole, getByText } = render(Fixture);
+		await waitFor(() => expect(getByText('Nothing pending')).toBeTruthy());
+		expect(getByText('The editor is clean. No changes to review.')).toBeTruthy();
+		// no buffer = no tabs and no verbs: the empty screen is just the way back
+		expect(queryByRole('tab')).toBeNull();
+		expect(queryByRole('button', { name: 'Save' })).toBeNull();
+		expect(queryByRole('button', { name: 'Discard my changes' })).toBeNull();
+		const back = getAllByRole('link', { name: 'Back to editor' });
+		expect(back).toHaveLength(2); // the header chip and the empty card
+		for (const link of back) expect(link.getAttribute('href')).toBe('/posts/a-post');
 	});
 });
 
-describe('the diff page — metadata tab (the vault table view)', () => {
-	it('renders every rail field with a status chip — the body NEVER appears', async () => {
-		localStorage.setItem(bufferKey('a-post'), JSON.stringify(PENDING));
-		const { getByRole, getByText } = render(Fixture);
-		await vi.waitFor(() => expect(getByRole('button', { name: 'Save' })).toBeTruthy());
-		await fireEvent.click(getByRole('tab', { name: 'Metadata' }));
-		await vi.waitFor(() => expect(getByText('A renamed post')).toBeTruthy());
-		// the counts line: title changed, the other five same
-		expect(getByText('1 changed · 5 unchanged')).toBeTruthy();
-		// no body row — the markdown tab owns it
-		expect(() => getByText(/^body$/)).toThrow();
-		// Hide unchanged (the vault's toggle-button pattern) filters to changed
-		await fireEvent.click(getByRole('button', { name: 'Hide unchanged' }));
-		expect(getByRole('button', { name: 'Show unchanged' })).toBeTruthy();
-		expect(() => getByText('subtitle')).toThrow(); // an unchanged field, filtered out
-		expect(getByText('title')).toBeTruthy(); // the changed field stays
-	});
-});
-
-describe('the diff page — markdown tab (whole file ⇄ changed regions)', () => {
-	it('the CHANGED-ONLY view is the default first paint; the menu reveals the full file', async () => {
-		localStorage.setItem(bufferKey('a-post'), JSON.stringify(PENDING));
-		const { getByRole, getByText, getAllByText, getAllByRole } = render(Fixture);
-		await vi.waitFor(() => expect(getByRole('button', { name: 'Save' })).toBeTruthy());
-		// THE DEFAULT (the owner call): the compact regions view, NO clicks —
-		// the split regions' headers = the two cells (the phone's single
-		// header rides the stack)
-		await vi.waitFor(() => expect(getByText(/1 unchanged line/)).toBeTruthy());
-		// the split regions = the SAME anatomy as the full view: the two
-		// cells over their panes at EVERY width (the phone's single-header
-		// stand-in is dead)
-		expect(getAllByText('saved (head) · rev 3', { selector: 'h2' })).toHaveLength(1); // the left cell
-		expect(getAllByText('pending', { selector: 'h2' })).toHaveLength(1); // the right cell
-		expect(getAllByText(/forked from rev 3/)).toHaveLength(1); // the right cell's note
-		// the regions' signs: the split cells carry them per side
+describe('the diff page shell — header and markdown tab', () => {
+	it('carries the title, the pending state and the head rev; the changed-only split is the first paint', async () => {
+		const { getByText, getAllByText } = await renderPending();
+		expect(getByText('A post')).toBeTruthy();
+		expect(getByText('pending diff')).toBeTruthy();
+		expect(getByText('rev 3')).toBeTruthy(); // the phone's header rev chip
+		// the receipts line names the regions the body shows
+		expect(getByText(/2 change regions · saved \(head\) → pending/)).toBeTruthy();
+		// the split's pane heads sit over their panes, the del/add stats each side
+		expect(getByText('saved (head) · rev 3')).toBeTruthy();
+		expect(getAllByText(/forked from rev 3/)).toHaveLength(1);
+		expect(getByText('−1')).toBeTruthy(); // the saved pane's stat
+		expect(getByText('+3')).toBeTruthy(); // the pending pane's stat
+		// the gap band speaks the split dialect
+		expect(getByText('⋯ 1 unchanged line')).toBeTruthy();
+		// one del, three adds across the paired cells
 		expect(getAllByText('−')).toHaveLength(1);
 		expect(getAllByText('+')).toHaveLength(3);
-		// the collapse round-trip (ONE chevron — the left cell's)
-		await fireEvent.click(getByRole('button', { name: 'Collapse diff' }));
-		expect(() => getByText(/1 unchanged line/)).toThrow();
-		await fireEvent.click(getByRole('button', { name: 'Expand diff' }));
-		await vi.waitFor(() => expect(getByText(/1 unchanged line/)).toBeTruthy());
+		// the phone's compact-mode receipt under the card
+		expect(
+			getByText(/1 unchanged line hidden\. Turn off Changed only for the full document\./)
+		).toBeTruthy();
+	});
 
-		// THE MENU: three checkable items — 'Changed only' checked BY DEFAULT
+	it('collapses and expands the whole comparison from the pane-head chevron', async () => {
+		const { getByRole, getByText, queryByText } = await renderPending();
+		await fireEvent.click(getByRole('button', { name: 'Collapse diff' }));
+		expect(queryByText('⋯ 1 unchanged line')).toBeNull();
+		await fireEvent.click(getByRole('button', { name: 'Expand diff' }));
+		await waitFor(() => expect(getByText('⋯ 1 unchanged line')).toBeTruthy());
+	});
+
+	it('the preferences menu swaps the bodies and writes both memories', async () => {
+		const { getByRole, getAllByRole, getAllByText, queryByRole, queryByText } =
+			await renderPending();
 		await fireEvent.click(getByRole('button', { name: 'Diff preferences' }));
 		const items = getAllByRole('menuitemcheckbox');
 		expect(items).toHaveLength(3);
-		expect(items[0].textContent).toContain('Changed only');
-		expect(items[0].getAttribute('aria-checked')).toBe('true');
-		// the uncheck reveals the FULL file (the split, the memory writes)
+		expect(items[0].getAttribute('aria-checked')).toBe('true'); // Changed only
+		// unchecking reveals the FULL split: every line on both panes, no bands
 		await fireEvent.click(items[0]);
 		expect(localStorage.getItem('mellon.diff-changed-only')).toBe('false');
-		await vi.waitFor(() => expect(getAllByText('l0').length).toBeGreaterThanOrEqual(2));
-		expect(getAllByText('saved (head) · rev 3', { selector: 'h2' })).toHaveLength(1); // the full view's cell
-		expect(getAllByText('pending', { selector: 'h2' })).toHaveLength(1); // the right cell — the phone's header is the full view's ONE table
-		// the full view's collapse round-trip
-		await fireEvent.click(getByRole('button', { name: 'Collapse diff' }));
-		expect(() => getByText('l0')).toThrow();
-		await fireEvent.click(getByRole('button', { name: 'Expand diff' }));
-		await vi.waitFor(() => expect(getAllByText('l0').length).toBeGreaterThanOrEqual(2));
-		// the trailing token is a real, visible add — never an invisible strip
-		expect(getByText('asdkjasdkj')).toBeTruthy();
-		expect(getByText('EDITED')).toBeTruthy();
+		await waitFor(() => expect(getAllByText('l0')).toHaveLength(2));
+		expect(queryByText(/unchanged line/)).toBeNull(); // no bands, no receipt
+		// picking the unified body: one file header, the two number bars
+		const items2 = getAllByRole('menuitemcheckbox');
+		await fireEvent.click(items2[2]); // Inline view — the menu stays open
+		expect(localStorage.getItem('mellon.diff-view')).toBe('inline');
+		await waitFor(() => expect(queryByRole('table')).toBeNull());
+		expect(getByRole('heading', { name: 'pending' })).toBeTruthy();
+		expect(getAllByText('−')).toHaveLength(1);
+		expect(getAllByText('+')).toHaveLength(3);
+		expect(getAllByText('l0')).toHaveLength(1); // ONE content column
 	});
 
-	describe('the inline view (the unified)', () => {
-		it('flattens to the two number bars: one − line, the + lines, the same lines both-numbered', async () => {
-			localStorage.setItem(bufferKey('a-post'), JSON.stringify(PENDING));
-			localStorage.setItem('mellon.diff-view', 'inline');
-			const { getByRole, getByText, getAllByText } = render(Fixture);
-			await vi.waitFor(() => expect(getByRole('button', { name: 'Save' })).toBeTruthy());
-			// the memory rode in — no tap needed (the segmented control is
-			// GONE; the preferences menu owns the mode now)
-			expect(getAllByText('−')).toHaveLength(1);
-			expect(getAllByText('+')).toHaveLength(3);
-			// the remembered choice: the toggle wrote the memory
-			expect(localStorage.getItem('mellon.diff-view')).toBe('inline');
-			// the header = the ONE DiffFileHeader (the split's cells are gone)
-			expect(getAllByText('pending', { selector: 'h2' })).toHaveLength(1);
-			// the collapse = the header's chevron, the same round-trip
-			await fireEvent.click(getByRole('button', { name: 'Collapse diff' }));
-			expect(() => getByText('asdkjasdkj')).toThrow();
-			expect(getByRole('button', { name: 'Expand diff' })).toBeTruthy();
-			await fireEvent.click(getByRole('button', { name: 'Expand diff' }));
-			await vi.waitFor(() => expect(getByText('asdkjasdkj')).toBeTruthy());
-		});
+	it('roving tabindex: the arrow keys move the tab selection and the focus', async () => {
+		const { getByRole } = await renderPending();
+		const list = getByRole('tablist');
+		await fireEvent.keyDown(list, { key: 'ArrowRight' });
+		expect(getByRole('tab', { name: 'Metadata' }).getAttribute('aria-selected')).toBe('true');
+		expect(document.activeElement?.id).toBe('diff-tab-metadata');
+		await fireEvent.keyDown(list, { key: 'ArrowLeft' });
+		expect(getByRole('tab', { name: 'Markdown' }).getAttribute('aria-selected')).toBe('true');
+		expect(document.activeElement?.id).toBe('diff-tab-markdown');
+	});
+});
 
-		it('the Changed-only regions flatten too: one header, the gap bands survive', async () => {
-			localStorage.setItem(bufferKey('a-post'), JSON.stringify(PENDING));
-			localStorage.setItem('mellon.diff-view', 'inline');
-			const { getByRole, getByText, getAllByText } = render(Fixture);
-			await vi.waitFor(() => expect(getByRole('button', { name: 'Save' })).toBeTruthy());
-			// the changed-only default = ON — the regions are the first paint
-			await vi.waitFor(() => expect(getByText(/1 unchanged line/)).toBeTruthy());
-			// ONE header over the flattened regions — the two cells are gone
-			// even on the desktop (one body, one header)
-			expect(getAllByText('pending', { selector: 'h2' })).toHaveLength(1);
-			expect(() => getByText('saved (head) · rev 3', { selector: 'h2' })).toThrow();
-			// the region's lines = the SAME two-bar anatomy (the flattening
-			// rode the regions' rows)
-			expect(getAllByText('−')).toHaveLength(1);
-			expect(getAllByText('+')).toHaveLength(3);
-			expect(getByText('EDITED')).toBeTruthy();
-			// the gap band survives the flattening (the view-agnostic band)
-			expect(getByText(/1 unchanged line/)).toBeTruthy();
-			// the collapse = the single header's chevron
-			await fireEvent.click(getByRole('button', { name: 'Collapse diff' }));
-			expect(() => getByText('EDITED')).toThrow();
-			expect(() => getByText(/1 unchanged line/)).toThrow(); // the bands hide too
-		});
+describe('the diff page shell — the collapse chevron hit frame (DESIGN-PORTAL §5.5)', () => {
+	it('gives the split pane-head chevron the 44px frame without growing the glyph', async () => {
+		const { getByRole } = await renderPending();
+		const chevron = getByRole('button', { name: 'Collapse diff' });
+		expect(chevron.classList.contains('touch-target')).toBe(true);
+		// the visible glyph keeps its designed 14px box — the frame is the
+		// utility's invisible ::after, not the button's size
+		expect(chevron.querySelector('svg')?.getAttribute('class')).toContain('size-3.5');
+	});
 
-		it('the preferences menu: the checkable items swap the body and write the memory', async () => {
-			localStorage.setItem(bufferKey('a-post'), JSON.stringify(PENDING));
-			const { getByRole, getAllByRole, getAllByText } = render(Fixture);
-			await vi.waitFor(() => expect(getByRole('button', { name: 'Save' })).toBeTruthy());
-			// the split is the desktop default; the menu's checks agree
-			await fireEvent.click(getByRole('button', { name: 'Diff preferences' }));
-			const items = getAllByRole('menuitemcheckbox');
-			expect(items).toHaveLength(3);
-			expect(items[0].textContent).toContain('Changed only');
-			expect(items[1].textContent).toContain('Split view');
-			expect(items[2].textContent).toContain('Inline view');
-			// pick inline: the body swaps (the changed-only default stays on —
-			// the regions flatten), the memory writes
-			await fireEvent.click(items[2]);
-			expect(localStorage.getItem('mellon.diff-view')).toBe('inline');
-			await vi.waitFor(() => expect(getAllByText('−')).toHaveLength(1));
-		});
+	it('gives the inline file-header chevron the same frame', async () => {
+		localStorage.setItem('mellon.diff-view', 'inline');
+		const { getByRole } = await renderPending();
+		expect(getByRole('heading', { name: 'pending' })).toBeTruthy();
+		const chevron = getByRole('button', { name: 'Collapse diff' });
+		expect(chevron.classList.contains('touch-target')).toBe(true);
+		expect(chevron.querySelector('svg')?.getAttribute('class')).toContain('size-3.5');
+	});
+});
+
+describe('the diff page shell — metadata tab', () => {
+	it('renders the per-key table AND the stacked field cards over the same fields', async () => {
+		const { getByRole, getByText, getAllByText } = await renderPending();
+		await fireEvent.click(getByRole('tab', { name: 'Metadata' }));
+		expect(getByText('1 changed · 5 unchanged')).toBeTruthy();
+		// the desktop table and the phone cards ride the same DOM, CSS-split
+		expect(getByRole('table')).toBeTruthy();
+		expect(getAllByText('A renamed post')).toHaveLength(2); // the pending value, twice
+		expect(getAllByText('saved (head)')).toHaveLength(7); // table head + six card labels
+		expect(getByText('1 of 6 changed')).toBeTruthy();
+		expect(getByText('5 fields unchanged')).toBeTruthy();
+	});
+
+	it('the hide-unchanged chip is a pressed-state control: check, wash, filtered bodies', async () => {
+		const { getByRole, getByText, getAllByText, queryByText } = await renderPending();
+		await fireEvent.click(getByRole('tab', { name: 'Metadata' }));
+		const chip = getByRole('button', { name: 'Hide unchanged' });
+		expect(chip.getAttribute('aria-pressed')).toBe('false');
+		await fireEvent.click(chip);
+		expect(chip.getAttribute('aria-pressed')).toBe('true');
+		expect(chip.querySelector('svg')).toBeTruthy(); // the pressed check
+		// the unchanged field left both bodies; the foot names what hid
+		expect(queryByText('subtitle')).toBeNull();
+		expect(getByText('5 fields hidden: subtitle, preview, date, tags, cover')).toBeTruthy();
+		// the changed field stays in both dialects
+		expect(getAllByText('title')).toHaveLength(2);
+	});
+});
+
+describe('the diff page shell — conflict', () => {
+	it('mounts the banner with both revs, wires Reload head, and renames the save', async () => {
+		const { getByRole, getByText } = await renderPending(2); // forked from rev 2, head is 3
+		expect(getByRole('alert')).toBeTruthy();
+		expect(getByText('Saved elsewhere')).toBeTruthy();
+		expect(getByText(/Your rev 2 → head rev 3/)).toBeTruthy();
+		expect(getByText(/Saving overwrites head with your buffer/)).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Reload head' }));
+		expect(nav.invalidateAll).toHaveBeenCalledTimes(1);
+		// the conflict's verb is the overwrite, named honestly
+		expect(getByRole('button', { name: 'Save anyway' })).toBeTruthy();
+	});
+});
+
+describe('the diff page shell — the action band', () => {
+	it('Save CASes on the buffer rev, retires it, and returns to the editor', async () => {
+		const { getByRole } = await renderPending();
+		await fireEvent.click(getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/posts/a-post'));
+		expect(api.updatePost).toHaveBeenCalledTimes(1);
+		const [slug, , rev] = api.updatePost.mock.calls[0];
+		expect(slug).toBe('a-post');
+		expect(rev).toBe(3); // the buffer's baseRev, the CAS contract
+		expect(localStorage.getItem(bufferKey('a-post'))).toBeNull();
+	});
+
+	it("a failed save renders lumen's copy verbatim and re-enables the band", async () => {
+		api.updatePost.mockRejectedValueOnce(new Error('pinned at v13 — unpin first'));
+		const { getByRole, findByText } = await renderPending();
+		await fireEvent.click(getByRole('button', { name: 'Save' }));
+		expect(await findByText(/pinned at v13 — unpin first/)).toBeTruthy();
+		expect(getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+
+	it('Discard clears the buffer and leaves without a save', async () => {
+		const { getByRole } = await renderPending();
+		await fireEvent.click(getByRole('button', { name: 'Discard my changes' }));
+		await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/posts/a-post'));
+		expect(api.updatePost).not.toHaveBeenCalled();
+		expect(localStorage.getItem(bufferKey('a-post'))).toBeNull();
 	});
 });

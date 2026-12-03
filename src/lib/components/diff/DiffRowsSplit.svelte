@@ -78,8 +78,8 @@
 	<div role="rowgroup">
 		{#each rows as row, i (i)}
 			{#if row.kind === 'gap'}
-				<div role="row">
-					<div role="cell">
+				<div role="row" class="grid grid-cols-[3rem_1.25rem_1fr_3rem_1.25rem_1fr]">
+					<div role="cell" class="col-span-6">
 						<DiffGapBand count={row.hidden} variant="split" />
 					</div>
 				</div>
@@ -90,7 +90,10 @@
 				>
 					<div
 						role="cell"
-						class="flex min-w-0 items-center border-r border-border {cellClass('old', row)}"
+						class="col-span-3 flex min-w-0 items-center border-r border-border {cellClass(
+							'old',
+							row
+						)}"
 					>
 						<span
 							class="w-12 shrink-0 pr-2 text-right text-[10px] text-muted-foreground tabular-nums select-none"
@@ -108,7 +111,7 @@
 							{row.old?.content ?? '\u00A0'}
 						</span>
 					</div>
-					<div role="cell" class="flex min-w-0 items-center {cellClass('new', row)}">
+					<div role="cell" class="col-span-3 flex min-w-0 items-center {cellClass('new', row)}">
 						<span
 							class="w-12 shrink-0 pr-2 text-right text-[10px] text-muted-foreground tabular-nums select-none"
 						>

@@ -40,7 +40,7 @@
 	{#if collapsible}
 		<button
 			type="button"
-			class="shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground"
+			class="touch-target shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground"
 			aria-expanded={open ?? false}
 			aria-label={open ? 'Collapse diff' : 'Expand diff'}
 			onclick={() => (open = !open)}
