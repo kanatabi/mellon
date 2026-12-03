@@ -75,10 +75,16 @@
 		onDeleted(id);
 	}
 
-	// flex-1 is the phone chip strip's horizontal stretch; inside the desktop
-	// full-height card a row must keep its content height (lg:flex-none).
+	// Phones: the strip scrolls sideways, so every chip sizes to its label
+	// (shrink-0). A `flex-1` chip there collapsed long names into "Pers…" —
+	// the width belongs to the text, not to the viewport. The chip box is a
+	// definite 36px (`max-lg:h-9`, the filter-chip contract) and the strip's
+	// py-1 keeps the 44px touch-target frame inside the scrollport instead
+	// of clipping it. Desktop: the row fills the card minus the settings
+	// door (lg:flex-1 + min-w-0); a `w-full` row plus a 28px door overflowed
+	// the card's padding box.
 	const row =
-		'flex min-w-0 flex-1 items-center gap-2 rounded-md border px-3 py-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:w-full lg:flex-none lg:px-2 lg:py-1.5';
+		'flex max-lg:h-9 shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:min-w-0 lg:px-2 lg:py-1.5';
 	const selected = 'border-brand bg-accent text-foreground';
 	const idle =
 		'border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground lg:border-transparent lg:hover:border-transparent lg:hover:bg-muted/60';
@@ -86,7 +92,7 @@
 
 <aside class="min-w-0 shrink-0 lg:w-64" aria-label="Projects">
 	<div
-		class="-mx-1 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:h-full lg:flex-col lg:gap-0.5 lg:overflow-visible lg:rounded-lg lg:border lg:border-border lg:bg-card lg:p-2 lg:px-2 [&::-webkit-scrollbar]:hidden"
+		class="-mx-1 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-1 py-1 lg:mx-0 lg:h-full lg:flex-col lg:gap-0.5 lg:overflow-visible lg:rounded-lg lg:border lg:border-border lg:bg-card lg:p-2 lg:px-2 [&::-webkit-scrollbar]:hidden"
 		role="group"
 		aria-label="Filter by project"
 	>
@@ -109,7 +115,7 @@
 		{#if loading && projects.length === 0}
 			<div class="flex gap-1.5" aria-busy="true" aria-label="Loading projects">
 				{#each [0, 1, 2] as i (i)}
-					<Skeleton class="h-8 w-24 shrink-0 rounded-md lg:h-9 lg:w-full" />
+					<Skeleton class="h-9 w-24 shrink-0 rounded-md lg:h-9 lg:w-full" />
 				{/each}
 			</div>
 		{:else}
@@ -117,13 +123,15 @@
 				type="button"
 				aria-current={selectedId === null ? 'true' : undefined}
 				onclick={() => onselect(null)}
-				class="{row} {selectedId === null ? selected : idle}"
+				class="{row} max-lg:touch-target lg:w-full lg:flex-none {selectedId === null
+					? selected
+					: idle}"
 			>
 				<Layers
 					class="size-4 shrink-0 {selectedId === null ? 'text-brand' : 'text-muted-foreground'}"
 					aria-hidden="true"
 				/>
-				<span class="min-w-0 flex-1 truncate text-sm">All projects</span>
+				<span class="truncate text-sm lg:min-w-0 lg:flex-1">All projects</span>
 				<span
 					class="shrink-0 font-mono text-[10px] tabular-nums {selectedId === null
 						? 'text-brand'
@@ -134,12 +142,14 @@
 			</button>
 
 			{#each projects as project (project.id)}
-				<div class="flex shrink-0 items-center gap-0.5 lg:w-full">
+				<div class="flex shrink-0 items-center gap-0.5 lg:w-full lg:min-w-0">
 					<button
 						type="button"
 						aria-current={selectedId === project.id ? 'true' : undefined}
 						onclick={() => onselect(project.id)}
-						class="{row} {selectedId === project.id ? selected : idle}"
+						class="{row} max-lg:touch-target lg:flex-1 {selectedId === project.id
+							? selected
+							: idle}"
 						title="{project.openCount} open of {project.taskCount} tasks"
 					>
 						<Layers
@@ -148,7 +158,7 @@
 								: 'text-muted-foreground'}"
 							aria-hidden="true"
 						/>
-						<span class="min-w-0 flex-1">
+						<span class="lg:min-w-0 lg:flex-1">
 							<span class="block truncate text-sm">{project.name}</span>
 							<span class="hidden truncate font-mono text-[10px] text-muted-foreground lg:block">
 								{project.openCount}/{project.taskCount} · {project.role}{project.completedAt
@@ -170,7 +180,7 @@
 							type="button"
 							aria-label="Project settings for {project.name}"
 							title="Project settings"
-							class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							class="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none max-lg:touch-target lg:size-7"
 							onclick={() => (settingsId = project.id)}
 						>
 							<MoreHorizontal class="size-3.5" aria-hidden="true" />
@@ -182,7 +192,7 @@
 			{#if canCreate && !loading}
 				<button
 					type="button"
-					class="flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:mt-1 lg:border-0 lg:px-2 lg:text-xs"
+					class="flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none max-lg:touch-target max-lg:h-9 lg:mt-1 lg:border-0 lg:px-2 lg:text-xs"
 					onclick={() => (creating = true)}
 				>
 					<Plus class="size-3" aria-hidden="true" />
