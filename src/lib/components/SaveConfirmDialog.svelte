@@ -5,8 +5,15 @@
 
 	interface Props {
 		heading: string;
-		/** Changed attribute NAMES only — the values live on the diff page. */
+		/** Changed METADATA names (Title/Subtitle/Tags/Cover/Publish date/
+		 *  Social preview) — the values live on the diff page; the dialog
+		 *  answers "what did this touch?". */
 		changed: string[];
+		/** Whether the body changed — the confirm points at the diff page
+		 *  for the exact lines instead of listing them. */
+		bodyChanged?: boolean;
+		/** The head revision the names are relative to; null in create mode. */
+		rev?: number | null;
 		/** The verb on the arming control ('Save draft' | 'Save Post' | 'Publish'). */
 		confirmLabel: string;
 		/** False in create mode: nothing is saved yet, so there is nothing to diff against. */
@@ -19,6 +26,8 @@
 	let {
 		heading,
 		changed,
+		bodyChanged = false,
+		rev = null,
 		confirmLabel,
 		canDiff = true,
 		onConfirm,
@@ -28,14 +37,34 @@
 
 	// The save-confirm gate (owner call 2026-11-21): every save/publish with
 	// pending changes asks WHAT changed first — names only — and offers the
-	// full diff page instead of a blind write. Same busy-aware dismissal as
-	// the house Confirm: a half-run confirm must not be stray-keyed away.
+	// full diff page instead of a blind write. The body is a pointer to the
+	// diff page, never a list of its lines. Same busy-aware dismissal as the
+	// house Confirm: a half-run confirm must not be stray-keyed away.
 	// Frame anatomy (07 Dialogs, the publish card): the quiet help tile +
 	// 15px question, the consequence at 13px, verbs right-aligned — Cancel is
 	// the card+border control, Check diff rides the same quiet surface, and
 	// the save verb is the INK fill.
 	let open = $state(true);
 	let busy = $state(false);
+
+	const rows = $derived([
+		...changed.map((label) => ({ label })),
+		...(bodyChanged ? [{ label: 'Body' }] : [])
+	]);
+	const count = $derived(rows.length);
+	const verb = $derived(confirmLabel === 'Publish' ? 'publish' : 'save');
+	// One string, one text node — the app compiles with preserved
+	// whitespace, so a multi-line template would render literal tabs into
+	// the sentence.
+	const summary = $derived(
+		count === 0
+			? 'no changes detected'
+			: `${count} ${count === 1 ? 'field' : 'fields'} changed${rev !== null ? ` since rev ${rev}` : ''}. ${
+					canDiff
+						? `Check the diff for the exact lines, or ${verb} now.`
+						: 'Nothing is saved yet — there is no head to diff against.'
+				}`
+	);
 
 	function confirm() {
 		if (busy) return;
@@ -68,18 +97,13 @@
 			The attributes changed since the last save are listed below.
 		</AlertDialog.Description>
 		<div class="text-[13px] leading-[19px] text-muted-foreground">
-			{#if changed.length > 0}
-				<p>Changed:</p>
+			<p>{summary}</p>
+			{#if count > 0}
 				<ul class="mt-1.5 space-y-1">
-					{#each changed as attr (attr)}
-						<li class="font-mono text-foreground"><span class="text-brand">+</span> {attr}</li>
+					{#each rows as row (row.label)}
+						<li class="font-mono text-foreground"><span class="text-brand">+</span> {row.label}</li>
 					{/each}
 				</ul>
-			{:else}
-				<p>no changes detected</p>
-			{/if}
-			{#if !canDiff}
-				<p class="mt-2">Nothing is saved yet — there is no head to diff against.</p>
 			{/if}
 		</div>
 		<!-- UNIFORM BUTTON ROW (owner feedback): same height/padding/type across

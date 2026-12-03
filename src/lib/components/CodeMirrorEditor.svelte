@@ -17,6 +17,7 @@
 	import { autocompletion, startCompletion } from '@codemirror/autocomplete';
 	import { emojiSource, keywordSource } from '#lib/completions.ts';
 	import { languages } from '@codemirror/language-data';
+	import type { TemplateEdit } from '#lib/editor/types.ts';
 
 	interface Props {
 		value: string;
@@ -31,7 +32,8 @@
 		 *  at the live cursor; the transaction flows back through the normal
 		 *  docChanged listener, so `value`/dirty/preview update for free.
 		 *  The scroll-sync's doors ride here too (topLine/scrollToLine/
-		 *  getScrollDom). */
+		 *  getScrollDom), as do the compose toolbar's (readSelection/
+		 *  applyTemplate — offsets computed off-Editor, clamped here). */
 		onReady?: (api: {
 			insertAtCursor: (text: string) => void;
 			/** The typing-flavored dispatch — arms the completion sources. */
@@ -44,6 +46,10 @@
 			scrollToLine: (line: number) => void;
 			/** The scrollable element (the listener attach point). */
 			getScrollDom: () => HTMLElement | null;
+			/** The main selection: whole-document offsets plus the text. */
+			readSelection: () => { from: number; to: number; text: string };
+			/** Dispatch a template edit (markdown-templates.ts) and refocus. */
+			applyTemplate: (edit: TemplateEdit) => void;
 		}) => void;
 		class?: string;
 		/** Extra extensions composed by a host (live preview, paste, widgets). */
@@ -306,6 +312,36 @@
 			},
 			getScrollDom() {
 				return view?.scrollDOM ?? null;
+			},
+			// the toolbar's READ door: the main selection as whole-document
+			// offsets plus the selected text — everything the pure template
+			// functions need, nothing they don't
+			readSelection() {
+				if (!view) return { from: 0, to: 0, text: '' };
+				const sel = view.state.selection.main;
+				return {
+					from: sel.from,
+					to: sel.to,
+					text: view.state.doc.sliceString(sel.from, sel.to)
+				};
+			},
+			// the toolbar's WRITE door: dispatch an off-Editor template edit.
+			// Offsets are clamped to the live document — a stale range (the
+			// doc moved while a sheet was open) collapses to the nearest
+			// position instead of throwing.
+			applyTemplate(edit: TemplateEdit) {
+				if (!view) return;
+				const len = view.state.doc.length;
+				const clamp = (pos: number) => Math.max(0, Math.min(pos, len));
+				const from = clamp(edit.from);
+				const to = Math.max(from, clamp(edit.to));
+				const anchor = clamp(edit.selection.anchor);
+				const head = edit.selection.head === undefined ? undefined : clamp(edit.selection.head);
+				view.dispatch({
+					changes: { from, to, insert: edit.insert },
+					selection: { anchor, head }
+				});
+				view.focus();
 			},
 			// the completion's explicit START (the tooltip without the focus
 			// dance — happy-dom's selection events re-enter CM's update)

@@ -22,7 +22,6 @@
 	import {
 		AlignLeft,
 		CalendarDays,
-		Type,
 		Link as LinkIcon,
 		Tags as TagsIcon,
 		Image,
@@ -33,6 +32,7 @@
 	import { createBlockDragExtension } from '#lib/editor/block-drag.ts';
 	import { createImageUploadExtension } from '#lib/editor/image-upload.ts';
 	import { editorWidgetsExtensions } from '#lib/editor/widgets/index.ts';
+	import type { TemplateEdit } from '#lib/editor/types.ts';
 	import { uploadPhoto } from '#lib/photo-upload.ts';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -55,8 +55,22 @@
 		sameDraft,
 		type PendingEdit
 	} from '#lib/pending-edit.ts';
-	import { FIELD_LABELS, changedFieldNames } from '#lib/post-diff.ts';
+	import { CONFIRM_FIELDS, changedConfirmFields, toDraft } from '#lib/post-diff.ts';
 	import SaveConfirmDialog from '#lib/components/SaveConfirmDialog.svelte';
+	import RecoveredBanner from '#lib/components/compose/RecoveredBanner.svelte';
+	import FormattingToolbar, {
+		type ToolbarAction
+	} from '#lib/components/compose/FormattingToolbar.svelte';
+	import LinkSheet from '#lib/components/compose/LinkSheet.svelte';
+	import {
+		boldEdit,
+		heading2Edit,
+		italicEdit,
+		linkEdit,
+		listEdit,
+		quoteEdit
+	} from '#lib/compose/markdown-templates.ts';
+	import { trackKeyboardInset } from '#lib/compose/keyboard-inset.ts';
 	import { setPageCommands, setPhotoTask } from '#lib/page-commands.svelte.ts';
 	import { editField, stateToggle, vocabSubmenu } from '#lib/command-kit.ts';
 	import type { Command } from '#lib/commands.ts';
@@ -145,6 +159,11 @@ flowchart LR
 	);
 	let isNew = $derived(seed === undefined);
 	let rev = $state(seed?.rev ?? 0);
+	// The confirm's comparison baseline: the LAST SAVED draft (rev `rev`).
+	// It starts at mount and advances on every successful save, so the gate
+	// lists only unsaved changes ("since rev 8" must not also list a field
+	// saved in rev 8). Create mode has no head until the first save.
+	let head = $state<PostDraft | null>(seed ? toDraft(seed) : null);
 	let status = $state<PostStatus>(seed?.status ?? 'draft');
 	let updatedAt = $state(seed?.updatedAt ?? null);
 	let publishedAt = $state(seed?.publishedAt ?? null);
@@ -382,11 +401,86 @@ flowchart LR
 				topLine: () => number;
 				scrollToLine: (line: number) => void;
 				getScrollDom: () => HTMLElement | null;
+				readSelection: () => { from: number; to: number; text: string };
+				applyTemplate: (edit: TemplateEdit) => void;
 		  }
 		| undefined;
 	// Preview stays live while visible on desktop OR on mobile (the hidden tab
 	// keeps rendering ahead of the switch — that's what makes it instant).
 	const previewLive = $derived(showPreview || editorTab === 'preview');
+
+	// ── The compose typing state (DESIGN-PORTAL §5.4) ──
+	// The body editor holds focus ⇒ the formatting toolbar replaces the
+	// compose bar (the OS keyboard owns everything below it; the app never
+	// draws one). focusin/focusout ride the write pane: CodeMirror's content
+	// is the only focusable inside, and the toolbar's buttons swallow
+	// mousedown so a template tap never blurs the editor.
+	let editorFocused = $state(false);
+	// The OS keyboard's overlap with the compose column — the column pads by
+	// exactly its OWN overlap (its bottom is 36px above the layout viewport
+	// bottom inside the shell's margin/padding), so the bottom band's edge
+	// lands ON the keyboard, not 48–70px above it. Zero on desktop.
+	let keyboardInset = $state(0);
+	let composeCol = $state<HTMLElement>();
+	$effect(() => {
+		const anchor = () => composeCol?.getBoundingClientRect().bottom ?? null;
+		return trackKeyboardInset((px) => (keyboardInset = px), anchor);
+	});
+
+	// The link sheet's frozen context: the selection captured at OPEN time.
+	// The sheet is modal, so the editor's selection cannot move while it is
+	// up; applying at insert uses the captured offsets, never a re-read.
+	let linkSheet = $state(false);
+	let linkSelection = $state<{ from: number; to: number; text: string }>({
+		from: 0,
+		to: 0,
+		text: ''
+	});
+
+	function applyTemplate(edit: TemplateEdit) {
+		editorApi?.applyTemplate(edit);
+		// the docChanged listener does the rest: value, dirty, preview — all
+		// for free, exactly like the image picker's insertions
+	}
+
+	function applyToolbar(action: ToolbarAction) {
+		const sel = editorApi?.readSelection();
+		if (!sel) return;
+		switch (action) {
+			case 'bold':
+				return applyTemplate(boldEdit(sel));
+			case 'italic':
+				return applyTemplate(italicEdit(sel));
+			case 'heading':
+				return applyTemplate(heading2Edit(sel));
+			case 'list':
+				return applyTemplate(listEdit(sel));
+			case 'quote':
+				return applyTemplate(quoteEdit(sel));
+			case 'image':
+				// the existing picker door — the toolbar only points at it
+				return (pickerMode = 'insert');
+			case 'link':
+				linkSelection = sel;
+				linkSheet = true;
+				return;
+		}
+	}
+
+	// The compose bar's word count, debounced like the editor's own status
+	// bar: counting materializes the whole document, so it lands on the
+	// 300ms trailing edge of a burst, never per keystroke.
+	let words = $state(0);
+	let wordsTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		void draft.content;
+		clearTimeout(wordsTimer);
+		wordsTimer = setTimeout(() => {
+			const text = draft.content.trim();
+			words = text ? text.split(/\s+/).length : 0;
+		}, 300);
+		return () => clearTimeout(wordsTimer);
+	});
 
 	// Debounced near-real-time preview (server endpoint = the vendored pipeline).
 	// 120ms: reads as "while typing" but batches a burst of keystrokes into one
@@ -497,22 +591,33 @@ flowchart LR
 	}
 
 	// ── The save-confirm gate (owner call 2026-11-21): every save/publish
-	// verb with pending changes first asks WHAT changed — names only, values
-	// live on the diff page. Clean saves skip the ceremony (nothing to
-	// review); the palette routes through the same gate (confirmation
-	// theater, §7). Unpublish takes no content — it never asks.
+	// verb with pending changes first asks WHAT changed — the changed
+	// metadata by NAME (Title/Subtitle/Tags/Cover plus the date and the
+	// preview excerpt), the body as a pointer to the diff page. Clean saves
+	// skip the ceremony (nothing to review); the palette routes through the
+	// same gate (confirmation theater, §7). Unpublish takes no content — it
+	// never asks. The comparison head advances with every save (above), so
+	// "since rev N" only ever names the unsaved changes.
 	let saveAsk = $state<null | 'save' | 'publish'>(null);
-	let changedFields = $state<string[]>([]);
-	function askFields(): string[] {
-		if (isNew || !seed) return FIELD_LABELS.map((f) => f.label); // first save: everything is new
-		return changedFieldNames(draft, seed);
+	let confirmChanged = $state<string[]>([]);
+	let confirmBody = $state(false);
+	function armConfirm() {
+		if (!head) {
+			// first save: everything is new
+			confirmChanged = CONFIRM_FIELDS.map((f) => f.label);
+			confirmBody = true;
+			return;
+		}
+		const shape = changedConfirmFields(draft, head);
+		confirmChanged = shape.metadata;
+		confirmBody = shape.body;
 	}
 	function requestSave() {
 		if (!dirty) {
 			void save();
 			return;
 		}
-		changedFields = askFields();
+		armConfirm();
 		saveAsk = 'save';
 	}
 	function requestPublish() {
@@ -520,7 +625,7 @@ flowchart LR
 			void publish();
 			return;
 		}
-		changedFields = askFields();
+		armConfirm();
 		saveAsk = 'publish';
 	}
 	function confirmAsk() {
@@ -556,6 +661,9 @@ flowchart LR
 			const res = await client.updatePost(draft.slug, draft, rev);
 			rev = res.rev;
 			updatedAt = res.updatedAt;
+			// the save succeeded ⇒ the confirm's baseline is what just
+			// landed: the next gate lists only edits made after this rev.
+			head = toDraft(draft);
 			dirty = false;
 			await editStore.clear(draft.slug); // saved = clean — the buffer retires
 			restorable = null;
@@ -989,18 +1097,26 @@ flowchart LR
 <svelte:window onkeydown={onKey} />
 
 <section class="flex h-full min-h-0 flex-1 gap-4">
-	<div class="@container/editor flex min-h-0 min-w-0 grow flex-col gap-4">
+	<!-- The OS keyboard rider: while typing, the column yields exactly ITS
+	     overlap with the keyboard (measured from the column's own bottom, not
+	     the layout viewport) so the active bottom band (toolbar, or the
+	     compose bar) lands ON the keys — never behind them, never drawn. -->
+	<div
+		bind:this={composeCol}
+		class="@container/editor flex min-h-0 min-w-0 grow flex-col gap-4"
+		style:padding-bottom={keyboardInset ? `${keyboardInset}px` : undefined}
+	>
 		<!-- The in-page back-crumb (owner call 2026-11-17): the topbar dropped
 		     breadcrumbs — sub-pages carry their own above the title. Parent-only:
 		     the title below IS the current crumb. -->
 		<SubCrumb href="/posts" label="posts" />
-		<!-- Meta bar: entity title wears the serif; only the preview toggle
-		     lives here — verbs moved to the post rail's actions block. -->
+		<!-- Meta bar: status and view controls only — the entity title is the
+		     INLINE compose head below (DESIGN-PORTAL §5.4), never a modal. -->
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div class="flex min-w-0 items-center gap-3">
-				<h1 class="min-w-0 truncate text-2xl font-semibold tracking-tight">
-					{draft.title || 'New post'}
-				</h1>
+				<!-- the page's one heading, invisible: the visible title is an
+				     input, and the document outline still needs its h1 -->
+				<h1 class="sr-only">{draft.title || (isNew ? 'New post' : 'Untitled')}</h1>
 				{#if !isNew}
 					<StatusPill {status} />
 				{:else}
@@ -1049,41 +1165,36 @@ flowchart LR
 
 		{#if restorable}
 			<!-- Autosave restore: the buffer survived a crash/close that the idle
-			     timer (or an earlier tab) did not outlive. -->
-			<div
-				transition:fade={{ duration: 150 }}
-				class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent bg-accent/40 px-4 py-2.5 text-sm"
-				role="status"
-			>
-				<span class="min-w-0 flex-1">
-					Recovered unsaved changes from
-					<span class="font-mono">{fmtTime.format(restorable.at)}</span>{restorableStale
-						? ' — the post was saved elsewhere since'
-						: ''}
-				</span>
-				<button
-					type="button"
-					onclick={askDiff}
-					class="rounded-md border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-				>
-					Review
-				</button>
-				<button
-					type="button"
-					onclick={() => void restoreBuffer()}
-					class="rounded-md border border-brand/40 bg-brand/10 px-3 py-1 text-xs text-foreground transition-colors hover:border-brand"
-				>
-					Restore
-				</button>
-				<button
-					type="button"
-					onclick={() => void discardBuffer()}
-					class="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-danger"
-				>
-					Discard
-				</button>
-			</div>
+			     timer (or an earlier tab) did not outlive. The banner is the
+			     compose round's 84px shape (§5.4) — copy and actions spec'd. -->
+			<RecoveredBanner
+				stamp={fmtTime.format(restorable.at)}
+				stale={restorableStale}
+				onreview={askDiff}
+				onrestore={() => void restoreBuffer()}
+				ondiscard={() => void discardBuffer()}
+			/>
 		{/if}
+
+		<!-- Inline compose head (DESIGN-PORTAL §5.4): title and subtitle are
+		     editable IN PLACE — the serif the blog will render, the dek under
+		     it. No modal, no rail detour: the one door per field is here. -->
+		<div class="flex flex-col gap-1 px-1">
+			<input
+				aria-label="Title"
+				placeholder={isNew ? 'New post' : 'Untitled'}
+				class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 font-brand text-2xl leading-9 font-semibold tracking-tight outline-none hover:border-border focus-visible:border-brand"
+				bind:value={draft.title}
+				oninput={touch}
+			/>
+			<input
+				aria-label="Subtitle"
+				placeholder="the dek — one line under the headline"
+				class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground outline-none hover:border-border focus-visible:border-brand"
+				bind:value={draft.subtitle}
+				oninput={touch}
+			/>
+		</div>
 
 		<!-- Pane area. Narrow editor COLUMN (container 48rem — the rail & nav
 		     steal width long before the viewport hits lg): a fixed box with layered (NOT flex-1 — its
@@ -1101,6 +1212,8 @@ flowchart LR
 				id="pane-write"
 				role="tabpanel"
 				aria-labelledby="tab-write"
+				onfocusin={() => (editorFocused = true)}
+				onfocusout={() => (editorFocused = false)}
 				class="absolute inset-0 overflow-hidden rounded-lg border border-border bg-card transition-opacity duration-150 @min-[48rem]/editor:static @min-[48rem]/editor:min-h-0 {editorTab ===
 				'preview'
 					? '@max-[48rem]/editor:invisible @max-[48rem]/editor:opacity-0'
@@ -1164,79 +1277,100 @@ flowchart LR
 			</div>
 		</div>
 
-		<!-- Thumb band (phones & tablets): pane controls where the thumb
-		     lives — tabs left, view controls right (owner call 2026-11-08,
-		     option 3: replaces the top controls row; the meta band above is
-		     pure content again). Tabs also swap the editor/preview panes
-		     below lg — reading a long post's render never costs a scroll;
-		     panels stay mounted, the inactive one is visibility-hidden via
-		     max-lg: variants so desktop semantics are untouched. Roving
-		     tabindex: Tab lands on the selected tab, arrows walk. -->
+		<!-- Bottom band (phones & tablets, below the 48rem split): the compose
+		     bar — Write/Preview tabs, word count, settings, the primary action
+		     (§6.6) — or, in the typing state, the formatting toolbar that sits
+		     above the OS keyboard (§5.4). The keyboard itself is the OS's; the
+		     column pads by its own overlap, and the band drops its safe-area
+		     padding while the keys own the bottom. Roving tabindex on the
+		     tabs: Tab lands on the selected one, arrows walk. -->
 		<div
-			class="flex items-center gap-2 px-0.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] @min-[48rem]/editor:hidden"
+			class="@min-[48rem]/editor:hidden {keyboardInset
+				? ''
+				: 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}"
 		>
-			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div
-				class="flex w-fit rounded-lg border border-border bg-muted p-0.5"
-				role="tablist"
-				aria-label="Editor pane"
-				onkeydown={(e) => {
-					if (e.key === 'ArrowRight' || e.key === 'End') {
-						e.preventDefault();
-						setTab('preview');
-					} else if (e.key === 'ArrowLeft' || e.key === 'Home') {
-						e.preventDefault();
-						setTab('write');
-					}
-				}}
-			>
-				<button
-					type="button"
-					id="tab-write"
-					role="tab"
-					aria-selected={editorTab === 'write'}
-					aria-controls="pane-write"
-					tabindex={editorTab === 'write' ? 0 : -1}
-					bind:this={writeTabBtn}
-					onclick={() => setTab('write', false)}
-					class="rounded-md px-3 py-1 text-xs transition-colors {editorTab === 'write'
-						? 'bg-card text-foreground ring-1 ring-border'
-						: 'text-muted-foreground hover:text-foreground'}"
-				>
-					Write
-				</button>
-				<button
-					type="button"
-					id="tab-preview"
-					role="tab"
-					aria-selected={editorTab === 'preview'}
-					aria-controls="pane-preview"
-					tabindex={editorTab === 'preview' ? 0 : -1}
-					bind:this={previewTabBtn}
-					onclick={() => setTab('preview', false)}
-					class="rounded-md px-3 py-1 text-xs transition-colors {editorTab === 'preview'
-						? 'bg-card text-foreground ring-1 ring-border'
-						: 'text-muted-foreground hover:text-foreground'}"
-				>
-					Preview
-				</button>
-			</div>
-			<div class="ml-auto flex items-center gap-2">
-				{@render imageTrigger('flex', true)}
-				{@render wrapToggle('flex', true)}
-				<button
-					type="button"
-					bind:this={railSheetTrigger}
-					onclick={() => (railSheet = true)}
-					aria-haspopup="dialog"
-					aria-expanded={railSheet}
-					aria-label="Open post settings"
-					title="Post settings"
-					class="flex h-9 w-11 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:text-foreground active:scale-[0.98] lg:hidden"
-				>
-					<FileCog class="size-4" />
-				</button>
-			</div>
+			{#if editorFocused || linkSheet}
+				<FormattingToolbar onapply={applyToolbar} />
+			{:else}
+				<div class="flex items-center justify-between gap-2 pt-2">
+					<!-- svelte-ignore a11y_interactive_supports_focus -->
+					<div
+						class="flex w-fit rounded-lg border border-border bg-muted p-0.5"
+						role="tablist"
+						aria-label="Editor pane"
+						onkeydown={(e) => {
+							if (e.key === 'ArrowRight' || e.key === 'End') {
+								e.preventDefault();
+								setTab('preview');
+							} else if (e.key === 'ArrowLeft' || e.key === 'Home') {
+								e.preventDefault();
+								setTab('write');
+							}
+						}}
+					>
+						<button
+							type="button"
+							id="tab-write"
+							role="tab"
+							aria-selected={editorTab === 'write'}
+							aria-controls="pane-write"
+							tabindex={editorTab === 'write' ? 0 : -1}
+							bind:this={writeTabBtn}
+							onclick={() => setTab('write', false)}
+							class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
+							'write'
+								? 'bg-card text-foreground ring-1 ring-border'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							Write
+						</button>
+						<button
+							type="button"
+							id="tab-preview"
+							role="tab"
+							aria-selected={editorTab === 'preview'}
+							aria-controls="pane-preview"
+							tabindex={editorTab === 'preview' ? 0 : -1}
+							bind:this={previewTabBtn}
+							onclick={() => setTab('preview', false)}
+							class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
+							'preview'
+								? 'bg-card text-foreground ring-1 ring-border'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							Preview
+						</button>
+					</div>
+					<div class="flex items-center gap-1.5">
+						<span
+							class="font-mono text-[10px] text-muted-foreground/70 tabular-nums @max-[20rem]/editor:hidden"
+							aria-label="{words} words"
+						>
+							{words} words
+						</span>
+						<button
+							type="button"
+							bind:this={railSheetTrigger}
+							onclick={() => (railSheet = true)}
+							aria-haspopup="dialog"
+							aria-expanded={railSheet}
+							aria-label="Open post settings"
+							title="Post settings"
+							class="touch-target flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98]"
+						>
+							<FileCog class="size-[18px]" strokeWidth={1.75} />
+						</button>
+						<button
+							type="button"
+							disabled={saving}
+							onclick={() => (status === 'published' ? requestSave() : requestPublish())}
+							class="touch-target flex h-10 items-center rounded-lg bg-brand px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+						>
+							{status === 'published' ? 'Save Post' : 'Publish'}
+						</button>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</div>
 
@@ -1291,30 +1425,16 @@ flowchart LR
 		{/if}
 	</div>
 
-	{#snippet imageTrigger(cls: string, iconOnly = false)}
-		{#if iconOnly}
-			<!-- Mobile key: 44px-wide rectangle, house form-control shape — circles
-			     were too small a target, labels didn't fit (owner calls). -->
-			<button
-				type="button"
-				onclick={() => (pickerMode = 'insert')}
-				class="{cls} h-9 w-11 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:text-foreground active:scale-[0.98]"
-				aria-label="Insert image into the post"
-				title="Insert image"
-			>
-				<ImagePlus class="size-4" />
-			</button>
-		{:else}
-			<button
-				type="button"
-				onclick={() => (pickerMode = 'insert')}
-				class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-				aria-label="Insert image into the post"
-			>
-				<ImagePlus class="size-3.5" />
-				Image
-			</button>
-		{/if}
+	{#snippet imageTrigger(cls: string)}
+		<button
+			type="button"
+			onclick={() => (pickerMode = 'insert')}
+			class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+			aria-label="Insert image into the post"
+		>
+			<ImagePlus class="size-3.5" />
+			Image
+		</button>
 	{/snippet}
 
 	{#snippet syncToggle(cls: string)}
@@ -1336,33 +1456,18 @@ flowchart LR
 		</button>
 	{/snippet}
 
-	{#snippet wrapToggle(cls: string, iconOnly = false)}
-		{#if iconOnly}
-			<button
-				type="button"
-				onclick={toggleWrap}
-				aria-pressed={wrapped}
-				class="{cls} h-9 w-11 items-center justify-center rounded-md border bg-card transition-colors active:scale-[0.98] {wrapped
-					? 'border-brand bg-accent text-foreground'
-					: 'border-border text-muted-foreground hover:text-foreground'}"
-				aria-label="Toggle line wrap"
-				title="Toggle wrap"
-			>
-				<WrapText class="size-4" />
-			</button>
-		{:else}
-			<button
-				type="button"
-				onclick={toggleWrap}
-				aria-pressed={wrapped}
-				class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs transition-colors {wrapped
-					? 'border-brand bg-accent text-foreground'
-					: 'text-muted-foreground hover:text-foreground'}"
-			>
-				<WrapText class="size-3.5" />
-				Wrap
-			</button>
-		{/if}
+	{#snippet wrapToggle(cls: string)}
+		<button
+			type="button"
+			onclick={toggleWrap}
+			aria-pressed={wrapped}
+			class="{cls} items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs transition-colors {wrapped
+				? 'border-brand bg-accent text-foreground'
+				: 'text-muted-foreground hover:text-foreground'}"
+		>
+			<WrapText class="size-3.5" />
+			Wrap
+		</button>
 	{/snippet}
 
 	{#snippet railBody(movable: boolean)}
@@ -1418,42 +1523,9 @@ flowchart LR
 			{/if}
 		</SectionCard>
 
-		<SectionCard
-			id="title"
-			reorderable={movable}
-			hint="The post's headline — the serif voice on the blog and the browser tab."
-			label="title"
-			icon={Type}
-			open={postSections.isOpen('title')}
-			ontoggle={() => postSections.toggle('title')}
-			onmove={(d) => postSections.move('title', d)}
-			order={movable ? postSections.pos('title') : undefined}
-		>
-			<input
-				aria-label="Title"
-				class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm outline-none hover:border-border focus-visible:border-brand"
-				bind:value={draft.title}
-				oninput={touch}
-			/>
-		</SectionCard>
-		<SectionCard
-			id="subtitle"
-			reorderable={movable}
-			hint="The dek: one line under the headline on the post page."
-			label="subtitle"
-			icon={AlignLeft}
-			open={postSections.isOpen('subtitle')}
-			ontoggle={() => postSections.toggle('subtitle')}
-			onmove={(d) => postSections.move('subtitle', d)}
-			order={movable ? postSections.pos('subtitle') : undefined}
-		>
-			<textarea
-				aria-label="Subtitle"
-				rows="3"
-				class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm leading-snug outline-none hover:border-border focus-visible:border-brand"
-				bind:value={draft.subtitle}
-				oninput={touch}></textarea>
-		</SectionCard>
+		<!-- Title and subtitle are INLINE in the compose head (§5.4) — the
+		     rail/sheet carries the rest of the metadata, never a second door
+		     to the headline fields. -->
 		<SectionCard
 			id="preview"
 			reorderable={movable}
@@ -1684,7 +1756,9 @@ flowchart LR
 	{#if saveAsk}
 		<SaveConfirmDialog
 			heading={saveAsk === 'publish' ? 'Publish changes?' : 'Save changes?'}
-			changed={changedFields}
+			changed={confirmChanged}
+			bodyChanged={confirmBody}
+			rev={isNew ? null : rev}
 			confirmLabel={saveAsk === 'publish'
 				? 'Publish'
 				: status === 'published'
@@ -1696,6 +1770,15 @@ flowchart LR
 			onClose={() => (saveAsk = null)}
 		/>
 	{/if}
+
+	<!-- The link door (§5.4): a small sheet above the OS keyboard. The
+	     selection was captured at open; Insert answers through the same
+	     template pipeline the toolbar uses. -->
+	<LinkSheet
+		bind:open={linkSheet}
+		prefill={linkSelection.text}
+		oninsert={(text, url) => applyTemplate(linkEdit(linkSelection, text, url))}
+	/>
 	{#if leaveOpen}
 		<Confirm
 			heading="Discard unsaved changes?"
