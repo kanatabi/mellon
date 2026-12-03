@@ -166,7 +166,7 @@
 		subtitle="Choose a palette and a mode; custom themes live in this browser."
 	>
 		{#snippet actions()}
-			<ThemeSegmented />
+			<ThemeSegmented compact />
 		{/snippet}
 	</PageHeader>
 

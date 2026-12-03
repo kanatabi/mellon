@@ -11,6 +11,13 @@
 	import { setMode, themeState } from '#lib/theme-state.svelte.ts';
 	import { preferenceModesOf } from '#lib/theme-registry.ts';
 
+	interface Props {
+		/** Phone-sized icon-only control: labels stay as the accessible name. */
+		compact?: boolean;
+	}
+
+	let { compact = false }: Props = $props();
+
 	const modes = $derived(preferenceModesOf(themeState.theme));
 
 	// Radiogroup keyboard contract: arrows (and Home/End) move the selection
@@ -63,7 +70,9 @@
 			{:else}
 				<Sun class="size-3.5" aria-hidden="true" />
 			{/if}
-			{m === 'dark' ? 'Dark' : m === 'system' ? 'System' : 'Light'}
+			<span class={compact ? 'max-sm:sr-only' : ''}
+				>{m === 'dark' ? 'Dark' : m === 'system' ? 'System' : 'Light'}</span
+			>
 		</button>
 	{/each}
 </div>
