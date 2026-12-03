@@ -241,9 +241,9 @@ describe('the canvas geometry', () => {
 });
 
 describe('cardBodyHeightPx (what a span leaves the widget body)', () => {
-	it('a three-row span is 164px tall and leaves the body 98px after the shell chrome', () => {
-		expect(spanHeightPx(3)).toBe(164);
-		expect(cardBodyHeightPx(3)).toBe(98);
+	it('a four-row span is 224px tall and leaves the body 158px after the shell chrome', () => {
+		expect(spanHeightPx(4)).toBe(224);
+		expect(cardBodyHeightPx(4)).toBe(158);
 	});
 
 	it('every extra row adds exactly one 44px track + one 16px gap', () => {

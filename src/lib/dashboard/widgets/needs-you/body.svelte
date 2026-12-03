@@ -172,7 +172,7 @@
 			<p
 				data-slot="needs-you-count"
 				style={`height: ${NEED_BADGE_HEIGHT_PX}px`}
-				class="self-end font-mono text-[10px] leading-3 text-muted-foreground/70"
+				class="self-end font-mono text-[10px] leading-4 text-muted-foreground/70"
 			>
 				{needRows.length}<span class="sr-only">
 					{needRows.length === 1 ? ' row needs attention' : ' rows need attention'}</span

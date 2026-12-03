@@ -67,7 +67,7 @@ describe('the Needs-you entry (the data probe round)', () => {
 		expect(WIDGETS[0].id).toBe('needs-you');
 		expect(needsYou.title).toBe('Needs you');
 		expect(needsYou.href).toBeUndefined(); // the rows ARE the doors
-		expect(needsYou.defaultSpan).toEqual({ col: 24, row: 3 });
+		expect(needsYou.defaultSpan).toEqual({ col: 24, row: 4 });
 		expect(needsYou.minSpan).toEqual({ col: 12, row: 3 });
 		expect(needsYou.icon).toBeTruthy();
 	});
@@ -93,12 +93,12 @@ describe('the Needs-you entry (the data probe round)', () => {
 		expect(needsYou.defaultSpan.col).toBe(24);
 	});
 
-	it('the default span hugs the three signals: badge + three rows fit, no stranded row', () => {
+	it('the default span holds the badge plus three 44px rows without clipping', () => {
 		const span = needsYou.defaultSpan.row;
-		expect(span).toBe(3);
+		expect(span).toBe(4);
 		expect(needsYouBodyHeightPx(3)).toBeLessThanOrEqual(cardBodyHeightPx(span));
-		// a two-row body keeps the same footprint but no longer strands
-		// a second full row of dead air
-		expect(needsYouBodyHeightPx(2)).toBeLessThan(needsYouBodyHeightPx(3));
+		// the 3-row span cannot hold 44px rows — the four-row default is
+		// the shared-shell fit, not a fake layout
+		expect(needsYouBodyHeightPx(3)).toBeGreaterThan(cardBodyHeightPx(3));
 	});
 });

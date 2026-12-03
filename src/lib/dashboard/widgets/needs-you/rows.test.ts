@@ -172,26 +172,27 @@ describe('dueMeta — the overdue row’s right-hand date', () => {
 	});
 });
 
-describe('the card fit — the three-row span must hold the badge plus every row', () => {
-	it('measures the body at the same 28px rows and 12px badge it renders', () => {
-		expect(NEED_ROW_HEIGHT_PX).toBe(28);
-		expect(NEED_BADGE_HEIGHT_PX).toBe(12);
+describe('the card fit — the four-row span must hold the badge plus every 44px row', () => {
+	it('measures the body at the same 44px rows and 16px badge it renders', () => {
+		expect(NEED_ROW_HEIGHT_PX).toBe(44);
+		expect(NEED_BADGE_HEIGHT_PX).toBe(16);
 		expect(needsYouBodyHeightPx(0)).toBe(0); // empty state: no badge
 		expect(needsYouBodyHeightPx(1)).toBe(NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
 		expect(needsYouBodyHeightPx(3)).toBe(3 * NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
 	});
 
-	it('a full three-row body fits the default three-row card without scrolling', () => {
+	it('a full three-row body fits the default four-row card without scrolling', () => {
 		const body = needsYouBodyHeightPx(3);
-		const available = cardBodyHeightPx(3);
-		expect(body).toBe(96);
-		expect(available).toBe(98);
+		const available = cardBodyHeightPx(4);
+		expect(body).toBe(148);
+		expect(available).toBe(158);
 		expect(body).toBeLessThanOrEqual(available); // no clipping / no scrollbar
 	});
 
-	it('the old four-row span would have stranded 44px+ — the reason for the tighter default', () => {
+	it('the old three-row span could not hold 44px rows — hence the four-row default', () => {
 		const content = needsYouBodyHeightPx(3);
-		expect(cardBodyHeightPx(4) - content).toBe(62); // four rows: 62px of dead space
-		expect(cardBodyHeightPx(3) - content).toBe(2); // three rows: 2px breathing room
+		expect(cardBodyHeightPx(3)).toBe(98);
+		expect(content).toBeGreaterThan(cardBodyHeightPx(3)); // 148 > 98: clipped
+		expect(cardBodyHeightPx(4) - content).toBe(10); // four rows: 10px breathing room
 	});
 });

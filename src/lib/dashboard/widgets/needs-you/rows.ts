@@ -17,16 +17,16 @@ import { orderEnvs } from '#lib/secrets-diff.ts';
 import type { EstateRow, TaskItem, TaskStats } from '#lib/api/types.ts';
 
 /** The card's vertical rhythm, mirrored by the body's inline heights so
- *  the fit test measures the same numbers the browser lays out: three
- *  28px rows plus the 12px badge line must stay under the body a 3-row
- *  card offers (98px). The old 34px rows + 16px badge line needed
- *  118px — a 4-row span (162px body) was the only way they fit, which
- *  is exactly the dead space the two-row card showed. */
-export const NEED_ROW_HEIGHT_PX = 28;
-export const NEED_BADGE_HEIGHT_PX = 12;
+ *  the fit test measures the same numbers the browser lays out. Rows are
+ *  44px — the touch floor the frame's phone rows use — and the badge line
+ *  is 16px. Three rows plus the badge is 148px, which fits the 158px body
+ *  a 4-row card offers under the shared shell chrome (the 3-row span only
+ *  leaves 98px, so the default span is 4; stored spans still win). */
+export const NEED_ROW_HEIGHT_PX = 44;
+export const NEED_BADGE_HEIGHT_PX = 16;
 
 /** The body content height for `rows` signals (badge included once any
- *  row exists). The fit contract: <= cardBodyHeightPx(3) at the default
+ *  row exists). The fit contract: <= cardBodyHeightPx(4) at the default
  *  span, so three rows render without scrolling. */
 export function needsYouBodyHeightPx(rows: number): number {
 	return rows <= 0 ? 0 : rows * NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX;

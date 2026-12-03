@@ -73,11 +73,11 @@ export const WIDGETS: WidgetDef[] = [
 		// mounts for whoever holds at least one; each row fetches only
 		// under its own scope.
 		scopes: ['content:manage', 'tasks:create', 'tasks:update', 'tasks:manage', 'secrets:admin'],
-		// Three rows is exactly what the card can show without stranding
-		// dead air: the default span hugs the three honest signals (a
-		// stored layout that chose taller still wins — reconcile never
-		// rewrites spans).
-		defaultSpan: { col: 24, row: 3 },
+		// Four rows is the tightest span that holds three 44px rows plus
+		// the badge line under the shared card chrome (3-row span = 98px
+		// body, 4-row = 158px; content = 148px). Stored taller/shorter
+		// spans still win — reconcile never rewrites a stored entry.
+		defaultSpan: { col: 24, row: 4 },
 		minSpan: { col: 12, row: 3 },
 		icon: ListChecks,
 		body: NeedsYouBody
