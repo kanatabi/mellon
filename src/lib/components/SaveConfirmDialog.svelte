@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { CircleHelp } from 'lucide-svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 
@@ -80,13 +79,10 @@
 	}}
 >
 	<AlertDialog.Content
-		class="max-w-md gap-3 rounded-xl border border-border bg-card p-5 ring-0 sm:max-w-md"
+		class="max-w-md gap-0 rounded-xl border border-border bg-card p-0 ring-0 sm:max-w-md"
 	>
-		<div class="flex items-center gap-2.5">
-			<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-muted">
-				<CircleHelp class="size-[15px] text-muted-foreground" aria-hidden="true" />
-			</span>
-			<AlertDialog.Title class="text-[15px] leading-5 font-semibold text-foreground">
+		<div class="flex items-start justify-between gap-3 px-5 pt-5">
+			<AlertDialog.Title class="text-xl leading-7 font-semibold tracking-tight text-foreground">
 				{heading}
 			</AlertDialog.Title>
 		</div>
@@ -96,33 +92,32 @@
 		<AlertDialog.Description class="sr-only">
 			The attributes changed since the last save are listed below.
 		</AlertDialog.Description>
-		<div class="text-[13px] leading-[19px] text-muted-foreground">
+		<div class="px-5 pt-2 text-[13px] leading-[19px] text-muted-foreground">
 			<p>{summary}</p>
-			{#if count > 0}
-				<ul class="mt-1.5 space-y-1">
-					{#each rows as row (row.label)}
-						<li class="font-mono text-foreground"><span class="text-brand">+</span> {row.label}</li>
-					{/each}
-				</ul>
-			{/if}
 		</div>
-		<!-- UNIFORM BUTTON ROW (owner feedback): same height/padding/type across
-		     all three — they differ only in fill (card+border / quiet surface /
-		     ink). -->
-		<div class="flex flex-wrap items-center justify-end gap-2">
-			<AlertDialog.Cancel
-				class="h-8 bg-card px-3.5 py-0 text-[13px] font-medium text-foreground"
-				onclick={(e) => {
-					if (busy) e.preventDefault();
-				}}
+		{#if count > 0}
+			<ul
+				class="mx-5 mt-4 divide-y divide-border rounded-lg border border-border bg-card"
+				aria-label="Changed fields"
 			>
-				Cancel
-			</AlertDialog.Cancel>
+				{#each rows as row (row.label)}
+					<li class="flex h-11 items-center justify-between gap-3 px-3">
+						<span class="text-[13px] text-foreground">{row.label}</span>
+						<span
+							class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[9px] tracking-widest text-muted-foreground uppercase"
+						>
+							Changed
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<div class="flex flex-col gap-2 px-5 pt-4 pb-5">
 			{#if canDiff}
 				<Button
 					type="button"
 					variant="quiet"
-					class="h-8 rounded-lg bg-card px-3.5 py-0 text-[13px] font-medium text-foreground hover:text-foreground"
+					class="h-10 w-full justify-center rounded-lg border border-border bg-card px-3.5 text-[13px] font-medium text-foreground hover:text-foreground"
 					disabled={busy}
 					onclick={() => {
 						if (busy) return;
@@ -133,15 +128,25 @@
 					Check diff
 				</Button>
 			{/if}
-			<Button
-				type="button"
-				variant="primary"
-				class="h-8 rounded-lg bg-foreground px-3.5 py-0 text-[13px] font-medium text-card hover:bg-foreground/90"
-				disabled={busy}
-				onclick={() => void confirm()}
-			>
-				{confirmLabel}
-			</Button>
+			<div class="grid grid-cols-2 gap-2">
+				<AlertDialog.Cancel
+					class="h-8 bg-card px-3.5 py-0 text-[13px] font-medium text-foreground"
+					onclick={(e) => {
+						if (busy) e.preventDefault();
+					}}
+				>
+					Cancel
+				</AlertDialog.Cancel>
+				<Button
+					type="button"
+					variant="primary"
+					class="h-8 rounded-lg bg-foreground px-3.5 py-0 text-[13px] font-medium text-card hover:bg-foreground/90"
+					disabled={busy}
+					onclick={() => void confirm()}
+				>
+					{confirmLabel}
+				</Button>
+			</div>
 		</div>
 	</AlertDialog.Content>
 </AlertDialog.Root>

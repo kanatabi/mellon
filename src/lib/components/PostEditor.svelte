@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { goto, beforeNavigate } from '$app/navigation';
 	import {
+		ArrowLeft,
 		ClipboardCopy,
 		Download,
-		Eye,
-		EyeOff,
 		FileCog,
+		FileText,
 		ImagePlus,
 		PanelRightClose,
 		PanelRightOpen,
@@ -16,7 +16,7 @@
 	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import SectionCard from '#lib/components/SectionCard.svelte';
-	import SubCrumb from '#lib/components/SubCrumb.svelte';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import { postSections } from '#lib/sections.svelte.ts';
 	import { reorderable } from '#lib/drag-reorder.ts';
 	import {
@@ -41,7 +41,6 @@
 	import DeleteDialog from '#lib/components/DeleteDialog.svelte';
 	import ImagePicker from '#lib/components/ImagePicker.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
-	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { editorRail } from '#lib/rails.svelte.ts';
 	import { renderMermaid } from '#lib/mermaid-preview.ts';
 	import { patchPreview } from '#lib/preview/preview-diff.ts';
@@ -169,7 +168,13 @@ flowchart LR
 	let publishedAt = $state(seed?.publishedAt ?? null);
 	let dirty = $state(false);
 	let slugTouched = $state(false);
-	let showPreview = $state(true);
+	// The desktop pane mode (DESIGN-PORTAL §6.2 segmented Write/Split/Preview).
+	// Below 43rem the same document is read through the compose bar's tabs;
+	// this state only decides the wide layout, so the mobile tabs keep both
+	// panes mounted and the switch instant.
+	let paneMode = $state<'write' | 'split' | 'preview'>('split');
+	const showPreview = $derived(paneMode !== 'write');
+	const previewOnly = $derived(paneMode === 'preview');
 	let html = $state('');
 	let saving = $state(false);
 
@@ -350,6 +355,14 @@ flowchart LR
 		localStorage.setItem('mellon.tab.editor', t);
 		if (refocus) (t === 'write' ? writeTabBtn : previewTabBtn)?.focus();
 	}
+	/** The wide-layout switch. Preview mode still leaves the editor mounted
+	 *  (the return trip keeps selection and history); the pane is hidden from
+	 *  layout and from the a11y tree via the container classes, never unmounted. */
+	function setPaneMode(mode: 'write' | 'split' | 'preview') {
+		paneMode = mode;
+		if (mode === 'write') setTab('write', false);
+		else if (mode === 'preview') setTab('preview', false);
+	}
 	onMount(() => {
 		// open-recent: the cookie write moved here from the page load (a
 		// streamed shell cannot set cookies) — same one-behind semantics
@@ -377,6 +390,13 @@ flowchart LR
 	// (owner screenshot 2026-11-08). Triggers occupy layout, never hover it.
 	let railSheet = $state(false);
 	let railSheetTrigger = $state<HTMLElement | null>(null);
+	/** The phone bar and the tablet header are two doors to one sheet; the
+	 *  clicked control becomes the focus-return target, so the hidden twin
+	 *  never steals focus when the sheet closes. */
+	function openRailSheet(el: HTMLElement) {
+		railSheetTrigger = el;
+		railSheet = true;
+	}
 
 	// Media picker: ONE dialog for cover + body embeds (owner call), opened
 	// from the editor bands or the rail media section. `insert` mode writes
@@ -405,8 +425,9 @@ flowchart LR
 				applyTemplate: (edit: TemplateEdit) => void;
 		  }
 		| undefined;
-	// Preview stays live while visible on desktop OR on mobile (the hidden tab
-	// keeps rendering ahead of the switch — that's what makes it instant).
+	// Preview stays live while visible on desktop or when the phone's preview
+	// tab is armed (the hidden tab keeps rendering ahead of the switch — that
+	// is what makes it instant).
 	const previewLive = $derived(showPreview || editorTab === 'preview');
 
 	// ── The compose typing state (DESIGN-PORTAL §5.4) ──
@@ -1085,6 +1106,23 @@ flowchart LR
 	});
 	const fmtDay = (iso: string | null) => (iso ? fmtDate.format(new Date(iso)) : '—');
 	const fmtTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+	// Page-shell readouts (DESIGN-PORTAL §5.4 compose head and pane bars).
+	// Read time comes from lumen for a shipped post; a new draft gets the same
+	// arithmetic at reading speed rather than an invented value.
+	const readMinutes = $derived(seed?.readTime ?? Math.max(1, Math.round(words / 200)));
+	const statusLabel = $derived(
+		status === 'published' ? 'Published' : status === 'unpublished' ? 'Unpublished' : 'Draft'
+	);
+	const statusTone = $derived(
+		status === 'published' ? 'published' : status === 'unpublished' ? 'unpublished' : 'draft'
+	);
+	// The title input hugs its text (the frame keeps the status badge beside
+	// the headline, not at the far edge of a stretched field); a long title
+	// stops at 52ch and scrolls inside the field.
+	const titleWidth = $derived(
+		`${Math.min(52, Math.max(10, (draft.title || (isNew ? 'New post' : 'Untitled')).length + 2))}ch`
+	);
 </script>
 
 <svelte:head>
@@ -1096,333 +1134,449 @@ flowchart LR
      anyway, since CodeMirror stops keydown propagation). -->
 <svelte:window onkeydown={onKey} />
 
-<section class="flex h-full min-h-0 flex-1 gap-4">
-	<!-- The OS keyboard rider: while typing, the column yields exactly ITS
-	     overlap with the keyboard (measured from the column's own bottom, not
-	     the layout viewport) so the active bottom band (toolbar, or the
-	     compose bar) lands ON the keys — never behind them, never drawn. -->
-	<div
-		bind:this={composeCol}
-		class="@container/editor flex min-h-0 min-w-0 grow flex-col gap-4"
-		style:padding-bottom={keyboardInset ? `${keyboardInset}px` : undefined}
-	>
-		<!-- The in-page back-crumb (owner call 2026-11-17): the topbar dropped
-		     breadcrumbs — sub-pages carry their own above the title. Parent-only:
-		     the title below IS the current crumb. -->
-		<SubCrumb href="/posts" label="posts" />
-		<!-- Meta bar: status and view controls only — the entity title is the
-		     INLINE compose head below (DESIGN-PORTAL §5.4), never a modal. -->
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div class="flex min-w-0 items-center gap-3">
+<section class="@container/editor flex h-full min-h-0 flex-1 flex-col gap-5">
+	<!-- The compose head (DESIGN-PORTAL §4.3/§5.4): the in-page back door,
+	     the title and dek edit IN PLACE, the state and its readouts beside
+	     them, and the wide-layout action band on the right. It spans the
+	     content box (the 1440 frame puts the band above the rail); the panes
+	     and the rail share the row below it. No modal and no rail detour:
+	     one door per field. -->
+	<div data-region="compose-header" class="flex flex-wrap items-start justify-between gap-3">
+		<div class="flex min-w-0 flex-1 items-start gap-2">
+			<a
+				href="/posts"
+				aria-label="Back to posts"
+				title="Back to posts"
+				class="touch-target grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-lg lg:border lg:border-border lg:bg-card lg:px-3 lg:text-xs lg:text-foreground"
+			>
+				<ArrowLeft class="size-[19px] lg:size-3.5" aria-hidden="true" />
+				<span class="hidden lg:inline">Back</span>
+			</a>
+			<div class="flex min-w-0 flex-1 flex-col">
 				<!-- the page's one heading, invisible: the visible title is an
-				     input, and the document outline still needs its h1 -->
+					     input, and the document outline still needs its h1 -->
 				<h1 class="sr-only">{draft.title || (isNew ? 'New post' : 'Untitled')}</h1>
-				{#if !isNew}
-					<StatusPill {status} />
-				{:else}
-					<span class="font-mono text-[10px] tracking-wider text-muted-foreground/60 uppercase"
-						>unsaved</span
-					>
-				{/if}
-			</div>
-			<div class="flex items-center gap-2">
-				{#if dirty}
-					<span
-						transition:fade={{ duration: 140 }}
-						class="flex items-center gap-1.5 font-mono text-[10px] {lastLocalSave
-							? 'text-accent-amber'
-							: 'text-brand'}"
-						role="status"
-						title={lastLocalSave
-							? 'autosave lives in THIS BROWSER only (localStorage) — the server never sees it; Save sends your changes to lumen'
-							: undefined}
-					>
-						<span class="size-1.5 rounded-full {lastLocalSave ? 'bg-accent-amber' : 'bg-brand'}"
-						></span>
-						{#if lastLocalSave}
-							Autosaved locally · {fmtTime.format(lastLocalSave)}
-						{:else}
-							Unsaved
-						{/if}
-					</span>
-				{/if}
-				{@render syncToggle('hidden @min-[48rem]/editor:flex')}
-				{@render wrapToggle('hidden @min-[48rem]/editor:flex')}
-				{@render imageTrigger('hidden @min-[48rem]/editor:flex')}
-				<button
-					type="button"
-					onclick={() => (showPreview = !showPreview)}
-					class="hidden items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs transition-colors @min-[48rem]/editor:flex {showPreview
-						? 'border-brand bg-accent text-foreground'
-						: 'text-muted-foreground hover:text-foreground'}"
-					aria-pressed={showPreview}
-				>
-					{#if showPreview}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
-					Preview
-				</button>
-			</div>
-		</div>
-
-		{#if restorable}
-			<!-- Autosave restore: the buffer survived a crash/close that the idle
-			     timer (or an earlier tab) did not outlive. The banner is the
-			     compose round's 84px shape (§5.4) — copy and actions spec'd. -->
-			<RecoveredBanner
-				stamp={fmtTime.format(restorable.at)}
-				stale={restorableStale}
-				onreview={askDiff}
-				onrestore={() => void restoreBuffer()}
-				ondiscard={() => void discardBuffer()}
-			/>
-		{/if}
-
-		<!-- Inline compose head (DESIGN-PORTAL §5.4): title and subtitle are
-		     editable IN PLACE — the serif the blog will render, the dek under
-		     it. No modal, no rail detour: the one door per field is here. -->
-		<div class="flex flex-col gap-1 px-1">
-			<input
-				aria-label="Title"
-				placeholder={isNew ? 'New post' : 'Untitled'}
-				class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 font-brand text-2xl leading-9 font-semibold tracking-tight outline-none hover:border-border focus-visible:border-brand"
-				bind:value={draft.title}
-				oninput={touch}
-			/>
-			<input
-				aria-label="Subtitle"
-				placeholder="the dek — one line under the headline"
-				class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground outline-none hover:border-border focus-visible:border-brand"
-				bind:value={draft.subtitle}
-				oninput={touch}
-			/>
-		</div>
-
-		<!-- Pane area. Narrow editor COLUMN (container 48rem — the rail & nav
-		     steal width long before the viewport hits lg): a fixed box with layered (NOT flex-1 — its
-		     0% flex-basis overrides the explicit height in an indefinite
-		     column and collapsed the panes to zero: the empty-editor bug) with
-		     the two panes layered; tabs decide which is visible. lg+: flex
-		     fills the row and the split grid animates 1fr↔0fr — the pane never
-		     leaves layout, so nothing can reflow (old ghost bug). -->
-		<div
-			class="relative min-h-0 flex-1 transition-[grid-template-columns,gap] duration-200 ease-out @min-[48rem]/editor:grid {showPreview
-				? '@min-[48rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[48rem]/editor:gap-4'
-				: '@min-[48rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,0fr)] @min-[48rem]/editor:gap-0'}"
-		>
-			<div
-				id="pane-write"
-				role="tabpanel"
-				aria-labelledby="tab-write"
-				onfocusin={() => (editorFocused = true)}
-				onfocusout={() => (editorFocused = false)}
-				class="absolute inset-0 overflow-hidden rounded-lg border border-border bg-card transition-opacity duration-150 @min-[48rem]/editor:static @min-[48rem]/editor:min-h-0 {editorTab ===
-				'preview'
-					? '@max-[48rem]/editor:invisible @max-[48rem]/editor:opacity-0'
-					: ''}"
-			>
-				<MarkdownEditor
-					bind:value={draft.content}
-					onchange={touch}
-					mode={editorMode}
-					extensions={editorExtensions}
-					{vim}
-					wrap={wrapped}
-					onReady={(api) => {
-						editorApi = api;
-						// the editor-side scroll door (the preview side listens in onMount)
-						api.getScrollDom()?.addEventListener('scroll', syncFromEditor);
-					}}
-					class={showPreview || !editorCenter ? 'h-full' : 'mx-auto h-full w-full max-w-[52rem]'}
-				/>
-			</div>
-
-			<div
-				id="pane-preview"
-				role="tabpanel"
-				aria-labelledby="tab-preview"
-				class="absolute inset-0 min-h-0 min-w-0 overflow-hidden transition-opacity duration-150 @min-[48rem]/editor:static {showPreview
-					? ''
-					: 'hidden @min-[48rem]/editor:block'} {editorTab === 'write'
-					? '@max-[48rem]/editor:invisible @max-[48rem]/editor:opacity-0'
-					: ''}"
-			>
-				<div
-					bind:this={previewEl}
-					class="preview h-full min-w-0 overflow-y-auto rounded-lg border border-border bg-card p-5 transition-opacity duration-150 @min-[48rem]/editor:min-w-[360px] {showPreview
-						? 'opacity-100'
-						: 'opacity-0'}"
-					aria-label="Rendered preview"
-				>
-					{#if previewPending && !html}
-						<!-- FIRST render only: an article-shaped skeleton (the vendored
-						     cast's Skeleton). Live edits never see this — the stale
-						     render stays until the new one lands. -->
-						<div class="prose max-w-none" aria-hidden="true">
-							<Skeleton class="mb-6 h-8 w-1/3" />
-							<Skeleton class="mb-3 h-3.5 w-full" />
-							<Skeleton class="mb-3 h-3.5 w-11/12" />
-							<Skeleton class="mb-3 h-3.5 w-4/5" />
-							<Skeleton class="mb-6 h-16 w-full rounded-md" />
-							<Skeleton class="mb-3 h-3.5 w-full" />
-							<Skeleton class="mb-3 h-3.5 w-5/6" />
-							<Skeleton class="h-3.5 w-2/3" />
-						</div>
-					{:else}
-						<!-- the paint = preview-diff.ts (the block-level patch —
-						     the {@html} swap re-parsed the whole preview per
-						     keystroke; the patch touches the changed block only).
-						     Server-rendered, DOMPurify-sanitized in the pipeline. -->
-						<div class="prose max-w-none" bind:this={proseEl}></div>
+				<div class="flex min-w-0 items-center gap-2.5">
+					<input
+						aria-label="Title"
+						placeholder={isNew ? 'New post' : 'Untitled'}
+						style:width={titleWidth}
+						class="max-w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-brand text-2xl leading-9 font-semibold tracking-tight outline-none hover:border-border focus-visible:border-brand lg:text-[28px] lg:leading-9"
+						bind:value={draft.title}
+						oninput={touch}
+					/>
+					<StatusBadge label={statusLabel} tone={statusTone} class="shrink-0" />
+					{#if dirty}
+						<span
+							transition:fade={{ duration: 140 }}
+							class="flex shrink-0 items-center gap-1.5 font-mono text-[10px] {lastLocalSave
+								? 'text-accent-amber'
+								: 'text-brand'}"
+							role="status"
+							title={lastLocalSave
+								? 'autosave lives in THIS BROWSER only (localStorage) — the server never sees it; Save sends your changes to lumen'
+								: undefined}
+						>
+							<span class="size-1.5 rounded-full {lastLocalSave ? 'bg-accent-amber' : 'bg-brand'}"
+							></span>
+							{#if lastLocalSave}
+								<span class="hidden sm:inline">Autosaved locally ·</span>
+								<span>{fmtTime.format(lastLocalSave)}</span>
+							{:else}
+								Unsaved
+							{/if}
+						</span>
 					{/if}
 				</div>
+				<input
+					aria-label="Subtitle"
+					placeholder="the dek — one line under the headline"
+					class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground outline-none hover:border-border focus-visible:border-brand"
+					bind:value={draft.subtitle}
+					oninput={touch}
+				/>
+				<p
+					class="hidden px-1 pt-1 font-mono text-[10px] text-muted-foreground @min-[43rem]/editor:block"
+				>
+					{draft.slug || 'untitled'} · {readMinutes} min · {isNew ? 'unsaved' : `rev ${rev}`}
+				</p>
 			</div>
 		</div>
 
-		<!-- Bottom band (phones & tablets, below the 48rem split): the compose
-		     bar — Write/Preview tabs, word count, settings, the primary action
-		     (§6.6) — or, in the typing state, the formatting toolbar that sits
-		     above the OS keyboard (§5.4). The keyboard itself is the OS's; the
-		     column pads by its own overlap, and the band drops its safe-area
-		     padding while the keys own the bottom. Roving tabindex on the
-		     tabs: Tab lands on the selected one, arrows walk. -->
+		<!-- Wide layouts: review taste controls, the pane switch and the
+			     primary verb. Below 43rem the compose bar carries the verb and
+			     the kebab/settings door; the tablet keeps this band. -->
 		<div
-			class="@min-[48rem]/editor:hidden {keyboardInset
-				? ''
-				: 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}"
+			data-region="compose-actions"
+			class="flex flex-wrap items-center justify-end gap-2 @max-[42.99rem]/editor:hidden"
 		>
-			{#if editorFocused || linkSheet}
-				<FormattingToolbar onapply={applyToolbar} />
-			{:else}
-				<div class="flex items-center justify-between gap-2 pt-2">
-					<!-- svelte-ignore a11y_interactive_supports_focus -->
-					<div
-						class="flex w-fit rounded-lg border border-border bg-muted p-0.5"
-						role="tablist"
-						aria-label="Editor pane"
-						onkeydown={(e) => {
-							if (e.key === 'ArrowRight' || e.key === 'End') {
-								e.preventDefault();
-								setTab('preview');
-							} else if (e.key === 'ArrowLeft' || e.key === 'Home') {
-								e.preventDefault();
-								setTab('write');
-							}
-						}}
+			{@render syncToggle('hidden @min-[64rem]/editor:flex')}
+			{@render wrapToggle('hidden @min-[64rem]/editor:flex')}
+			{@render imageTrigger('hidden @min-[64rem]/editor:flex')}
+			<!-- svelte-ignore a11y_interactive_supports_focus -->
+			<div
+				class="flex w-fit rounded-lg border border-border bg-muted p-0.5"
+				role="toolbar"
+				aria-label="Editor layout"
+				onkeydown={(e) => {
+					if (e.key === 'ArrowRight' || e.key === 'End') {
+						e.preventDefault();
+						setPaneMode(paneMode === 'write' ? 'split' : 'preview');
+					} else if (e.key === 'ArrowLeft' || e.key === 'Home') {
+						e.preventDefault();
+						setPaneMode(paneMode === 'preview' ? 'split' : 'write');
+					}
+				}}
+			>
+				{#each [{ id: 'write', label: 'Write' }, { id: 'split', label: 'Split' }, { id: 'preview', label: 'Preview' }] as item (item.id)}
+					<button
+						type="button"
+						aria-pressed={paneMode === item.id}
+						onclick={() => setPaneMode(item.id as 'write' | 'split' | 'preview')}
+						class="flex h-8 items-center rounded-md px-3 text-xs transition-colors {paneMode ===
+						item.id
+							? 'bg-card font-medium text-foreground ring-1 ring-border'
+							: 'text-muted-foreground hover:text-foreground'}"
 					>
-						<button
-							type="button"
-							id="tab-write"
-							role="tab"
-							aria-selected={editorTab === 'write'}
-							aria-controls="pane-write"
-							tabindex={editorTab === 'write' ? 0 : -1}
-							bind:this={writeTabBtn}
-							onclick={() => setTab('write', false)}
-							class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
-							'write'
-								? 'bg-card text-foreground ring-1 ring-border'
-								: 'text-muted-foreground hover:text-foreground'}"
-						>
-							Write
-						</button>
-						<button
-							type="button"
-							id="tab-preview"
-							role="tab"
-							aria-selected={editorTab === 'preview'}
-							aria-controls="pane-preview"
-							tabindex={editorTab === 'preview' ? 0 : -1}
-							bind:this={previewTabBtn}
-							onclick={() => setTab('preview', false)}
-							class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
-							'preview'
-								? 'bg-card text-foreground ring-1 ring-border'
-								: 'text-muted-foreground hover:text-foreground'}"
-						>
-							Preview
-						</button>
-					</div>
-					<div class="flex items-center gap-1.5">
-						<span
-							class="font-mono text-[10px] text-muted-foreground/70 tabular-nums @max-[20rem]/editor:hidden"
-							aria-label="{words} words"
-						>
-							{words} words
-						</span>
-						<button
-							type="button"
-							bind:this={railSheetTrigger}
-							onclick={() => (railSheet = true)}
-							aria-haspopup="dialog"
-							aria-expanded={railSheet}
-							aria-label="Open post settings"
-							title="Post settings"
-							class="touch-target flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98]"
-						>
-							<FileCog class="size-[18px]" strokeWidth={1.75} />
-						</button>
-						<button
-							type="button"
-							disabled={saving}
-							onclick={() => (status === 'published' ? requestSave() : requestPublish())}
-							class="touch-target flex h-10 items-center rounded-lg bg-brand px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
-						>
-							{status === 'published' ? 'Save Post' : 'Publish'}
-						</button>
-					</div>
-				</div>
-			{/if}
+						{item.label}
+					</button>
+				{/each}
+			</div>
+			<button
+				type="button"
+				disabled={saving}
+				onclick={() => (status === 'published' ? requestSave() : requestPublish())}
+				class="flex h-9 items-center rounded-lg bg-brand px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 xl:hidden"
+			>
+				{status === 'published' ? 'Save Post' : 'Publish'}
+			</button>
+			<button
+				type="button"
+				onclick={(e) => openRailSheet(e.currentTarget)}
+				aria-haspopup="dialog"
+				aria-expanded={railSheet}
+				aria-label="Open post settings"
+				title="Post settings"
+				class="touch-target flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden"
+			>
+				<FileCog class="size-[18px]" strokeWidth={1.75} />
+			</button>
 		</div>
 	</div>
 
-	<!-- Post rail — actions + slug/date/tags/thumbnail + export + timeline.
-	     The header names the whole rail; sections label themselves. The
-	     container animates its width; the content curtains inside it (item #6). -->
-	<div
-		class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block {editorRail.collapsed
-			? 'w-9'
-			: 'w-72'}"
-	>
-		{#if editorRail.collapsed}
-			<button
-				type="button"
-				onclick={editorRail.toggle}
-				aria-label="Open post rail"
-				class="flex h-full w-9 flex-col items-center gap-3 rounded-lg border border-border bg-card py-3 text-muted-foreground transition-colors hover:text-foreground"
+	{#if restorable}
+		<!-- Autosave restore: the buffer survived a crash/close that the idle
+			     timer (or an earlier tab) did not outlive. The banner is the
+			     compose round's 84px shape (§5.4) — copy and actions spec'd. -->
+		<RecoveredBanner
+			stamp={fmtTime.format(restorable.at)}
+			stale={restorableStale}
+			onreview={askDiff}
+			onrestore={() => void restoreBuffer()}
+			ondiscard={() => void discardBuffer()}
+		/>
+	{/if}
+
+	<!-- The panes and the rail share the row below the full-width head.
+		     The OS keyboard rider: while typing, the column yields exactly ITS
+		     overlap with the keyboard (measured from the column's own bottom,
+		     not the layout viewport) so the active bottom band (toolbar, or the
+		     compose bar) lands ON the keys — never behind them, never drawn. -->
+	<div class="flex min-h-0 flex-1 gap-5">
+		<div
+			bind:this={composeCol}
+			class="flex min-h-0 min-w-0 grow flex-col gap-4"
+			style:padding-bottom={keyboardInset ? `${keyboardInset}px` : undefined}
+		>
+			<!-- Pane area. The container is the layout oracle: the phone column
+				     (below 43rem) layers the panes and the compose bar's tabs decide
+				     which is visible; from 43rem the panes sit side by side (the 768
+				     tablet reference), and the wide layout's Write/Split/Preview switch
+				     collapses a pane to 0fr instead of unmounting it, so selection,
+				     scroll and history survive the round trip. -->
+			<div
+				data-region="compose-panes"
+				data-pane-mode={paneMode}
+				class="relative min-h-0 flex-1 transition-[grid-template-columns,gap] duration-200 ease-out @min-[43rem]/editor:grid {previewOnly
+					? '@min-[43rem]/editor:grid-cols-1 @min-[43rem]/editor:gap-0'
+					: paneMode === 'split'
+						? '@min-[43rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[43rem]/editor:gap-5'
+						: '@min-[43rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,0fr)] @min-[43rem]/editor:gap-0'}"
 			>
-				<PanelRightOpen class="size-4" />
-				<span class="font-mono text-[10px] tracking-widest uppercase [writing-mode:vertical-rl]"
-					>post</span
-				>
-			</button>
-		{:else}
-			<aside
-				transition:fade={{ duration: 120 }}
-				use:reorderable={{ store: postSections }}
-				class="rail-scroll flex h-full w-72 flex-col gap-3 overflow-y-auto overscroll-contain"
-				aria-label="Post actions and settings"
-			>
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<!-- dblclick is a progressive enhancement: keyboard users move panes per-card -->
 				<div
-					style="order:-1"
-					class="flex items-center justify-between"
-					title="Double-click resets pane order"
-					ondblclick={postSections.reset}
+					id="pane-write"
+					role="tabpanel"
+					aria-labelledby="tab-write"
+					onfocusin={() => (editorFocused = true)}
+					onfocusout={() => (editorFocused = false)}
+					class="absolute inset-0 flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-opacity duration-150 @max-[42.99rem]/editor:border-transparent @max-[42.99rem]/editor:bg-transparent @min-[43rem]/editor:static @min-[43rem]/editor:min-h-0 {previewOnly
+						? '@min-[43rem]/editor:hidden'
+						: ''} {editorTab === 'preview'
+						? '@max-[42.99rem]/editor:invisible @max-[42.99rem]/editor:opacity-0'
+						: ''}"
 				>
-					<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">post</p>
-					<button
-						type="button"
-						onclick={editorRail.toggle}
-						aria-label="Collapse post rail"
-						class="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
+					<!-- The pane bars are the reference's file grammar (§5.4). On the
+				     phone the writing surface itself is the page — no inner card,
+				     no chrome above the words. -->
+					<div
+						data-region="editor-bar"
+						class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 @max-[42.99rem]/editor:hidden"
 					>
-						<PanelRightClose class="size-4" />
-					</button>
+						<FileText class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+						<span class="min-w-0 truncate font-mono text-[11px] text-foreground">
+							{draft.slug || 'untitled'}.md
+						</span>
+						<span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+							Markdown · {words} words
+						</span>
+					</div>
+					<MarkdownEditor
+						bind:value={draft.content}
+						onchange={touch}
+						mode={editorMode}
+						extensions={editorExtensions}
+						{vim}
+						wrap={wrapped}
+						onReady={(api) => {
+							editorApi = api;
+							// the editor-side scroll door (the preview side listens in onMount)
+							api.getScrollDom()?.addEventListener('scroll', syncFromEditor);
+						}}
+						class={showPreview || !editorCenter
+							? 'min-h-0 flex-1'
+							: 'mx-auto min-h-0 w-full max-w-[52rem] flex-1'}
+					/>
 				</div>
 
-				{@render railBody(true)}
-			</aside>
-		{/if}
+				<div
+					id="pane-preview"
+					role="tabpanel"
+					aria-labelledby="tab-preview"
+					class="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-150 @min-[43rem]/editor:static {paneMode ===
+					'write'
+						? '@min-[43rem]/editor:hidden'
+						: ''} {editorTab === 'write'
+						? '@max-[42.99rem]/editor:invisible @max-[42.99rem]/editor:opacity-0'
+						: ''}"
+				>
+					<div
+						data-region="preview-bar"
+						class="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-3 @max-[42.99rem]/editor:hidden"
+					>
+						<span class="size-1.5 shrink-0 rounded-full bg-diff-add" aria-hidden="true"></span>
+						<span class="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+							preview · gofar.id
+						</span>
+						<span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+							{readMinutes} min read
+						</span>
+					</div>
+					<div
+						bind:this={previewEl}
+						class="preview min-h-0 min-w-0 flex-1 overflow-y-auto bg-card px-5 py-5 @min-[43rem]/editor:rounded-lg @min-[43rem]/editor:border @min-[43rem]/editor:border-border"
+						aria-label="Rendered preview"
+					>
+						<!-- The preview reads the compiled post, not just the body:
+					     the date/read-time eyebrow, headline, dek and tags match the
+					     published article frame (§5.4 preview). -->
+						<header class="mb-5 border-b border-border pb-4">
+							<p class="font-mono text-[9px] tracking-[0.12em] text-muted-foreground uppercase">
+								{fmtDay(draft.date)} · {readMinutes} min read
+							</p>
+							<p class="mt-2 font-brand text-[28px] leading-9 font-semibold tracking-tight">
+								{draft.title || 'Untitled'}
+							</p>
+							{#if draft.subtitle}
+								<p class="mt-1 text-sm text-muted-foreground">{draft.subtitle}</p>
+							{/if}
+							{#if draft.tags.length}
+								<div class="mt-3 flex flex-wrap gap-1.5">
+									{#each draft.tags as tag (tag)}
+										<span
+											class="rounded-md border border-border bg-accent-subtle px-2 py-0.5 font-mono text-[10px] text-foreground"
+										>
+											{tag}
+										</span>
+									{/each}
+								</div>
+							{/if}
+						</header>
+						{#if previewPending && !html}
+							<!-- FIRST render only: an article-shaped skeleton (the vendored
+						     cast's Skeleton). Live edits never see this — the stale
+						     render stays until the new one lands. -->
+							<div class="prose max-w-none" aria-hidden="true">
+								<Skeleton class="mb-6 h-8 w-1/3" />
+								<Skeleton class="mb-3 h-3.5 w-full" />
+								<Skeleton class="mb-3 h-3.5 w-11/12" />
+								<Skeleton class="mb-3 h-3.5 w-4/5" />
+								<Skeleton class="mb-6 h-16 w-full rounded-md" />
+								<Skeleton class="mb-3 h-3.5 w-full" />
+								<Skeleton class="mb-3 h-3.5 w-5/6" />
+								<Skeleton class="h-3.5 w-2/3" />
+							</div>
+						{:else}
+							<!-- the paint = preview-diff.ts (the block-level patch —
+						     the {@html} swap re-parsed the whole preview per
+						     keystroke; the patch touches the changed block only).
+						     Server-rendered, DOMPurify-sanitized in the pipeline. -->
+							<div class="prose max-w-none" bind:this={proseEl}></div>
+						{/if}
+					</div>
+				</div>
+			</div>
+
+			<!-- Bottom band (phones, below the 43rem split): the 56px compose bar —
+		     Write/Preview tabs, word count, settings and the primary action
+		     (§6.6) — or, in the typing state, the formatting toolbar above the
+		     OS keyboard (§5.4). The keyboard itself is the OS's; the column
+		     pads by its own overlap, and the band drops its safe-area padding
+		     while the keys own the bottom. Roving tabindex on the tabs: Tab
+		     lands on the selected one, arrows walk. -->
+			<div
+				data-region="compose-bar"
+				class="@min-[43rem]/editor:hidden {keyboardInset
+					? ''
+					: 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}"
+			>
+				{#if editorFocused || linkSheet}
+					<FormattingToolbar onapply={applyToolbar} />
+				{:else}
+					<div
+						class="-mx-4 flex h-14 items-center justify-between gap-2 border-t border-border bg-card px-3 sm:-mx-6 sm:px-5"
+					>
+						<!-- svelte-ignore a11y_interactive_supports_focus -->
+						<div
+							class="flex w-fit rounded-lg bg-muted p-0.5"
+							role="tablist"
+							aria-label="Editor pane"
+							onkeydown={(e) => {
+								if (e.key === 'ArrowRight' || e.key === 'End') {
+									e.preventDefault();
+									setTab('preview');
+								} else if (e.key === 'ArrowLeft' || e.key === 'Home') {
+									e.preventDefault();
+									setTab('write');
+								}
+							}}
+						>
+							<button
+								type="button"
+								id="tab-write"
+								role="tab"
+								aria-selected={editorTab === 'write'}
+								aria-controls="pane-write"
+								tabindex={editorTab === 'write' ? 0 : -1}
+								bind:this={writeTabBtn}
+								onclick={() => setTab('write', false)}
+								class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
+								'write'
+									? 'bg-card font-medium text-foreground ring-1 ring-border'
+									: 'text-muted-foreground hover:text-foreground'}"
+							>
+								Write
+							</button>
+							<button
+								type="button"
+								id="tab-preview"
+								role="tab"
+								aria-selected={editorTab === 'preview'}
+								aria-controls="pane-preview"
+								tabindex={editorTab === 'preview' ? 0 : -1}
+								bind:this={previewTabBtn}
+								onclick={() => setTab('preview', false)}
+								class="touch-target flex h-10 items-center rounded-md px-3 text-xs transition-colors {editorTab ===
+								'preview'
+									? 'bg-card font-medium text-foreground ring-1 ring-border'
+									: 'text-muted-foreground hover:text-foreground'}"
+							>
+								Preview
+							</button>
+						</div>
+						<div class="flex items-center gap-1.5">
+							<span
+								class="font-mono text-[10px] text-muted-foreground/70 tabular-nums @max-[20rem]/editor:hidden"
+								aria-label="{words} words"
+							>
+								{words} words
+							</span>
+							<button
+								type="button"
+								onclick={(e) => openRailSheet(e.currentTarget)}
+								aria-haspopup="dialog"
+								aria-expanded={railSheet}
+								aria-label="Open post settings"
+								title="Post settings"
+								class="touch-target flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98]"
+							>
+								<FileCog class="size-[18px]" strokeWidth={1.75} />
+							</button>
+							<button
+								type="button"
+								disabled={saving}
+								onclick={() => (status === 'published' ? requestSave() : requestPublish())}
+								class="touch-target flex h-10 items-center rounded-lg bg-brand px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+							>
+								{status === 'published' ? 'Save Post' : 'Publish'}
+							</button>
+						</div>
+					</div>
+				{/if}
+			</div>
+		</div>
+
+		<!-- Post rail — actions + slug/date/tags/thumbnail + export + timeline.
+	     The header names the whole rail; sections label themselves. The
+	     container animates its width; the content curtains inside it (item #6).
+	     From xl the rail is the settings door; below it the header's settings
+	     control opens the same body as the bottom sheet. -->
+		<div
+			class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block {editorRail.collapsed
+				? 'w-9'
+				: 'w-84'}"
+		>
+			{#if editorRail.collapsed}
+				<button
+					type="button"
+					onclick={editorRail.toggle}
+					aria-label="Open post rail"
+					class="flex h-full w-9 flex-col items-center gap-3 rounded-lg border border-border bg-card py-3 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<PanelRightOpen class="size-4" />
+					<span class="font-mono text-[10px] tracking-widest uppercase [writing-mode:vertical-rl]"
+						>post</span
+					>
+				</button>
+			{:else}
+				<aside
+					transition:fade={{ duration: 120 }}
+					use:reorderable={{ store: postSections }}
+					class="rail-scroll flex h-full w-84 flex-col gap-0 overflow-y-auto overscroll-contain px-4"
+					aria-label="Post actions and settings"
+				>
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<!-- dblclick is a progressive enhancement: keyboard users move panes per-card -->
+					<div
+						style="order:-1"
+						class="flex items-center justify-between"
+						title="Double-click resets pane order"
+						ondblclick={postSections.reset}
+					>
+						<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">post</p>
+						<button
+							type="button"
+							onclick={editorRail.toggle}
+							aria-label="Collapse post rail"
+							class="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
+						>
+							<PanelRightClose class="size-4" />
+						</button>
+					</div>
+
+					{@render railBody(true)}
+				</aside>
+			{/if}
+		</div>
 	</div>
 
 	{#snippet imageTrigger(cls: string)}
@@ -1476,6 +1630,7 @@ flowchart LR
 				     box" position, never under "settings". -->
 		<SectionCard
 			id="actions"
+			variant="plain"
 			reorderable={movable}
 			label="actions"
 			icon={Send}
@@ -1485,33 +1640,41 @@ flowchart LR
 			ontoggle={() => postSections.toggle('actions')}
 			order={movable ? postSections.pos('actions') : undefined}
 		>
-			<button
-				type="button"
-				disabled={saving}
-				onclick={() => requestSave()}
-				class="w-full rounded-lg border border-border px-4 py-2 text-sm transition-all hover:border-muted-foreground active:scale-[0.98] disabled:opacity-40"
-			>
-				{status === 'published' ? 'Save Post' : 'Save draft'}
-			</button>
-			{#if status === 'published'}
+			<div class="flex items-center justify-between gap-3 pb-0.5">
+				<span class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+					>Status</span
+				>
+				<StatusBadge label={statusLabel} tone={statusTone} />
+			</div>
+			<div class="grid grid-cols-2 gap-1.5">
 				<button
 					type="button"
 					disabled={saving}
-					onclick={() => void unpublish()}
-					class="w-full rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground transition-all hover:text-foreground active:scale-[0.98] disabled:opacity-40"
+					onclick={() => requestSave()}
+					class="rounded-lg border border-border px-3 py-2 text-sm transition-all hover:border-muted-foreground active:scale-[0.98] disabled:opacity-40"
 				>
-					Unpublish
+					{status === 'published' ? 'Save Post' : 'Save draft'}
 				</button>
-			{:else}
-				<button
-					type="button"
-					disabled={saving}
-					onclick={() => requestPublish()}
-					class="w-full rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:opacity-40"
-				>
-					Publish
-				</button>
-			{/if}
+				{#if status === 'published'}
+					<button
+						type="button"
+						disabled={saving}
+						onclick={() => void unpublish()}
+						class="rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground transition-all hover:text-foreground active:scale-[0.98] disabled:opacity-40"
+					>
+						Unpublish
+					</button>
+				{:else}
+					<button
+						type="button"
+						disabled={saving}
+						onclick={() => requestPublish()}
+						class="rounded-lg bg-brand px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98] disabled:opacity-40"
+					>
+						Publish
+					</button>
+				{/if}
+			</div>
 			{#if !isNew}
 				<button
 					type="button"
@@ -1528,6 +1691,7 @@ flowchart LR
 		     to the headline fields. -->
 		<SectionCard
 			id="preview"
+			variant="plain"
 			reorderable={movable}
 			hint="The excerpt the homepage card and the search results read."
 			label="preview"
@@ -1547,6 +1711,7 @@ flowchart LR
 		</SectionCard>
 		<SectionCard
 			id="slug"
+			variant="plain"
 			reorderable={movable}
 			hint="The URL's tail — immutable after creation."
 			label="slug"
@@ -1581,6 +1746,7 @@ flowchart LR
 
 		<SectionCard
 			id="date"
+			variant="plain"
 			reorderable={movable}
 			hint="The date the blog displays on the article — editorial, independent of created/edited. Backdate freely."
 			label="date"
@@ -1594,6 +1760,7 @@ flowchart LR
 					     native date input is stock, not ours. -->
 			<DatePicker
 				value={draft.date}
+				display="long"
 				onchange={(iso) => {
 					draft.date = iso;
 					touch();
@@ -1603,6 +1770,7 @@ flowchart LR
 
 		<SectionCard
 			id="tags"
+			variant="plain"
 			reorderable={movable}
 			label="tags"
 			icon={TagsIcon}
@@ -1630,6 +1798,7 @@ flowchart LR
 		     with the photos page). -->
 		<SectionCard
 			id="media"
+			variant="plain"
 			reorderable={movable}
 			label="media"
 			icon={Image}
@@ -1654,16 +1823,14 @@ flowchart LR
 						onload={() => (coverDecoded = draft.thumbnail)}
 					/>
 				</div>
-			{/if}
-			<div class="flex flex-wrap gap-1.5">
-				<button
-					type="button"
-					onclick={() => (pickerMode = 'thumbnail')}
-					class="rounded-md border border-border px-3 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground"
-				>
-					{draft.thumbnail ? 'change cover' : 'set cover'}
-				</button>
-				{#if draft.thumbnail}
+				<div class="flex flex-wrap gap-1.5">
+					<button
+						type="button"
+						onclick={() => (pickerMode = 'thumbnail')}
+						class="rounded-md border border-border px-3 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground"
+					>
+						change cover
+					</button>
 					<button
 						type="button"
 						onclick={() => {
@@ -1674,8 +1841,17 @@ flowchart LR
 					>
 						Clear
 					</button>
-				{/if}
-			</div>
+				</div>
+			{:else}
+				<button
+					type="button"
+					onclick={() => (pickerMode = 'thumbnail')}
+					class="flex h-20 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/40 font-mono text-[11px] text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground"
+				>
+					<Image class="size-4" aria-hidden="true" />
+					Choose cover
+				</button>
+			{/if}
 			<button
 				type="button"
 				onclick={() => (pickerMode = 'insert')}
@@ -1688,6 +1864,7 @@ flowchart LR
 
 		<SectionCard
 			id="export"
+			variant="plain"
 			reorderable={movable}
 			hint="Portable author artifacts — the markdown file, the PDF print, the clipboard copy. lumen still holds the post; this exports it."
 			label="export"
@@ -1725,6 +1902,7 @@ flowchart LR
 		{#if !isNew && seed}
 			<SectionCard
 				id="timeline"
+				variant="plain"
 				reorderable={movable}
 				label="timeline"
 				icon={History}
@@ -1747,6 +1925,7 @@ flowchart LR
 	     `post` chip in the controls row (RailDrawer is sheet-only now). -->
 	<RailDrawer
 		label="Post actions and settings"
+		heading="Post settings"
 		bind:open={railSheet}
 		bind:trigger={railSheetTrigger}
 	>
@@ -1833,3 +2012,22 @@ flowchart LR
 		/>
 	{/if}
 </section>
+
+<style>
+	/* The preview pane's own headline (the article header above the prose)
+	   owns the title; the markdown body's leading H1 would print it twice.
+	   Only a FIRST-BLOCK h1 is hidden: a post that opens with prose keeps
+	   every heading it wrote. */
+	:global(#pane-preview .prose > h1:first-child) {
+		display: none;
+	}
+
+	/* The phone frame's bottom band is the compose bar alone; the editor's
+	   cursor readout stays on the tablet and desktop where the pane bars
+	   carry the same instrument grammar. */
+	@media (max-width: 42.99rem) {
+		:global(#pane-write [aria-label='Editor status']) {
+			display: none;
+		}
+	}
+</style>
