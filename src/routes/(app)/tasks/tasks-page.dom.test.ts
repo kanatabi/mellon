@@ -239,4 +239,64 @@ describe('the Tasks desk', () => {
 		expect(within(drawer).getByText('activity')).toBeTruthy();
 		expect(within(drawer).queryByRole('tablist')).toBeNull();
 	});
+
+	it('desktop: the projects card is full-height but its rows stay compact', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		const rail = screen.getByRole('group', { name: 'Filter by project' });
+		// The card is the frame's full-height column; only the ROWS stay content-height.
+		expect(rail.classList.contains('lg:h-full')).toBe(true);
+		expect(rail.classList.contains('lg:h-fit')).toBe(false);
+		const all = screen.getByRole('button', { name: /All projects/ });
+		expect(all.classList.contains('lg:flex-none')).toBe(true);
+		expect(all.classList.contains('flex-1')).toBe(true);
+		const footnote = screen.getByText(/projects are the privacy boundary/);
+		expect(footnote.classList.contains('mt-auto')).toBe(true);
+	});
+
+	it('desktop: every filter trigger wears the same inline baseline', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		const triggers = [
+			screen.getByRole('combobox', { name: 'Filter by assignee' }),
+			screen.getByRole('combobox', { name: 'Filter by priority' }),
+			screen.getByRole('combobox', { name: 'Filter by status' }),
+			screen.getByRole('combobox', { name: 'Sort the tasks' })
+		];
+		// The one shared trigger class: inline baseline, 12px value, 7px height,
+		// the same gap/padding. Only the assignee caps its width.
+		for (const trigger of triggers) {
+			for (const token of [
+				'inline-flex',
+				'items-center',
+				'leading-none',
+				'text-[12px]',
+				'h-7',
+				'gap-1.5',
+				'px-2'
+			]) {
+				expect(trigger.classList.contains(token)).toBe(true);
+			}
+		}
+		const anatomy = triggers.map((trigger) =>
+			trigger.className.replace(' max-w-40', '').replace(/\s+/g, ' ').trim()
+		);
+		expect(new Set(anatomy).size).toBe(1);
+
+		// The micro label is 10px and sits on the same leading-none baseline.
+		for (const [trigger, label] of [
+			[triggers[0], 'Assignee'],
+			[triggers[1], 'Priority'],
+			[triggers[2], 'Status'],
+			[triggers[3], 'Sort']
+		] as const) {
+			const span = within(trigger).getByText(label);
+			expect(span.classList.contains('text-[10px]')).toBe(true);
+			expect(span.classList.contains('leading-none')).toBe(true);
+		}
+	});
 });

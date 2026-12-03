@@ -75,8 +75,10 @@
 		onDeleted(id);
 	}
 
+	// flex-1 is the phone chip strip's horizontal stretch; inside the desktop
+	// full-height card a row must keep its content height (lg:flex-none).
 	const row =
-		'flex min-w-0 flex-1 items-center gap-2 rounded-md border px-3 py-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:w-full lg:px-2 lg:py-1.5';
+		'flex min-w-0 flex-1 items-center gap-2 rounded-md border px-3 py-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:w-full lg:flex-none lg:px-2 lg:py-1.5';
 	const selected = 'border-brand bg-accent text-foreground';
 	const idle =
 		'border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground lg:border-transparent lg:hover:border-transparent lg:hover:bg-muted/60';
