@@ -201,6 +201,25 @@ describe('the Tasks desk', () => {
 		}
 	});
 
+	it('desktop: the composer row shares one 32px control height', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		const controls = [
+			screen.getByRole('textbox', { name: 'New task title' }),
+			screen.getByRole('combobox', { name: 'Project for the new task' }),
+			screen.getByRole('combobox', { name: 'Priority for the new task' }),
+			screen.getByRole('button', { name: 'Due date for the new task' }),
+			screen.getByRole('combobox', { name: 'Assignee for the new task' }),
+			screen.getByRole('button', { name: 'Add' })
+		];
+		for (const control of controls) {
+			expect(control.className).toContain('h-8');
+			expect(control.className).not.toContain('h-9');
+		}
+	});
+
 	it('opens the task drawer with its tabs and footer', async () => {
 		setViewport(1440);
 		render(Fixture);
@@ -221,6 +240,28 @@ describe('the Tasks desk', () => {
 		expect(within(drawer).getByRole('button', { name: /Delete task/ })).toBeTruthy();
 		expect(within(drawer).getByRole('button', { name: 'Save' })).toBeTruthy();
 		expect(client.taskGet).toHaveBeenCalledWith('t-today');
+	});
+
+	it('desktop: the drawer priority/due grid shares one 36px row height', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Publish the November post' }));
+		const drawer = await screen.findByRole('dialog');
+		await waitFor(() =>
+			expect(within(drawer).getByRole('combobox', { name: 'Task priority' })).toBeTruthy()
+		);
+
+		const row = [
+			within(drawer).getByRole('combobox', { name: 'Task priority' }),
+			within(drawer).getByRole('button', { name: 'Task due date' }),
+			within(drawer).getByRole('combobox', { name: 'Task assignee' })
+		];
+		for (const control of row) {
+			expect(control.className).toContain('h-9');
+			expect(control.className).not.toContain('h-8');
+		}
 	});
 
 	it('opens project settings and the create-project dialog', async () => {

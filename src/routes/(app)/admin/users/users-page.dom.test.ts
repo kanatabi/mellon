@@ -75,18 +75,23 @@ describe('the users roster', () => {
 		expect(within(faiz).getByText('faiz@family.local')).toBeTruthy();
 	});
 
-	it('keeps every identity cell at the two-line 56px rhythm', () => {
+	it('pins the two-line identity (plus the phone-only scope line)', () => {
 		render(Fixture);
 		const rows = within(usersTable())
 			.getAllByRole('row')
 			.filter((row) => !row.querySelector('[role="columnheader"]'));
 		for (const row of rows) {
 			const identity = row.querySelector('[role="cell"] > div > div')!;
-			// 40px identity block + py-2*2 = 56px rows, one-line or two-line
+			// 40px two-line block + py-2*2 = 56px rows, one-line or two-line
 			expect(classes(identity)).toContain('min-h-10');
-			// frontend claims and an email share ONE metadata line, never a third
-			const lines = identity.querySelectorAll(':scope > span, :scope > div');
-			expect(lines.length).toBeLessThanOrEqual(3); // username, meta, phone scopes
+			const lines = [...identity.children] as HTMLElement[];
+			// username, ONE name · email metadata line, and the phone-only
+			// scope line (lg:hidden) — never a stacked third identity line
+			expect(lines).toHaveLength(3);
+			expect(lines[0]!.textContent?.trim()).not.toBe('');
+			expect(classes(lines[1]!)).toContain('h-4');
+			expect(lines[1]!.querySelectorAll(':scope > span').length).toBeLessThanOrEqual(3);
+			expect(classes(lines[2]!)).toContain('lg:hidden');
 		}
 	});
 

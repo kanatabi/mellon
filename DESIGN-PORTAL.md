@@ -557,7 +557,7 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 
 - Inputs 44px, 8px radius, `bg/subtle`, border on focus.
 - Cards 8px radius, `bg/card`, 1px border.
-- Tables 8px radius; header 36-40px; rows 44-48px.
+- Tables 8px radius; header 44px; rows 44-48px.
 - Empty, loading and error states are explicit. Empty says why and what to do. Loading
   names what is loading. Error says what failed and what to do next.
 

@@ -62,8 +62,8 @@
 		{disabled}
 		aria-label={label}
 		class="group flex w-full items-center gap-2 rounded-md border border-border bg-card text-left transition-colors hover:border-muted-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 {compact
-			? 'px-2.5 py-1.5'
-			: 'px-3 py-2'}"
+			? 'h-8 px-2.5 py-1.5'
+			: 'h-9 px-3 py-2'}"
 	>
 		<CalendarDays
 			class="shrink-0 text-muted-foreground {compact ? 'size-3.5' : 'size-4'}"

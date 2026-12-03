@@ -648,7 +648,7 @@
 									disabled={!canEdit || fieldBusy}
 									onValueChange={(next) => void patchTask({ priority: next as TaskPriority })}
 								>
-									<Select.Trigger aria-label="Task priority" class="w-full justify-between">
+									<Select.Trigger aria-label="Task priority" class="h-9 w-full justify-between">
 										<Select.Value />
 									</Select.Trigger>
 									<Select.Content>
@@ -683,7 +683,7 @@
 									onValueChange={(next) =>
 										void patchTask({ assignedTo: next === 'unassigned' ? null : next })}
 								>
-									<Select.Trigger aria-label="Task assignee" class="w-full justify-between">
+									<Select.Trigger aria-label="Task assignee" class="h-9 w-full justify-between">
 										<Select.Value />
 									</Select.Trigger>
 									<Select.Content>
