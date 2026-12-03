@@ -1,23 +1,19 @@
 <script lang="ts">
 	import type { Principal } from '#lib/api/types.ts';
-	// The account surface (owner redesign 2026-11-28): an identity pill in the
-	// top bar opens a grouped, icon-led menu. Structure only — Profile, Devices
-	// and OTP/authenticator will slot into ACCOUNT/Security when they exist;
-	// no fake plan/billing/switch-account rows. DropdownMenu keeps Esc,
-	// roving focus, typeahead and focus-return-to-trigger.
-	import {
-		ChevronDown,
-		ChevronRight,
-		LogOut,
-		Palette,
-		Settings2,
-		ShieldCheck,
-		UserRound,
-		SunMoon
-	} from 'lucide-svelte';
+	// The account surface (owner redesign 2026-11-28, realigned to frame 01
+	// User menu): an identity pill in the top bar opens the frame's menu —
+	// the identity head, the three account rows, the Appearance block that
+	// acts in place, and the destructive sign-out. No fake plan/billing/
+	// switch-account rows; no invented role chip (the wire has scopes, not
+	// a role). DropdownMenu keeps Esc, roving focus, typeahead and
+	// focus-return-to-trigger.
+	import { ChevronDown, LogOut, Settings, Shield, User } from 'lucide-svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ThemeSegmented from '#lib/components/ThemeSegmented.svelte';
 	import { cn } from '#lib/utils.js';
+	import { THEMES } from '#lib/theme-registry.ts';
+	import { getCustomTheme } from '#lib/custom-themes.svelte.ts';
+	import { themeState } from '#lib/theme-state.svelte.ts';
 
 	interface Props {
 		principal: Principal;
@@ -28,6 +24,18 @@
 	const displayName = $derived(principal.name || principal.username);
 	const initial = $derived(displayName.slice(0, 1).toUpperCase());
 	const scopeTitle = $derived(principal.scopes.join(' · '));
+	// The frame's "Portal" caption is the ACTIVE THEME's name — real state,
+	// the same summary the More sheet renders.
+	const currentThemeName = $derived(
+		THEMES.find((theme) => theme.id === themeState.theme)?.name ??
+			getCustomTheme(themeState.theme)?.name ??
+			themeState.theme
+	);
+
+	// The frame's row grammar: 36px rows, 14px muted icons, 12px medium
+	// labels, 10px horizontal inset, 6px corners.
+	const rowClass =
+		'h-9 gap-2 rounded-md px-2.5 text-xs font-medium text-foreground hover:bg-accent/60 hover:text-foreground focus:bg-accent/60 focus:text-foreground';
 </script>
 
 <DropdownMenu.Root>
@@ -50,144 +58,102 @@
 		/>
 	</DropdownMenu.Trigger>
 
-	<DropdownMenu.Content side="bottom" align="end" class="w-[17rem] rounded-xl p-1.5">
-		<!-- The identity header: avatar + name + the one line that is always
-		     true. The scope list is a tooltip, not a micro-mono wall. -->
-		<div class="flex items-center gap-3 px-2.5 py-2.5" data-slot="account-card">
+	<DropdownMenu.Content
+		side="bottom"
+		align="end"
+		class="w-[300px] rounded-[10px] border border-border bg-card p-2 ring-0"
+	>
+		<!-- The identity head: avatar + name + handle, with the scope list as
+		     a tooltip, not a micro-mono wall. -->
+		<div class="flex items-center gap-2.5 px-2 py-2" data-slot="account-card">
 			<span
 				aria-hidden="true"
-				class="grid size-9 shrink-0 place-items-center rounded-full bg-brand/15 font-mono text-sm font-bold text-brand uppercase"
+				class="grid size-9 shrink-0 place-items-center rounded-full bg-accent-subtle font-mono text-xs font-semibold text-brand uppercase"
 			>
 				{initial}
 			</span>
 			<span class="min-w-0" title={scopeTitle}>
-				<span class="block truncate text-sm font-semibold text-foreground">
+				<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
 					{displayName}
 				</span>
-				<span class="block truncate text-[11px] text-muted-foreground">
-					{principal.email || 'Estate console'}
+				<span class="block truncate font-mono text-[10px] leading-4 text-muted-foreground">
+					@{principal.username}
 				</span>
 			</span>
 		</div>
 
-		<DropdownMenu.Separator class="my-1 border-t border-border/70" />
+		<DropdownMenu.Separator class="my-1 bg-border" />
 
-		<DropdownMenu.Label
-			class="px-2.5 pt-1.5 pb-1 text-[10px] tracking-widest text-muted-foreground/60 uppercase"
-		>
-			Account
-		</DropdownMenu.Label>
-
-		<DropdownMenu.Item
-			class="gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground focus:bg-accent/60 focus:text-foreground"
-		>
+		<DropdownMenu.Item class={rowClass}>
 			{#snippet child({ props })}
 				<a
 					{...props}
 					href="/settings/profile"
-					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2.5')}
+					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2')}
 				>
-					<UserRound class="size-4 shrink-0" aria-hidden="true" />
+					<User class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 					Profile
-					<ChevronRight
-						class="ml-auto size-3.5 shrink-0 text-muted-foreground/50"
-						aria-hidden="true"
-					/>
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
-		<DropdownMenu.Item
-			class="gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground focus:bg-accent/60 focus:text-foreground"
-		>
+		<DropdownMenu.Item class={rowClass}>
 			{#snippet child({ props })}
 				<a
 					{...props}
 					href="/settings"
-					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2.5')}
+					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2')}
 				>
-					<Settings2 class="size-4 shrink-0" aria-hidden="true" />
+					<Settings class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 					Settings
-					<ChevronRight
-						class="ml-auto size-3.5 shrink-0 text-muted-foreground/50"
-						aria-hidden="true"
-					/>
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
-		<DropdownMenu.Item
-			class="gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground focus:bg-accent/60 focus:text-foreground"
-		>
+		<DropdownMenu.Item class={rowClass}>
 			{#snippet child({ props })}
 				<a
 					{...props}
 					href="/settings/security"
-					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2.5')}
+					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2')}
 				>
-					<ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
+					<Shield class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 					Security
-					<ChevronRight
-						class="ml-auto size-3.5 shrink-0 text-muted-foreground/50"
-						aria-hidden="true"
-					/>
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
-		<DropdownMenu.Separator class="my-1 border-t border-border/70" />
+		<DropdownMenu.Separator class="my-1 bg-border" />
 
-		<DropdownMenu.Label
-			class="px-2.5 pt-1.5 pb-1 text-[10px] tracking-widest text-muted-foreground/60 uppercase"
-		>
-			Preferences
-		</DropdownMenu.Label>
-
-		<DropdownMenu.Item
-			class="gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground focus:bg-accent/60 focus:text-foreground"
-		>
-			{#snippet child({ props })}
-				<a
-					{...props}
-					href="/settings/appearance"
-					class={cn(props.class as string | undefined, 'flex w-full items-center gap-2.5')}
-				>
-					<Palette class="size-4 shrink-0" aria-hidden="true" />
-					Appearance
-					<ChevronRight
-						class="ml-auto size-3.5 shrink-0 text-muted-foreground/50"
-						aria-hidden="true"
-					/>
-				</a>
-			{/snippet}
-		</DropdownMenu.Item>
-
-		<!-- The mode control is NOT a menu item: it acts in place. The full
-		     theme grid lives behind Appearance. -->
-		<div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
-			<span class="flex items-center gap-2.5 text-[13px] text-muted-foreground">
-				<SunMoon class="size-4 shrink-0" aria-hidden="true" />
-				Theme
-			</span>
-			<ThemeSegmented />
+		<!-- The Appearance block (the frame's in-place mode control): the
+		     active theme's name beside the label, the segmented beneath. The
+		     full theme grid lives behind Settings · Appearance. -->
+		<div class="px-2 py-2" data-slot="account-appearance">
+			<div class="flex items-center justify-between gap-2">
+				<span class="text-xs leading-4 font-medium text-foreground">Appearance</span>
+				<span class="truncate text-[10px] leading-4 text-muted-foreground">{currentThemeName}</span>
+			</div>
+			<div class="mt-1.5">
+				<ThemeSegmented />
+			</div>
 		</div>
 
-		<DropdownMenu.Separator class="my-1 border-t border-border/70" />
+		<DropdownMenu.Separator class="my-1 bg-border" />
 
 		<!-- Same POST /logout the old menu carried — the session revocation is
 		     lumen's truth. The child snippet makes the ITEM the submit button. -->
 		<form method="POST" action="/logout">
 			<DropdownMenu.Item
 				variant="destructive"
-				class="gap-2.5 rounded-md px-2.5 py-2 text-[13px] hover:bg-danger/10 focus:bg-danger/10"
+				class="h-9 gap-2 rounded-md px-2.5 text-xs font-medium hover:bg-danger/10 focus:bg-danger/10"
 			>
 				{#snippet child({ props })}
 					<button
 						{...props}
 						type="submit"
-						class={cn(props.class as string | undefined, 'flex w-full items-center gap-2.5')}
+						class={cn(props.class as string | undefined, 'flex w-full items-center gap-2')}
 					>
-						<LogOut class="size-4 shrink-0" aria-hidden="true" />
+						<LogOut class="size-3.5 shrink-0" aria-hidden="true" />
 						Sign out
 					</button>
 				{/snippet}

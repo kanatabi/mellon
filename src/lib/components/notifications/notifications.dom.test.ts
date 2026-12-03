@@ -2,6 +2,8 @@
 // rendering, mark-read + same-origin click-through, mark-all, and the
 // quiet empty/error states. The relay client is mocked — this file is
 // about the UI's behavior, not the wire (api.test.ts owns the twin).
+// Frame 01 Notifications: the door carries the amber presence DOT; the
+// count lives in the accessible name and the panel's sub line.
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationItem } from '#lib/api/types.ts';
@@ -65,9 +67,8 @@ describe('the notifications bell + panel', () => {
 		const c = render(NotificationBell, { count: 1 });
 		const trigger = screen.getByRole('button', { name: 'Notifications (1 unread)' });
 		expect(trigger.getAttribute('aria-expanded')).toBe('false');
-		expect(c.container.querySelector('[data-slot="notification-badge"]')?.textContent?.trim()).toBe(
-			'1'
-		);
+		// The unread door: the amber presence dot, no count pill.
+		expect(c.container.querySelector('[data-slot="notification-badge"]')).toBeTruthy();
 
 		await fireEvent.click(trigger);
 		await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
@@ -85,26 +86,35 @@ describe('the notifications bell + panel', () => {
 		expect(rows[0].innerHTML).not.toContain('<script');
 		expect(rows[0].querySelector('a[href="/tasks"]')).toBeTruthy();
 		expect(rows[0].querySelector('a[href="https://evil.example"]')).toBeNull();
-		// Unread highlight only on the unread row.
+		// Unread mark only on the unread row.
 		expect(rows[0].dataset.unread).toBe('true');
 		expect(rows[1].dataset.unread).toBeUndefined();
 
 		await fireEvent.click(rows[0]);
 		await waitFor(() => expect(api.notificationMarkRead).toHaveBeenCalledWith('n1'));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/tasks'));
-		// The badge decremented and the panel closed on the click-through.
+		// The dot left with the last unread row, and the panel closed on the
+		// click-through.
 		expect(c.container.querySelector('[data-slot="notification-badge"]')).toBeNull();
 	});
 
-	it('verifies a second open is a fresh fetch, and mark-all clears badge + rows', async () => {
+	it('verifies a second open is a fresh fetch, and mark-all clears dot + rows', async () => {
 		const c = render(NotificationBell, { count: 2 });
 		const trigger = screen.getByRole('button', { name: 'Notifications (2 unread)' });
+		// The count rides the accessible name, not a pill.
+		expect(c.container.querySelector('[data-slot="notification-badge"]')).toBeTruthy();
 
 		await fireEvent.click(trigger);
 		await waitFor(() => expect(api.notifications).toHaveBeenCalledTimes(1));
-		await waitFor(() =>
-			expect(document.querySelectorAll('[data-slot="notification-row"]')).toHaveLength(2)
-		);
+		await waitFor(() => {
+			expect(document.querySelectorAll('[data-slot="notification-row"]')).toHaveLength(2);
+			// The panel's sub line carries the count the dot only implies.
+			expect(document.body.textContent).toContain('2 unread');
+			// The frame's quiet foot: the row count is real.
+			expect(document.querySelector('[data-slot="notification-foot"]')?.textContent).toContain(
+				'2 recent'
+			);
+		});
 
 		// Close (the trigger is the toggle), then open again: a fresh page.
 		await fireEvent.click(trigger);
@@ -124,6 +134,20 @@ describe('the notifications bell + panel', () => {
 				expect(r.dataset.unread).toBeUndefined();
 			}
 		});
+	});
+
+	it('the X door closes the panel without a click-through', async () => {
+		render(NotificationBell, { count: 1 });
+		const trigger = screen.getByRole('button', { name: 'Notifications (1 unread)' });
+		await fireEvent.click(trigger);
+		await waitFor(() =>
+			expect(document.querySelectorAll('[data-slot="notification-row"]')).toHaveLength(2)
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Close notifications' }));
+		await waitFor(() =>
+			expect(document.querySelector('[data-slot="notification-row"]')).toBeNull()
+		);
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
 	});
 
 	it('shows the quiet empty state', async () => {
@@ -146,11 +170,10 @@ describe('the notifications bell + panel', () => {
 		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 	});
 
-	it('caps the badge at 99+ while keeping the true count in the label', () => {
+	it('keeps the true count in the name above the cap', () => {
 		const c = render(NotificationBell, { count: 120 });
 		expect(screen.getByRole('button', { name: 'Notifications (120 unread)' })).toBeTruthy();
-		expect(c.container.querySelector('[data-slot="notification-badge"]')?.textContent?.trim()).toBe(
-			'99+'
-		);
+		// Above the cap the door still shows only presence.
+		expect(c.container.querySelector('[data-slot="notification-badge"]')).toBeTruthy();
 	});
 });
