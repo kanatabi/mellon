@@ -476,10 +476,14 @@
 					</Select.Content>
 				</Select.Root>
 
+				<!-- While ?q= lives, lumen's engine owns the order (relevance); a
+				     sort pick would be silently dropped, so the control rests —
+				     the same guard as the header sort buttons below. -->
 				<Select.Root
 					type="single"
 					items={SORT_ITEMS}
 					value={sortValue}
+					disabled={searching}
 					onValueChange={(value) => {
 						const option = SORT_OPTIONS.find((x) => x.id === value);
 						if (option) void goto(buildUrl({ sort: option.sort, dir: option.dir }));
@@ -488,6 +492,7 @@
 					<Select.Trigger
 						size="sm"
 						aria-label="Sort posts"
+						title={searching ? 'relevance order while searching' : undefined}
 						class="h-10 gap-2 rounded-lg bg-card px-3"
 					>
 						<span class="flex items-baseline gap-1.5">

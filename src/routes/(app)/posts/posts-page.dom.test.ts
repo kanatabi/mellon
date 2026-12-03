@@ -67,6 +67,21 @@ describe('the toolbar (§14.4)', () => {
 		expect(draft.getAttribute('aria-current')).toBe('true');
 		expect(group.className).toContain('overflow-x-auto');
 	});
+
+	it('reserves Sort for the browse door and rests it under engine search', () => {
+		const browse = renderWith();
+		const sort = screen.getByRole('combobox', { name: 'Sort posts' });
+		expect(sort.hasAttribute('disabled')).toBe(false);
+		browse.unmount();
+
+		// with ?q= lumen orders by relevance and drops sort: the select and the
+		// header sort buttons both rest instead of pretending a pick applies
+		renderWith({ q: 'ledger' });
+		const resting = screen.getByRole('combobox', { name: 'Sort posts' });
+		expect(resting.hasAttribute('disabled')).toBe(true);
+		expect(resting.getAttribute('title')).toBe('relevance order while searching');
+		expect(screen.queryByRole('button', { name: 'Updated' })).toBeNull();
+	});
 });
 
 describe('the table (§14.4/§14.3)', () => {
