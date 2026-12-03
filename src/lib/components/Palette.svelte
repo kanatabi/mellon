@@ -438,11 +438,12 @@
 	});
 </script>
 
-<!-- Modal scrim like the blog's palette (dim + blur); sheet is command-first.
-     Escape/outside close; focus returns to the opener (shell owns that half). -->
+<!-- Modal scrim like the blog's palette (dim, no blur); sheet is
+     command-first. Escape/outside close; focus returns to the opener (the
+     shell owns that half). -->
 <div
 	transition:fade={{ duration: 120 }}
-	class="fixed inset-0 z-40 flex items-start justify-center bg-background/70 p-4 pt-[12vh] backdrop-blur-sm"
+	class="fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 pt-[12vh]"
 	role="presentation"
 	onclick={(e) => {
 		if (e.target === e.currentTarget) onClose();
@@ -455,15 +456,19 @@
 		role="dialog"
 		aria-modal="true"
 		aria-label="Command palette"
+		data-palette-mode={mode}
 	>
-		<label class="flex items-center gap-3 border-b border-border px-4 focus-within:border-brand">
-			<Command class="size-4 shrink-0 text-muted-foreground" />
+		<!-- Search row: 50px, mono field, the mode chip reads as a named
+		     scope (DESIGN §14.2 command palette frames). -->
+		<label class="flex h-[50px] items-center gap-2.5 border-b border-border px-4">
+			<Command class="size-4 shrink-0 text-muted-foreground/80" />
 			{#if ModeIcon}
 				<!-- The chip: the consumed prefix, now a named mode. aria-hidden —
 				     the input's label already speaks the mode for AT. -->
 				<span
 					aria-hidden="true"
-					class="flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/10 px-2 py-1 font-mono text-[10px] leading-none tracking-widest text-brand uppercase select-none"
+					data-palette-chip={mode}
+					class="flex shrink-0 items-center gap-1.5 rounded-md border border-brand bg-accent-subtle px-2 py-1.5 font-mono text-[9px] leading-[10px] tracking-widest text-brand uppercase select-none"
 				>
 					<ModeIcon class="size-3 shrink-0" />
 					{pillLabel}
@@ -472,7 +477,7 @@
 			<input
 				type="text"
 				bind:this={inputEl}
-				class="w-full bg-transparent py-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground"
+				class="w-full min-w-0 bg-transparent font-mono text-[13px] leading-[18px] text-foreground outline-none placeholder:text-muted-foreground"
 				{placeholder}
 				bind:value={query}
 				oninput={onInput}
@@ -480,38 +485,42 @@
 				use:focusOnMount
 			/>
 			<kbd
-				class="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+				class="shrink-0 rounded bg-accent px-1.5 py-1 font-mono text-[9px] leading-none text-muted-foreground"
 				>Esc</kbd
 			>
 		</label>
 		<ul
-			class="max-h-[min(48vh,360px)] overflow-y-auto p-1.5"
+			class="max-h-[min(48vh,300px)] overflow-y-auto p-1.5"
 			use:scrollActiveIntoView
 			role="listbox"
 			aria-label="Commands"
 		>
 			{#each filtered as cmd, i (cmd.id)}
-				<li role="option" aria-selected={i === active}>
+				<li role="option" aria-selected={i === active} data-command-group={cmd.group}>
 					<button
 						type="button"
-						class="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left text-sm {i ===
+						class="flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-[13px] leading-[18px] {i ===
 						active
 							? 'bg-accent text-foreground'
 							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
 						onclick={() => run(cmd)}
 						onpointerenter={() => (active = i)}
 					>
-						<span class="min-w-0 truncate">
-							<!-- group chips only earn their noise when MULTIPLE kinds
-							     share the list — a forced mode or a submenu already
-							     says what rows are -->
-							{#if mode === 'all' && !submenu}
-								<span
-									class="mr-2 font-mono text-[10px] tracking-widest text-muted-foreground/60 uppercase"
-								>
-									{cmd.group}
-								</span>
-							{/if}
+						<!-- Group labels only earn their noise when MULTIPLE kinds share
+						     the list — a forced mode or a submenu already says what rows
+						     are. The fixed column lines every title up (DESIGN frame). -->
+						{#if mode === 'all' && !submenu}
+							<span
+								data-group-label
+								class="w-20 shrink-0 truncate font-mono text-[9px] leading-none tracking-widest uppercase {i ===
+								active
+									? 'text-muted-foreground'
+									: 'text-muted-foreground/60'}"
+							>
+								{cmd.group}
+							</span>
+						{/if}
+						<span class="min-w-0 flex-1 truncate {i === active ? 'font-semibold' : 'font-normal'}">
 							{cmd.title}
 						</span>
 						{#if mode === 'content' && GROUP_HUE[cmd.group]}
@@ -520,20 +529,23 @@
 							     echoes the nav. aria-hidden: the title speaks the meaning. -->
 							<span
 								aria-hidden="true"
-								class="shrink-0 rounded-sm border px-2 py-0.5 font-mono text-[10px] tracking-widest uppercase"
+								class="shrink-0 rounded border px-1.5 py-1 font-mono text-[9px] leading-[10px] tracking-wider uppercase"
 								style={groupPillStyle(cmd.group)}
 							>
 								{cmd.group}
 							</span>
 						{:else if cmd.shortcut}
-							<span class="shrink-0 font-mono text-[10px] text-muted-foreground/70"
+							<span class="shrink-0 font-mono text-[9px] leading-none text-muted-foreground/80"
 								>{cmd.shortcut}</span
 							>
 						{/if}
 					</button>
 				</li>
 			{:else}
-				<li class="px-3 py-6 text-center text-xs text-muted-foreground">
+				<li
+					class="px-3 py-6 text-center text-[13px] leading-[18px] text-muted-foreground"
+					data-palette-empty
+				>
 					{#if mode === 'edit'}
 						{editHint}
 					{:else if mode === 'content' && query.trim().length < 2}
@@ -547,18 +559,28 @@
 			{/each}
 		</ul>
 		<!-- The legend: the grammar must be SEEN to be believed — a
-		     keyboard-first UI documents its sigils (shown while unmoded/idle). -->
+		     keyboard-first UI documents its sigils (shown while unmoded/idle).
+		     Each entry keeps its sigil key visible, the way the frame draws it. -->
 		{#if mode === 'all' && !query && !submenu}
 			<div
-				class="flex items-center gap-4 border-t border-border px-4 py-2 font-mono text-[10px] text-muted-foreground/70"
+				data-palette-legend
+				class="flex items-center gap-6 border-t border-border px-4 py-2 font-mono text-[9px] leading-none text-muted-foreground"
 			>
-				<span class="flex items-center gap-1.5"
-					><ChevronRight class="size-3 text-foreground" /> commands</span
-				>
-				<span class="flex items-center gap-1.5"
-					><Search class="size-3 text-foreground" /> content</span
-				>
-				<span class="flex items-center gap-1.5"><Hash class="size-3 text-foreground" /> pages</span>
+				<span class="flex items-center gap-2">
+					<ChevronRight class="size-3 text-foreground" />
+					commands
+					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">&gt;</kbd>
+				</span>
+				<span class="flex items-center gap-2">
+					<Search class="size-3 text-foreground" />
+					content
+					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">/</kbd>
+				</span>
+				<span class="flex items-center gap-2">
+					<Hash class="size-3 text-foreground" />
+					pages
+					<kbd class="rounded bg-accent px-1.5 py-1 text-muted-foreground">#</kbd>
+				</span>
 			</div>
 		{/if}
 	</div>

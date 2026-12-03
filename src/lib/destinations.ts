@@ -77,6 +77,10 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
 				href: '/',
 				icon: House,
 				label: 'Home',
+				// The rail door is Home; the palette's page directory calls the
+				// same place by the name the page itself carries (DESIGN frame:
+				// "Jump to a page…" lists Dashboard).
+				paletteTitle: 'Dashboard',
 				hue: 'var(--brand)',
 				shortcut: 'g d'
 			}
