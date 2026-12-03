@@ -162,6 +162,16 @@
 		return () => window.removeEventListener('keydown', onKey);
 	});
 
+	// The error boundary's "Open search" action reaches this ONE palette
+	// through an event, so the boundary needs no shell state of its own.
+	$effect(() => {
+		const onOpen = () => {
+			if (!paletteOpen) openPalette();
+		};
+		window.addEventListener('mellon:open-palette', onOpen);
+		return () => window.removeEventListener('mellon:open-palette', onOpen);
+	});
+
 	function closePalette() {
 		paletteOpen = false;
 		paletteTrigger?.focus();
@@ -209,7 +219,7 @@
 		     HERE (min-h, not h: the inset must add height, never squeeze the
 		     56px row). env() = 0 wherever the device reports no inset. -->
 		<header
-			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-chrome px-4 safe-top lg:px-6"
+			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-card px-4 safe-top lg:px-6"
 		>
 			<div class="col-start-1 flex min-w-0 items-center gap-1.5">
 				<!-- Phones: the brand mark leads the topbar. Desktop keeps the
@@ -225,7 +235,7 @@
 			<button
 				type="button"
 				onclick={openPalette}
-				class="hidden w-80 max-w-[42vw] items-center justify-between gap-2 rounded-full border border-border bg-card/60 px-4 py-2 text-xs text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
+				class="hidden w-80 max-w-[42vw] items-center justify-between gap-2 rounded-full bg-muted px-4 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
 				aria-label="Open command palette"
 			>
 				<span class="flex items-center gap-2">
