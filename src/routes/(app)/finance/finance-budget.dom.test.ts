@@ -4,6 +4,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
+import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
 import Fixture from './finance-page-fixture.svelte';
 
 const api = vi.hoisted(() => ({
@@ -261,6 +262,24 @@ describe('the budget spend states', () => {
 		await screen.findAllByText('reading spending…');
 		expect(screen.queryByText('0 spent')).toBeNull();
 		expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+	});
+
+	it('refetches the spend columns when a same-view save bumps the revision', async () => {
+		api.financePlanAnalysis.mockResolvedValueOnce(analysis).mockResolvedValueOnce({
+			...analysis,
+			accrual: { ...analysis.accrual, spentMinor: 2_000_000 },
+			categories: analysis.categories.map((row) =>
+				row.categoryId === category.id ? { ...row, spentMinor: 1_740_000 } : row
+			)
+		});
+		renderBudget();
+		await screen.findByText('1.540.000');
+
+		bumpFinanceRevision();
+		await waitFor(() => expect(api.financePlanAnalysis).toHaveBeenCalledTimes(2));
+		expect(await screen.findByText('1.740.000')).toBeTruthy();
+		expect((await screen.findAllByText('2.000.000')).length).toBeGreaterThan(0);
+		expect(screen.queryByText('1.800.000')).toBeNull();
 	});
 
 	it('keeps Add budget line outside the desktop table on the phone branch', async () => {

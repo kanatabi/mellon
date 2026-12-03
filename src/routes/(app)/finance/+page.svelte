@@ -49,7 +49,7 @@
 	import { registerDockFab } from '#lib/dock-fab.svelte.ts';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
-	import { bumpFinanceRevision } from '#lib/finance/revision.svelte.ts';
+	import { bumpFinanceRevision, financeRevision } from '#lib/finance/revision.svelte.ts';
 	import {
 		FINANCE_VIEWS,
 		parseFinanceView,
@@ -736,6 +736,9 @@
 	});
 
 	$effect(() => {
+		// Every successful finance mutation bumps this epoch. Reading it here
+		// is what makes Actual/Total repaint after a same-view expense save.
+		financeRevision();
 		const planID = planId;
 		const periodID = periodId;
 		const visible = effectiveView === 'budget';
@@ -1059,7 +1062,7 @@
 			? null
 			: budgetFiltered
 				? budgetGroups.reduce((sum, group) => sum + (group.spent ?? 0), 0)
-				: (budget?.spentMinor ?? 0)
+				: budgetAnalysis!.accrual.spentMinor
 	);
 	const budgetLeftTotal = $derived(
 		budgetSpentTotal === null ? null : budgetTotal - budgetSpentTotal
