@@ -10,7 +10,7 @@
 	import { CORE_TOKENS, type CoreToken } from '#lib/theme-registry.ts';
 	import { slugify, ThemeValidationError, validateCustomTheme } from '#lib/custom-theme.ts';
 	import { customThemes, getCustomTheme, saveCustomTheme } from '#lib/custom-themes.svelte.ts';
-	import { reapplyThemeVars, setTheme } from '#lib/theme-state.svelte.ts';
+	import { reapplyThemeVars, setTheme, themeState } from '#lib/theme-state.svelte.ts';
 	import { computedTokens, readThemeTokens } from '#lib/theme-css.ts';
 	import ThemePane from '#lib/components/ThemePane.svelte';
 	import type { ThemeId, ThemeMode } from '#lib/theme.ts';
@@ -168,6 +168,10 @@
 	 *  a reload, so a hard close heals itself on the next paint. */
 	$effect(() => {
 		if (!live) return;
+		// `system` follows the OS: an OS flip re-resolves data-mode and the
+		// shared apply seam (which repaints the STORED theme). Re-read the
+		// draft on that flip so a live edit is never left overwritten.
+		void themeState.resolvedMode;
 		const draft = tokens[editMode];
 		const el = document.documentElement;
 		for (const t of CORE_TOKENS) {

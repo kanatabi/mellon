@@ -77,23 +77,23 @@
 				{initial}
 			</span>
 			<span class="min-w-0 flex-1" title={scopeTitle}>
-				<span class="flex min-w-0 items-center gap-1.5">
-					<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
-						{displayName}
-					</span>
-					{#if isAdmin}
-						<span
-							data-slot="admin-chip"
-							class="shrink-0 rounded-sm bg-brand/15 px-1 py-px font-mono text-[8px] leading-3 font-semibold tracking-[0.08em] text-brand uppercase"
-						>
-							ADMIN
-						</span>
-					{/if}
+				<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
+					{displayName}
 				</span>
 				<span class="block truncate font-mono text-[10px] leading-4 text-muted-foreground">
 					@{principal.username}
 				</span>
 			</span>
+			{#if isAdmin}
+				<!-- Frame 01: a fixed 40×20 mono chip, right-aligned flush with
+				     the identity content edge — not an inline name suffix. -->
+				<span
+					data-slot="admin-chip"
+					class="grid h-5 w-10 shrink-0 place-items-center rounded bg-muted font-mono text-[9px] font-medium text-muted-foreground"
+				>
+					ADMIN
+				</span>
+			{/if}
 		</div>
 
 		<DropdownMenu.Separator class="my-1 bg-border" />

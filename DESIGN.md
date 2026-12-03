@@ -85,12 +85,19 @@ script — copy of the earendil recipe). Tokens are the _semantic_ contract
 earendil's `layout.css`; admin-specific colors (status green/red, diff tints) are
 **additive** mellon tokens, never divergent ones.
 **Multi-theme (the theming round, 2026-11-23):** the cookie is ONE composite
-`theme=<themeId>-<mode>`, resolved into TWO attributes — `data-theme` (palette
-family) + `data-mode` (light|dark) — set by the pre-paint script before first
-paint. The `dark:` custom variant keys on `[data-mode='dark']` (never the theme
-id — every theme's dark half must get the utilities), and so does the shiki
-dark override. Each theme's CSS block defines ONLY the CORE tokens; the shadcn
-aliases live in `:root` and flip per element through var() resolution.
+`theme=<themeId>-<preference>`, resolved into TWO attributes — `data-theme`
+(palette family) + `data-mode` (light|dark) — set by the pre-paint script
+before first paint. The preference is `light`, `dark`, or `system`: the cookie
+stores what the user PICKED, while `data-mode` always carries the RESOLVED
+mode the CSS keys on. `system` follows `prefers-color-scheme` — the pre-paint
+script resolves it against matchMedia before first paint, `+layout.server.ts`
+clamps an unavailable preference (system on a one-palette theme) so the
+pre-paint never receives an impossible pair, and a post-hydration matchMedia
+listener re-resolves the paint without rewriting the cookie. The `dark:` custom
+variant keys on `[data-mode='dark']` (never the theme id — every theme's dark
+half must get the utilities), and so does the shiki dark override. Each theme's
+CSS block defines ONLY the CORE tokens; the shadcn aliases live in `:root` and
+flip per element through var() resolution.
 `theme-registry.ts` is the ONE theme list (identity + `modes` + `family` + the
 swatch preview), pinned to the CSS by `palette.test.ts` (every theme × ITS OWN
 modes defines every CORE token; preview values equal the CSS values).
@@ -101,9 +108,10 @@ re-expresses every colorscheme in the Catppuccin variable style, so the port
 is mechanical (the per-mode mapping table lives in the generator); the CSS
 blocks ride in `layout.css` under the ANUPPUCCIN markers carrying the license
 attribution. Themes declare `modes` (Dracula is dark-only; Sandy Beaches
-light-only) — the segmented renders only available modes, `setTheme` validates
-the pair, and the layout's cookie correction flips an impossible pair to the
-theme's available mode. The picker groups by `family` (Portal / Catppuccin /
+light-only) — the segmented renders only available modes plus `system` when
+BOTH halves exist, `setTheme` validates the preference, and the layout's cookie
+correction flips an impossible pair to the theme's available mode. The picker
+groups by `family` (Portal / Catppuccin /
 AnuPpuccin / Your themes) with section headers, never tabs. Custom themes are DATA in
 localStorage (`mellon.theme.custom.<slug>`): name + the full CORE grammar for
 BOTH modes, structurally validated (the ONLY door into the apply seam), applied
@@ -526,10 +534,12 @@ checkbox fieldset now, 2026-11-24.)
   the sidebar footer, where it was `size-4`-small, for a proper `size-9` trigger).
   Clicking it opens the **account menu** (the identity-pill round, 2026-11-28):
   the identity header (avatar + display name + email/“Estate console”; scopes in
-  a tooltip), ACCOUNT (Profile, Settings, Security), PREFERENCES (Appearance + the
-  in-place `ThemeSegmented`), and Sign out. Esc / click-outside close, focus returns
-  to the trigger, every row a real button or link. On phones the trigger is the
-  avatar alone; sm+ shows the display name and chevron.
+  a tooltip), with a right-aligned 40×20 mono **ADMIN** chip on that row only when
+  the principal holds `users:manage` (scope-derived, never a role), ACCOUNT
+  (Profile, Settings, Security), PREFERENCES (Appearance + the in-place
+  `ThemeSegmented`, Light / Dark / System), and Sign out. Esc / click-outside
+  close, focus returns to the trigger, every row a real button or link. On phones
+  the trigger is the avatar alone; sm+ shows the display name and chevron.
 - **Content area**: the rounded box of the surface model; forms constrained to
   their measure (max ~72ch), lists allowed the width.
 
@@ -650,12 +660,14 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
 
 - **The account surface (top bar)** — the identity PILL (avatar + username +
   chevron on sm+; avatar only below) opens a grouped icon menu: identity
-  header (avatar, username, "Estate console"; scopes in a tooltip), ACCOUNT
-  (Settings, Security), PREFERENCES (Appearance, the in-place Theme segmented
-  control) and a danger-tinted Sign out. Later: Profile under ACCOUNT, and
-  Devices/OTP under Security — the structure has the slots; no fake
-  plan/billing/switch-account rows. DropdownMenu keeps Esc, roving focus,
-  typeahead and focus-return.
+  header (avatar, username, "Estate console"; scopes in a tooltip) with a
+  right-aligned 40×20 9px mono **ADMIN** chip (`bg-muted`, muted ink) only
+  when the principal holds `users:manage` — scope-derived, never an invented
+  role — ACCOUNT (Profile, Settings, Security), PREFERENCES (Appearance, the
+  in-place Theme segmented control: Light / Dark / System) and a
+  danger-tinted Sign out. Later: Devices/OTP under Security — the structure
+  has the slots; no fake plan/billing/switch-account rows. DropdownMenu keeps
+  Esc, roving focus, typeahead and focus-return.
 
 - **The auth gate (`/login`, `/setup`)** — the shared `AuthShell` (2026-11-28):
   one card on `--chrome`, **form RIGHT / visual LEFT**; below lg the visual is
@@ -1060,11 +1072,12 @@ project`, the privacy-boundary footnote); below `lg` it is one
 - **Settings**: max-width form, same voice; the section nav starts with **Profile**
   (display name + private email + read-only username/scopes; `/settings/profile`,
   2026-11-29). Then the appearance setting (owner call 2026-11-08: the theme became an
-  ACTUAL setting — an **appearance** segment `[☀ light | ☾ dark]` above the editor group,
-  radiogroup semantics, writing through the ONE `setTheme()` (store + cookie + View
-  Transition) that the account menu and the palette command share; three doors, zero
-  forked logic — the segment itself is the shared `ThemeSegmented` component,
-  2026-11-16). The stale "theme follows the toggle in the top bar" footnote died with
+  ACTUAL setting — an **appearance** segment `[☀ light | ☾ dark | 🖥 system]` above the
+  editor group, radiogroup semantics (System appears only when the theme ships both
+  halves and follows `prefers-color-scheme`), writing through the ONE `setTheme()`
+  (store + cookie + View Transition) that the account menu and the palette command
+  share; three doors, zero forked logic — the segment itself is the shared
+  `ThemeSegmented` component, 2026-11-16). The stale "theme follows the toggle in the top bar" footnote died with
   it — a control with documentation pretending to be a setting was the bug).
 - **Login**: the brand moment — centered gate, the sanctioned aura radial behind
   it (§11.3), theme toggle reachable in the corner. Nothing else on the screen

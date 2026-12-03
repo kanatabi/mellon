@@ -59,8 +59,15 @@ describe('the account menu', () => {
 
 	it('marks users:manage with the frame ADMIN chip', async () => {
 		await open();
-		const chip = document.querySelector('[data-slot="admin-chip"]');
-		expect(chip?.textContent?.trim()).toBe('ADMIN');
+		const chip = document.querySelector('[data-slot="admin-chip"]') as HTMLElement;
+		expect(chip.textContent?.trim()).toBe('ADMIN');
+		// Frame 01: fixed 40×20, 9px mono, muted surface/ink, right-aligned.
+		expect(chip.className).toContain('h-5');
+		expect(chip.className).toContain('w-10');
+		expect(chip.className).toContain('text-[9px]');
+		expect(chip.className).toContain('bg-muted');
+		expect(chip.className).toContain('text-muted-foreground');
+		expect(chip.previousElementSibling?.getAttribute('title')).toContain('users:manage');
 	});
 
 	it('shows no ADMIN chip without users:manage — no invented role', async () => {
