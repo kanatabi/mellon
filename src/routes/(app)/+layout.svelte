@@ -44,24 +44,39 @@
 	setDockFab();
 
 	// Topbar context: the route table names the section/page; the page (through
-	// the registry) and the Vault load data add the real child where one
-	// exists. No second fetch, no invented label — and the desktop crumb is
-	// context only, never a second h1.
+	// the registry) and the page load add the real child where one exists. No
+	// second fetch, no invented label — and the desktop crumb is context only,
+	// never a second h1. Finance's first workspace is read from the SAME load
+	// the page renders (selectedId starts at workspaces[0]), so the first paint
+	// is `Finance / Family` and not an empty tail.
 	const topbarContext = setTopbarContext();
-	const vaultChild = $derived.by(() => {
-		const pathname = page.url.pathname;
-		if (!pathname.startsWith('/configs/vault') && !pathname.startsWith('/configs/compare')) {
-			return [];
+	const pathname = $derived(page.url.pathname);
+	const pageDataChild = $derived.by((): string[] => {
+		const data = page.data as
+			| {
+					app?: unknown;
+					env?: unknown;
+					workspaces?: Array<{ name?: unknown }>;
+			  }
+			| undefined;
+		// Compare carries the full trail in the topbar (`Vault / app / env`);
+		// Values keeps it in-page and Browse has no selected path.
+		if (pathname === '/configs/compare' || pathname.startsWith('/configs/compare/')) {
+			return [data?.app, data?.env].filter(
+				(value): value is string => typeof value === 'string' && value !== ''
+			);
 		}
-		// SvelteKit merges the Vault child load into page.data; Values and
-		// Compare already resolved app/env there (URL or the first granted path).
-		const data = page.data as { app?: unknown; env?: unknown } | undefined;
-		return [data?.app, data?.env].filter(
-			(value): value is string => typeof value === 'string' && value !== ''
-		);
+		if (pathname === '/finance' || pathname.startsWith('/finance/')) {
+			const name = data?.workspaces?.[0]?.name;
+			return typeof name === 'string' && name !== '' ? [name] : [];
+		}
+		return [];
 	});
+	// A live page registration (Finance workspace switch, Tasks project) wins
+	// over the load's first-render default.
+	const registeredChild = $derived(topbarContext.childFor(pathname));
 	const crumb = $derived(
-		topbarCrumb(page.url.pathname, [...vaultChild, ...topbarContext.childFor(page.url.pathname)])
+		topbarCrumb(pathname, registeredChild.length > 0 ? registeredChild : pageDataChild)
 	);
 
 	// Focus screens hide the dock (Compose, editor, diff) and give its bottom
@@ -264,18 +279,18 @@
 						aria-label="Page context"
 						class="hidden min-w-0 items-center gap-1.5 text-[13px] leading-none lg:flex"
 					>
-						{#each crumb as part, index (index)}
+						{#each crumb as segment, index (index)}
 							{#if index > 0}
 								<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
 							{/if}
 							<span
 								data-slot="topbar-crumb-part"
-								aria-current={index === crumb.length - 1 ? 'page' : undefined}
-								class="min-w-0 truncate {index === crumb.length - 1
+								aria-current={segment.current ? 'page' : undefined}
+								class="min-w-0 truncate {segment.current
 									? 'font-medium text-foreground'
 									: 'text-muted-foreground'}"
 							>
-								{part}
+								{segment.label}
 							</span>
 						{/each}
 					</nav>

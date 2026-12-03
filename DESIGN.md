@@ -479,17 +479,25 @@ edge near-white. Rail footers (clear + notes) own `order:999` — pane order
 starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
-**Topbar page context + in-page parent crumbs** (owner QA call 2026-12-03,
+**Topbar page context + in-page path crumb** (owner QA call 2026-12-03,
 supersedes the empty-desktop-left-zone half of the 2026-11-17 call): the
-topbar's left zone carries the frames' page-context trail at desktop — the
-destination table's group label plus the page (`Content / Photos`,
-`Tools / Tasks`, `Control plane / Vault`), with a page-owned child where real
-state exists (`Tasks / Family` from the selected project, `Finance / Family`
-from the selected workspace, `Vault / lumen / production` from the Vault load).
+desktop left zone carries the frames' exact trail — `Content / Photos`,
+`Tasks / Family`, `Finance / Family`, `Vault`, `Vault / lumen / production`,
+`Dashboard`. Section slugs appear only where a frame shows one (Content, Admin,
+Settings); the rail's `Tools` and `Control plane` group labels are never topbar
+copy. The segment that IS the page carries the ink emphasis and
+`aria-current="page"`; trailing project/workspace/app/env context stays muted.
 It is context, never a second title: no h1 is repeated, no request is added, and
 an absent label is omitted rather than faked. Below `lg` the left zone stays the
 brand mark's home, and the ⌘K field stays dead-center via the three-zone grid.
-Only SUB-pages carry an in-page crumb,
+
+The same path is never shown twice. Finance has no in-page workspace crumb (the
+topbar names it); Vault Values keeps an in-page `app / env` crumb while the
+topbar stays `Vault`; Vault Compare moves the whole trail to the topbar
+(`Vault / app / env`) and renders no in-page path; Browse names `Vault` in the
+topbar and keeps only its app filter.
+
+Only SUB-pages carry an in-page parent crumb,
 rendered above the title block and naming only the PARENT (the title itself is
 the current crumb — showing it twice is noise): the photo detail (`photos › {id}`,
 the grammar's origin) uses the shared `SubCrumb`; the post editor carries the

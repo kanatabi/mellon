@@ -13,11 +13,13 @@
 	 * link — direct routes and palette doors keep working; the rail's Vault
 	 * door stays `/configs` and is active on all three paths (destinations.ts).
 	 *
-	 * The frames also carry the path crumb here: `Vault / app / env` sits
-	 * above the tabs on Values and Compare (Browse keeps its app filter). The
-	 * pages' loads already resolved the URL — or the first granted path — so
-	 * the crumb renders the loaded default and a selection only writes the
-	 * URL; it never invents a path.
+	 * The frames split the path between the two surfaces: Values keeps an
+	 * in-page `app / env` crumb, while Compare puts the whole trail in the
+	 * topbar (`Vault / app / env`) and renders none in-page. Browse names the
+	 * surface only in the topbar and keeps its app filter. The pages' loads
+	 * already resolved the URL — or the first granted path — so the crumb
+	 * renders the loaded default and a selection only writes the URL; it never
+	 * invents a path.
 	 */
 	interface Props {
 		children: Snippet;
@@ -55,12 +57,12 @@
 	const envs = $derived(orderEnvs(apps.find((a) => a.app === app)?.envs ?? []));
 	const pinnedVersion = $derived(meta?.pinnedVersion ?? null);
 	const cas = $derived(meta?.currentVersion ?? 0);
-	// Only the two path surfaces show the crumb; Browse has no selected path.
+	// Only Values shows an in-page path crumb, and it names just `app / env`
+	// (the frames). The topbar owns `Vault` there. Compare carries the whole
+	// trail in the topbar instead (`Vault / app / env`), so it renders no
+	// in-page path; Browse has no selected path, only its app filter.
 	const showPath = $derived(
-		apps.length > 0 &&
-			app !== '' &&
-			env !== '' &&
-			(pathname.startsWith('/configs/vault') || pathname.startsWith('/configs/compare'))
+		apps.length > 0 && app !== '' && env !== '' && pathname.startsWith('/configs/vault')
 	);
 
 	const selectPath = (nextApp: string, nextEnv: string) => {
@@ -71,20 +73,14 @@
 <div class="flex min-w-0 flex-col gap-4">
 	<header class="flex min-w-0 flex-col gap-2">
 		{#if showPath}
-			<!-- The frames' path crumb: Vault / app / env, the env carrying the
-			     pin lock. A real link back to Browse plus the two selects. -->
+			<!-- Values keeps the frame's in-page path: app / env, the env carrying
+			     the pin lock. `Vault` stays in the topbar, so it is not repeated
+			     here; Compare renders no in-page path at all. -->
 			<nav
 				data-slot="vault-breadcrumb"
 				class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs"
 				aria-label="Vault path"
 			>
-				<a
-					href="/configs"
-					class="rounded-sm px-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-				>
-					Vault
-				</a>
-				<span class="text-muted-foreground/50" aria-hidden="true">/</span>
 				<PathPicker
 					{apps}
 					{app}
@@ -96,10 +92,6 @@
 					onEnv={(nextEnv) => selectPath(app, nextEnv)}
 				/>
 			</nav>
-		{:else}
-			<!-- Browse still names the surface for assistive tech; the frames
-			     carry no crumb there (the app filter is the page's own). -->
-			<span class="sr-only">Vault</span>
 		{/if}
 
 		<!-- Underline tabs (DESIGN-PORTAL §6.2): 40px visible, 44px hit via the

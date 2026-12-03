@@ -110,8 +110,11 @@
 	const trimmedQuery = $derived(query.trim());
 	const selectedProject = $derived(projects.find((p) => p.id === projectId) ?? null);
 	// The topbar names the project the reader is actually looking at
-	// (`Tasks / Family`, the frame's crumb). "All projects" publishes no
-	// child — the label is real state, never a placeholder.
+	// (`Tasks / Family`, the frame's crumb). The tasks workspace is
+	// client-loaded (no server load), so this registration is the first point
+	// the project exists: first paint is `Tasks`, then the child lands with
+	// the workspace. "All projects" publishes no child — real state, never a
+	// placeholder.
 	registerTopbarContext(() => (selectedProject ? [selectedProject.name] : []));
 	const adminProjectIds = $derived(
 		projects.filter((project) => project.role === 'admin').map((project) => project.id)

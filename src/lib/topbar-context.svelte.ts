@@ -3,10 +3,11 @@ import { page } from '$app/state';
 
 /**
  * The topbar's PAGE-OWNED context (owner QA call 2026-12-03). The shell knows
- * the stateless section/page trail from the route; only the page knows which
- * project, workspace or path the user has selected. Pages register that label
- * here — one registration, cleared on unmount — so the topbar names real
- * state and never calls the API a second time.
+ * the stateless route trail; only the page knows which project or workspace
+ * the user has selected. Pages register that label here — one registration,
+ * cleared on unmount — so the topbar names real state and never calls the API
+ * a second time. (Vault Compare's app/env come from the page load instead,
+ * because they exist at SSR; the shell reads them directly.)
  *
  * Same seam as the dock FAB (dock-fab.svelte.ts): the registry is per shell
  * render (per client navigation), so one request's labels can never leak into

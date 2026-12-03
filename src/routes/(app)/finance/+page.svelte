@@ -132,8 +132,9 @@
 	let selectedId = $state<string | null>(data.workspaces[0]?.id ?? null);
 	let selected = $derived(data.workspaces.find((w) => w.id === selectedId) ?? null);
 	// The topbar names the selected workspace (`Finance / Family`, the frame's
-	// crumb). The load already carries the workspaces; this is the same
-	// selection the page header renders, not a second fetch.
+	// crumb). The shell reads the LOAD's first workspace for the first paint
+	// (the page's own selectedId default), so SSR already carries the label;
+	// this registration only keeps it honest after an in-page workspace switch.
 	registerTopbarContext(() => (selected ? [selected.name] : []));
 	const availableViews = $derived(
 		visibleFinanceViews(
@@ -1263,9 +1264,6 @@
 	<header class="flex flex-col gap-3">
 		<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
 			<div class="flex min-w-0 flex-col gap-1">
-				<span class="text-[11px] text-muted-foreground"
-					>Finance{#if selected}<span class="px-1">/</span>{selected.name}{/if}</span
-				>
 				<h1 class="text-xl leading-7 font-semibold tracking-tight lg:text-2xl lg:leading-[34px]">
 					<span class="lg:hidden">{viewTitle}</span>
 					<span class="hidden lg:inline">Finance</span>
