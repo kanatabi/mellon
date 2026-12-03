@@ -1,7 +1,9 @@
 <script lang="ts">
 	import {
+		ChevronLeft,
 		ChevronRight,
 		Download,
+		ExternalLink,
 		Eye,
 		EyeOff,
 		Info,
@@ -18,8 +20,8 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import DeleteDialog from '#lib/components/DeleteDialog.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
+	import PageHeader from '#lib/components/content/page-header.svelte';
 	import { flash } from '#lib/flash.svelte.ts';
-	import SubCrumb from '#lib/components/SubCrumb.svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { CollectionCount } from '#lib/api/types.ts';
 	import { photoRail } from '#lib/rails.svelte.ts';
@@ -308,6 +310,8 @@
 		new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', year: 'numeric' }).format(
 			new Date(iso)
 		);
+	// The stored file's name comes from the served path (no extra field).
+	const fileOf = (src: string) => src.split('/').filter(Boolean).pop() ?? data.photo.id;
 </script>
 
 <svelte:head>
@@ -316,39 +320,102 @@
 
 <section class="flex h-full min-h-0 gap-4">
 	<div class="flex min-w-0 grow flex-col gap-4 overflow-y-auto overscroll-contain pr-1">
-		<!-- Breadcrumb: the way home, both hops keyboard-reachable. The shared
-		     SubCrumb (owner call 2026-11-17) carries the parent hop; this page
-		     passes its current crumb ({id}) plus the details key as children. -->
-		<SubCrumb href="/photos" label="photos">
-			<span class="text-foreground select-all">{data.photo.id}</span>
-			<!-- Details key (below lg): the pane lives in a sheet there. -->
-			<Button
-				type="button"
-				variant="soft"
-				class="ml-auto h-9 w-11 shrink-0 rounded-md border border-border bg-card active:scale-[0.98] lg:hidden"
-				bind:ref={sheetTrigger}
-				onclick={() => (detailsSheet = true)}
-				aria-haspopup="dialog"
-				aria-expanded={detailsSheet}
-				aria-label="Open details"
-				title="Details"
-			>
-				<Info class="size-4" />
-			</Button>
-		</SubCrumb>
+		<!-- Page header (§14.4): the parent hop above the title, the page's own
+		     verbs at the right, the details key beside the hop below lg. -->
+		<PageHeader
+			title={data.photo.alt || data.photo.id}
+			subtitle={`${fileOf(data.photo.src)} · ${data.photo.width}×${data.photo.height} · created ${fmtDate(
+				data.photo.createdAt
+			)}`}
+		>
+			{#snippet crumb()}
+				<div class="flex items-center justify-between gap-3">
+					<Button href="/photos" variant="quiet" size="mobile-chip" class="gap-1.5">
+						<ChevronLeft class="size-3.5" /> Photos
+					</Button>
+					<!-- Details key (below lg): the pane lives in a sheet there. -->
+					<Button
+						type="button"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 lg:hidden"
+						bind:ref={sheetTrigger}
+						onclick={() => (detailsSheet = true)}
+						aria-haspopup="dialog"
+						aria-expanded={detailsSheet}
+						aria-label="Open details"
+						title="Details"
+					>
+						<Info class="size-4" /> Details
+					</Button>
+				</div>
+			{/snippet}
+			{#snippet actions()}
+				<!-- Icon-only below sm (390 keeps the copy column whole); the label
+				     lives in an sr-only span, so the accessible name holds at every
+				     width and the text verbs return at sm+. The 32px chips ride a
+				     16px gap below sm, so their 48dp hit frames never overlap. -->
+				<div class="flex items-center gap-4 sm:gap-2">
+					<Button
+						type="button"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Download image"
+						onclick={() => void download()}
+					>
+						<Download class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Download</span>
+					</Button>
+					<Button
+						type="button"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Copy link"
+						onclick={() => void copyLink()}
+					>
+						<Link class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Copy link</span>
+					</Button>
+					<Button
+						href={data.photo.src}
+						target="_blank"
+						rel="noopener"
+						variant="quiet"
+						size="mobile-chip"
+						class="gap-1.5 px-2 sm:px-3"
+						title="Open image"
+					>
+						<ExternalLink class="size-3.5" aria-hidden="true" />
+						<span class="sr-only sm:not-sr-only">Open image</span>
+					</Button>
+				</div>
+			{/snippet}
+		</PageHeader>
 
 		<!-- Preview canvas: permanently dark so a white photo still reads —
 		     a lightbox backdrop, not a theme surface (layout.css). -->
 		<div
-			class="photo-canvas flex min-h-[45vh] flex-1 items-center justify-center overflow-hidden rounded-lg border border-border p-4"
+			class="photo-canvas relative flex min-h-[45vh] flex-1 items-center justify-center overflow-hidden rounded-lg border border-border p-4"
 		>
 			<img
 				src={data.photo.src}
 				alt={draft.alt}
 				width={data.photo.width}
 				height={data.photo.height}
-				class="max-h-[calc(100svh-9rem)] max-w-full object-contain"
+				class="max-h-[calc(100svh-11rem)] max-w-full object-contain"
 			/>
+			<span
+				class="absolute top-3 left-3 max-w-[60%] truncate rounded-md border border-white/10 bg-white/10 px-2 py-1 font-mono text-[10px] text-white/70 backdrop-blur"
+			>
+				{fileOf(data.photo.src)}
+			</span>
+			<span
+				class="absolute top-3 right-3 rounded-md border border-white/10 bg-white/10 px-2 py-1 font-mono text-[10px] text-white/70 tabular-nums backdrop-blur"
+			>
+				{data.photo.width} × {data.photo.height}
+			</span>
 		</div>
 
 		{#if message}
@@ -554,14 +621,14 @@
 				file
 			</p>
 			<span class="font-sans text-xs text-muted-foreground/70">
-				the image's public URL — paste it into any markdown
+				the image's public URL: paste it into any markdown
 			</span>
 			<span>{data.photo.width}×{data.photo.height} · created {fmtDate(data.photo.createdAt)}</span>
 			<span class="flex items-center gap-1.5">
 				<Button
 					type="button"
 					variant="soft"
-					class="shrink-0 rounded border-border"
+					class="touch-target shrink-0 rounded border-border"
 					onclick={() => void copyLink()}
 					aria-label="Copy link"
 					title="Copy link"
@@ -570,51 +637,47 @@
 				</Button>
 				<span class="min-w-0 truncate select-all" title={data.photo.src}>{data.photo.src}</span>
 			</span>
-			<button
-				type="button"
-				class="flex w-fit items-center gap-2 rounded-md border border-border px-2 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground active:scale-[0.98]"
-				onclick={() => void download()}
-				aria-label="Download image"
-			>
-				<Download class="size-3" /> Download image
-			</button>
 			{#if failed}
 				<p class="text-danger" role="alert">{failed}</p>
 			{/if}
 		</div>
 	</div>
 
-	<!-- Action band: pinned at the bottom of whichever surface hosts the pane. -->
+	<!-- Action band: pinned at the bottom of whichever surface hosts the pane.
+	     The gallery echo is quiet context ABOVE the verbs, never a third cell
+	     in the button row (288px panes left "Save changes" 34px wide). -->
 	<div
 		class="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4 {rail
 			? 'sticky bottom-0 bg-card'
 			: ''}"
 	>
-		<Button
-			type="button"
-			variant="primary"
-			size="default"
-			class="h-8 w-full justify-center active:scale-[0.98] disabled:opacity-40"
-			onclick={() => void save()}
-			disabled={!dirty || saving}
-		>
-			{saving ? 'saving…' : 'Save changes'}
-		</Button>
-		<Button
-			type="button"
-			variant="quiet"
-			class="w-full justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
-			onclick={() => (confirmDelete = true)}
-		>
-			<Trash2 class="size-3.5" /> Delete image
-		</Button>
-		<!-- gallery semantics echo (rail only, quiet) -->
 		{#if rail}
 			<p class="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/70">
 				{#if draft.gallery}<Eye class="size-3" />{:else}<EyeOff class="size-3" />{/if}
 				{draft.gallery ? 'in the public gallery' : 'not published to the gallery'}
 			</p>
 		{/if}
+		<div data-slot="photo-actions" class="flex items-center gap-2">
+			<Button
+				type="button"
+				variant="primary"
+				size="default"
+				class="h-10 min-w-0 flex-1 justify-center active:scale-[0.98] disabled:opacity-40"
+				onclick={() => void save()}
+				disabled={!dirty || saving}
+			>
+				{saving ? 'saving…' : 'Save changes'}
+			</Button>
+			<Button
+				type="button"
+				variant="quiet"
+				class="h-10 shrink-0 justify-center gap-1.5 border-danger/40 text-danger hover:border-danger hover:bg-danger/10 active:scale-[0.98]"
+				aria-label="Delete image"
+				onclick={() => (confirmDelete = true)}
+			>
+				<Trash2 class="size-3.5" /> Delete
+			</Button>
+		</div>
 	</div>
 {/snippet}
 

@@ -138,10 +138,19 @@ describe('uploadPhoto — phase reporting (the picker’s queue states)', () => 
 });
 
 describe('isImageFile', () => {
-	it('accepts any image subtype and refuses text', () => {
+	it('accepts the two formats lumen decodes and refuses the rest', () => {
 		expect(isImageFile({ type: 'image/png' })).toBe(true);
-		expect(isImageFile({ type: 'image/svg+xml' })).toBe(true);
+		expect(isImageFile({ type: 'image/jpeg' })).toBe(true);
+		// lumen 415s WebP/AVIF/SVG — never queue a doomed upload
+		expect(isImageFile({ type: 'image/svg+xml' })).toBe(false);
+		expect(isImageFile({ type: 'image/webp' })).toBe(false);
 		expect(isImageFile({ type: 'text/plain' })).toBe(false);
 		expect(isImageFile({ type: '' })).toBe(false);
+	});
+
+	it('falls back to the extension when the MIME is empty or generic', () => {
+		expect(isImageFile({ type: '', name: 'earendil.JPG' })).toBe(true);
+		expect(isImageFile({ type: 'application/octet-stream', name: 'scan.png' })).toBe(true);
+		expect(isImageFile({ type: '', name: 'notes.webp' })).toBe(false);
 	});
 });

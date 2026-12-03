@@ -44,9 +44,18 @@ export interface PhotoUploadDeps {
 	onPhase?: (phase: 'preparing' | 'uploading') => void;
 }
 
-/** The picker's file filter — the extension's clipboard filter (one judgement). */
-export function isImageFile(file: { type: string }): boolean {
-	return file.type.startsWith('image/');
+/** The picker's file filter — the extension's clipboard filter (one judgement).
+ *  Lumen decodes JPEG and PNG only (415 elsewhere — `media.go`), so the doors
+ *  refuse other image subtypes (WebP/AVIF/SVG) BEFORE a doomed upload. An
+ *  empty/octet MIME falls back to the extension a File always carries. */
+const PHOTO_MIME = new Set(['image/jpeg', 'image/png']);
+const PHOTO_EXT = /\.(jpe?g|png)$/i;
+
+export function isImageFile(file: { type: string; name?: string }): boolean {
+	const type = file.type.toLowerCase();
+	if (PHOTO_MIME.has(type)) return true;
+	if (type && type !== 'application/octet-stream') return false;
+	return !!file.name && PHOTO_EXT.test(file.name);
 }
 
 /**
