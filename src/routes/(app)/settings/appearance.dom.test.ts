@@ -4,10 +4,25 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from '$app/state';
+import { customThemes } from '#lib/custom-themes.svelte.ts';
+import type { CustomTheme } from '#lib/custom-theme.ts';
+import { PORTAL_THEME, type CoreTokens } from '#lib/theme-registry.ts';
 import AppearancePage from './appearance/+page.svelte';
+
+// A custom theme with a name long enough that any single-line header would
+// crush it at the 3-up track width.
+const longCustom: CustomTheme = {
+	id: 'custom-a-very-long-custom-theme-name',
+	name: 'A very long custom theme name that must stay readable',
+	tokens: {
+		light: PORTAL_THEME.preview.light as CoreTokens,
+		dark: PORTAL_THEME.preview.dark as CoreTokens
+	}
+};
 
 beforeEach(() => {
 	localStorage.clear();
+	customThemes.items = [];
 	page.url = new URL('http://localhost/settings/appearance');
 	(page as unknown as { data: unknown }).data = {
 		principal: { scopes: ['content:manage', 'users:manage'] }
@@ -15,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	customThemes.items = [];
 	page.url = new URL('http://localhost/');
 	(page as unknown as { data?: unknown }).data = {};
 });
@@ -72,12 +88,58 @@ describe('appearance', () => {
 		}
 	});
 
-	it('splits the specimen and library to the frame proportions', () => {
+	it('splits the specimen and library to the frame proportions at xl only', () => {
 		const { container } = render(AppearancePage);
 		const columns = container.querySelector<HTMLElement>('[data-slot="settings-columns"]');
+		const specimen = columns!.querySelector<HTMLElement>(':scope > [data-slot="section-card"]');
 
-		expect(columns).toBeTruthy();
-		expect(columns!.className).toContain('lg:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)]');
+		expect(columns!.className).toContain('xl:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)]');
+		// 1024 stays stacked: a sticky 796px specimen would hide the doors
+		expect(columns!.className).not.toContain('lg:grid-cols');
+		expect(specimen!.className).toContain('xl:sticky');
+		expect(specimen!.className).not.toContain('lg:sticky');
+	});
+
+	it('gives the card name its own full-width line', () => {
+		const { getByRole } = render(AppearancePage);
+		const card = getByRole('button', { name: 'Theme Portal' });
+		const header = card.querySelector<HTMLElement>('[data-slot="theme-card-header"]')!;
+		const nameRow = card.querySelector<HTMLElement>('[data-slot="theme-card-name-row"]')!;
+		const name = card.querySelector<HTMLElement>('[data-slot="theme-card-name"]')!;
+		const controls = card.querySelector<HTMLElement>('[data-slot="theme-card-controls"]')!;
+
+		expect(header.className).toContain('flex-col');
+		expect(nameRow.className).toContain('w-full');
+		expect(nameRow.nextElementSibling).toBe(controls);
+		expect(nameRow.querySelector('[role="radiogroup"]')).toBeNull();
+		expect(controls.querySelector('[role="radiogroup"]')).toBeTruthy();
+		// the name owns the whole first line and truncates only there
+		expect(name.className).toContain('flex-1');
+		expect(name.className).toContain('min-w-0');
+		expect(name.className).toContain('truncate');
+		for (const radio of within(controls).getAllByRole('radio')) {
+			expect(radio.className).toContain('touch-target');
+		}
+	});
+
+	it('keeps a long custom name clear of the lens and its four manage actions', () => {
+		customThemes.items = [longCustom];
+		const { getByRole } = render(AppearancePage);
+		const card = getByRole('button', { name: `Theme ${longCustom.name}` });
+		const nameRow = card.querySelector<HTMLElement>('[data-slot="theme-card-name-row"]')!;
+		const name = card.querySelector<HTMLElement>('[data-slot="theme-card-name"]')!;
+		const controls = card.querySelector<HTMLElement>('[data-slot="theme-card-controls"]')!;
+		const actions = card.querySelector<HTMLElement>('[data-slot="theme-card-actions"]')!;
+
+		expect(name.textContent?.trim()).toBe(longCustom.name);
+		expect(nameRow.querySelectorAll('a, button')).toHaveLength(0);
+		expect(actions.querySelectorAll('a, button')).toHaveLength(4);
+		for (const action of actions.querySelectorAll<HTMLElement>('a, button')) {
+			expect(action.className).toContain('touch-target');
+		}
+		// the controls row wraps the actions instead of crushing the name
+		expect(controls.className).toContain('flex-wrap');
+		expect(actions.className).toContain('ml-auto');
 	});
 
 	it('keeps the header mode control wired to the shared segmented', async () => {

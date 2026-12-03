@@ -133,6 +133,15 @@ describe('scopes', () => {
 		expect(getByRole('button', { name: 'Add scope' })).toBeTruthy();
 		expect(getByText('2 scopes')).toBeTruthy();
 	});
+
+	it('holds the frame 2:1 split from 1024 up', () => {
+		const { container } = render(ScopesPage, {
+			props: { data: asData({ catalog: [] }), form: null }
+		});
+		const columns = container.querySelector<HTMLElement>('[data-slot="settings-columns"]');
+
+		expect(columns!.className).toContain('lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]');
+	});
 });
 
 describe('editor', () => {
@@ -163,5 +172,14 @@ describe('editor', () => {
 		expect(getByText('Saving…')).toBeTruthy();
 
 		submit.mockRestore();
+	});
+
+	it('holds the frame 760:320 split from 1024 up', () => {
+		const { container } = render(EditorPage, {
+			props: { data: asData({ editorMode: 'live', editorCenter: false, vim: true }) }
+		});
+		const columns = container.querySelector<HTMLElement>('[data-slot="settings-columns"]');
+
+		expect(columns!.className).toContain('lg:grid-cols-[minmax(0,2.375fr)_minmax(0,1fr)]');
 	});
 });

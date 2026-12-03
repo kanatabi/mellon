@@ -100,36 +100,44 @@
 					href={`/settings/themes/edit/${custom.id}`}
 					aria-label="Edit {custom.name} in the theme editor"
 					title="Edit"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					onclick={(e) => e.stopPropagation()}
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Palette class="size-3" />
 				</a>
 				<button
 					type="button"
-					onclick={() => {
+					onclick={(e) => {
+						e.stopPropagation();
 						void copyJson(custom);
 					}}
 					aria-label="Copy {custom.name}'s JSON"
 					title="Copy JSON"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Copy class="size-3" />
 				</button>
 				<button
 					type="button"
-					onclick={() => (renameTarget = custom)}
+					onclick={(e) => {
+						e.stopPropagation();
+						renameTarget = custom;
+					}}
 					aria-label="Rename {custom.name}"
 					title="Rename"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Pencil class="size-3" />
 				</button>
 				<button
 					type="button"
-					onclick={() => (deleteTarget = custom)}
+					onclick={(e) => {
+						e.stopPropagation();
+						deleteTarget = custom;
+					}}
 					aria-label="Delete {custom.name}"
 					title="Delete"
-					class="rounded-full p-0.5 text-danger transition-colors hover:text-danger"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-danger transition-colors hover:text-danger"
 				>
 					<Trash2 class="size-3" />
 				</button>
@@ -138,7 +146,8 @@
 					href="/settings/themes/edit/new?fork={t.id}"
 					aria-label="Fork {t.name} into a new theme"
 					title="Fork this theme"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					onclick={(e) => e.stopPropagation()}
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Palette class="size-3" />
 				</a>
@@ -161,14 +170,15 @@
 		{/snippet}
 	</PageHeader>
 
-	<!-- The frame's 380:716 split (35/65) from lg up; below lg the specimen
-	     stacks above the library. Fractional tracks keep the split at 1024
-	     instead of freezing the specimen at a 22rem width. -->
+	<!-- The frame's 380:716 split (35/65) from xl up; below xl the specimen
+	     stacks above the library (at 1024 a sticky 796px specimen would trap
+	     the New theme/Import doors at the end of a 5k library). Fractional
+	     tracks keep the frame ratio without freezing a rem width. -->
 	<div
 		data-slot="settings-columns"
-		class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)] lg:items-start"
+		class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)] xl:items-start"
 	>
-		<SectionCard class="overflow-hidden lg:sticky lg:top-4">
+		<SectionCard class="overflow-hidden xl:sticky xl:top-4">
 			<div
 				class="-mx-4 -mt-4 mb-0 flex items-center justify-between gap-3 border-b border-border px-4 py-2"
 			>
