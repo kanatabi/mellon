@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { Check, CircleAlert, Clock, ImagePlus, Link, Trash2, Upload, X } from 'lucide-svelte';
-	import { fade, scale } from 'svelte/transition';
 	import { focusOnMount } from '#lib/actions.ts';
 	import { ApiError, client } from '#lib/api/client.ts';
 	import type { AdminPhoto } from '#lib/api/types.ts';
 	import { PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
-	import { formatBytes } from '#lib/upload.ts';
+	import { formatBytes, MAX_UPLOAD_BYTES } from '#lib/upload.ts';
+	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Attachment from '#lib/components/ui/attachment/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 
@@ -184,28 +184,33 @@
 </script>
 
 <div
-	transition:fade={{ duration: 120 }}
-	class="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+	class="fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/70 p-4 backdrop-blur-sm duration-150 fade-in-0"
 	role="presentation"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !busy) onClose();
 	}}
 >
 	<div
-		transition:scale={{ duration: 150, start: 0.97 }}
-		class="flex max-h-[85svh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+		class="flex max-h-[85svh] w-full max-w-2xl animate-in flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl duration-150 fade-in-0 zoom-in-95"
 		role="dialog"
 		aria-modal="true"
 		aria-label={title}
 	>
-		<div class="flex items-center justify-between border-b border-border px-5 py-3.5">
-			<h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+		<div class="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+			<div class="flex min-w-0 flex-col gap-0.5">
+				<h2 class="text-xl leading-6 font-semibold tracking-tight">{title}</h2>
+				<p class="text-[11px] leading-[15px] text-muted-foreground">
+					{mode === 'upload' || mode === 'upload-cover'
+						? `JPEG, PNG, WebP or AVIF · up to ${formatBytes(MAX_UPLOAD_BYTES)} each`
+						: 'Choose from the library, or upload a new image.'}
+				</p>
+			</div>
 			<button
 				type="button"
 				onclick={onClose}
 				disabled={busy}
 				aria-label="Close"
-				class="rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+				class="touch-target -mt-1 -mr-1 rounded-md p-2 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
 				use:focusOnMount
 			>
 				<X class="size-4" />
@@ -228,14 +233,14 @@
 					e.currentTarget.classList.remove('border-brand');
 					if (e.dataTransfer?.files.length) void handleFiles(e.dataTransfer.files);
 				}}
-				class="flex items-center justify-center gap-3 rounded-lg border border-dashed border-border px-4 py-5 transition-colors"
+				class="flex min-h-24 items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/50 px-4 py-6 transition-colors"
 			>
 				<Upload class="size-4 text-muted-foreground" />
 				<span class="text-xs text-muted-foreground">Drop images, or</span>
 				<label
-					class="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-foreground has-[input:focus-visible]:border-brand has-[input:focus-visible]:text-foreground"
+					class="touch-target flex cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-foreground has-[input:focus-visible]:border-brand has-[input:focus-visible]:text-foreground"
 				>
-					browse…
+					browse...
 					<input
 						type="file"
 						accept="image/*"
@@ -255,9 +260,8 @@
 			{/if}
 			{#if note}
 				<p
-					class="text-xs leading-relaxed text-brand"
+					class="animate-in text-xs leading-relaxed text-brand duration-150 fade-in-0"
 					role="status"
-					transition:fade={{ duration: 150 }}
 				>
 					{note}
 				</p>
@@ -326,6 +330,13 @@
 				</span>
 			{/if}
 
+			{#if mode === 'upload' || mode === 'upload-cover'}
+				<p class="text-[11px] leading-[15px] text-muted-foreground">
+					Alt text and collection are set on the photo page after upload. The library is the source
+					of truth.
+				</p>
+			{/if}
+
 			<!-- The library exists to PICK (onPick = the reason it renders): the
 			     photos page's dialog has no pick target, so its grid would be
 			     inert buttons — it renders nothing there (owner call 2026-11-23).
@@ -389,14 +400,9 @@
 		</div>
 
 		{#if mode === 'upload' || mode === 'upload-cover'}
-			<div class="flex justify-end gap-2 border-t border-border px-5 py-3.5">
-				<button
-					type="button"
-					onclick={onClose}
-					class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98]"
-				>
-					Done
-				</button>
+			<div class="flex items-center justify-between gap-3 border-t border-border px-5 py-3.5">
+				<p class="text-[11px] leading-[15px] text-muted-foreground">uploads land in the library</p>
+				<Button type="button" variant="primary" class="px-4" onclick={onClose}>Done</Button>
 			</div>
 		{/if}
 	</div>

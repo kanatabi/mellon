@@ -3,7 +3,10 @@
 // invisible to every gate: SSR never runs bindings, build doesn't execute,
 // and no test constructed the page. A route-mount smoke is the layer that
 // catches this class. (users-page.dom.test.ts is the pattern.)
-import { render } from '@testing-library/svelte';
+//
+// The fidelity round adds the page header (parent hop, title line, page
+// verbs) — the metadata FORM and its save-enable logic stay under test.
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Fixture from './photo-page-fixture.svelte';
 
@@ -39,5 +42,55 @@ describe('the photo page — the EXIF block (Round B)', () => {
 		expect(getByText('Fujifilm X100VI')).toBeTruthy();
 		expect(getByText('f/2.8')).toBeTruthy();
 		expect(getByText('1/250')).toBeTruthy();
+	});
+});
+
+describe('the photo page header (§14.4)', () => {
+	it('names the photo and its file line, with the parent hop', () => {
+		render(Fixture);
+		expect(screen.getByRole('heading', { level: 1, name: 'a fixture photo' })).toBeTruthy();
+		expect(screen.getByText('hero.webp · 4×3 · created 21 Nov 2026')).toBeTruthy();
+		expect(screen.getByRole('link', { name: /Photos/ }).getAttribute('href')).toBe('/photos');
+	});
+
+	it('carries the page verbs: download, copy link and open image', () => {
+		render(Fixture);
+		expect(screen.getByRole('button', { name: /Download/ })).toBeTruthy();
+		// the header verb and the pane's URL-row icon both copy the link
+		expect(screen.getAllByRole('button', { name: /Copy link/ }).length).toBeGreaterThan(0);
+		const open = screen.getByRole('link', { name: /Open image/ });
+		expect(open.getAttribute('href')).toBe('http://localhost/api/media/hero.webp');
+		expect(open.getAttribute('target')).toBe('_blank');
+	});
+
+	it('renders the filename and size chips on the canvas', () => {
+		render(Fixture);
+		expect(screen.getAllByText('hero.webp').length).toBeGreaterThan(0);
+		expect(screen.getByText('4 × 3')).toBeTruthy();
+	});
+});
+
+describe('the photo metadata form', () => {
+	it('starts clean with Save disabled', () => {
+		render(Fixture);
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		expect((save as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('enables Save when the gallery switch flips the draft', async () => {
+		render(Fixture);
+		const toggle = screen.getByRole('switch', { name: 'Public gallery' });
+		expect(toggle.getAttribute('aria-checked')).toBe('false');
+		await fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-checked')).toBe('true');
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		expect((save as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('arms the delete dialog with the photo id', async () => {
+		render(Fixture);
+		await fireEvent.click(screen.getByRole('button', { name: /Delete image/ }));
+		expect(screen.getByText('Delete this image?')).toBeTruthy();
+		expect(screen.getByText(/No post embeds this one/)).toBeTruthy();
 	});
 });
