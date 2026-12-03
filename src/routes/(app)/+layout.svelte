@@ -21,6 +21,8 @@
 	import AppSidebar from './app-sidebar.svelte';
 	import MobileDock from '#lib/components/MobileDock.svelte';
 	import { setDockFab } from '#lib/dock-fab.svelte.ts';
+	import { setTopbarContext } from '#lib/topbar-context.svelte.ts';
+	import { topbarCrumb } from '#lib/topbar-crumb.ts';
 	import { isMobileDockHidden, visibleMobileDockSlots } from '#lib/mobile-dock.ts';
 	import type { LayoutProps } from './$types';
 
@@ -40,6 +42,27 @@
 	// One registry per shell render (and per client navigation). Pages paint
 	// the FAB they own through this context; the chrome never guesses.
 	setDockFab();
+
+	// Topbar context: the route table names the section/page; the page (through
+	// the registry) and the Vault load data add the real child where one
+	// exists. No second fetch, no invented label — and the desktop crumb is
+	// context only, never a second h1.
+	const topbarContext = setTopbarContext();
+	const vaultChild = $derived.by(() => {
+		const pathname = page.url.pathname;
+		if (!pathname.startsWith('/configs/vault') && !pathname.startsWith('/configs/compare')) {
+			return [];
+		}
+		// SvelteKit merges the Vault child load into page.data; Values and
+		// Compare already resolved app/env there (URL or the first granted path).
+		const data = page.data as { app?: unknown; env?: unknown } | undefined;
+		return [data?.app, data?.env].filter(
+			(value): value is string => typeof value === 'string' && value !== ''
+		);
+	});
+	const crumb = $derived(
+		topbarCrumb(page.url.pathname, [...vaultChild, ...topbarContext.childFor(page.url.pathname)])
+	);
 
 	// Focus screens hide the dock (Compose, editor, diff) and give its bottom
 	// reserve back to the page. Everything else keeps the reserve so the last
@@ -213,10 +236,11 @@
 		<!-- Top bar: three-zone flow grid (§11.1) — the centered search field
 		     reserves its space in the middle zone (absolute centering doesn't
 		     truncate siblings). The frame's field: 40px tall, 8px radius,
-		     magnifier + "Search or jump to…" + the ⌘K keycap. Breadcrumbs
-		     live IN-PAGE (owner call 2026-11-17). The mobile hamburger is
-		     gone: the dock's More slot owns navigation below lg
-		     (DESIGN-PORTAL §5.3). -->
+		     magnifier + "Search or jump to…" + the ⌘K keycap. The LEFT zone
+		     carries the page context the frames show (`Content / Photos`,
+		     `Tasks / Family`, `Vault / lumen / production`) on desktop; below
+		     lg it stays the brand mark, and the dock's More slot owns
+		     navigation (DESIGN-PORTAL §5.3). -->
 		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
 		     HERE (min-h, not h: the inset must add height, never squeeze the
 		     56px row). env() = 0 wherever the device reports no inset. -->
@@ -224,15 +248,38 @@
 			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-card px-4 safe-top lg:px-6"
 		>
 			<div class="col-start-1 flex min-w-0 items-center gap-1.5">
-				<!-- Phones: the brand mark leads the topbar. Desktop keeps the
-				     rail's wordmark and leaves this zone empty. -->
+				<!-- Phones: the brand mark leads the topbar. Desktop shows the
+				     page-context crumb instead (the rail owns the wordmark). -->
 				<a
 					href="/"
 					aria-label="mellon dashboard"
+					data-slot="topbar-brand"
 					class="touch-target -ml-1 flex h-11 items-center px-1 font-brand text-[22px] leading-none font-semibold tracking-tight lg:hidden"
 				>
 					m<span class="text-brand">;</span>
 				</a>
+				{#if crumb.length > 0}
+					<nav
+						data-slot="topbar-crumb"
+						aria-label="Page context"
+						class="hidden min-w-0 items-center gap-1.5 text-[13px] leading-none lg:flex"
+					>
+						{#each crumb as part, index (index)}
+							{#if index > 0}
+								<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+							{/if}
+							<span
+								data-slot="topbar-crumb-part"
+								aria-current={index === crumb.length - 1 ? 'page' : undefined}
+								class="min-w-0 truncate {index === crumb.length - 1
+									? 'font-medium text-foreground'
+									: 'text-muted-foreground'}"
+							>
+								{part}
+							</span>
+						{/each}
+					</nav>
+				{/if}
 			</div>
 			<button
 				type="button"

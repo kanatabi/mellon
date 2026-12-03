@@ -370,7 +370,7 @@
 				autocomplete="off"
 				aria-label="Search tags"
 				placeholder="Search tags"
-				class="h-9 w-full pr-9 pl-10 text-[13px] placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-brand/40"
+				class="h-11 w-full pr-9 pl-10 text-[13px] placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-brand/40 lg:h-9"
 			/>
 			{#if query}
 				<Button
@@ -401,7 +401,7 @@
 			<Select.Trigger
 				aria-label="Sort tags"
 				title={data.q ? 'relevance order while searching' : undefined}
-				class="h-8 shrink-0 gap-2 rounded-lg bg-card px-3 text-[13px]"
+				class="h-11 shrink-0 gap-2 rounded-lg bg-card px-3 text-[13px] lg:h-9"
 			>
 				<span class="whitespace-nowrap">
 					<span class="text-muted-foreground">Sort</span>

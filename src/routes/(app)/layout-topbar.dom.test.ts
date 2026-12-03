@@ -4,7 +4,8 @@
 // click-to-open wiring are tested where they ship.
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { page } from '$app/state';
 import Fixture from './layout-toggle-fixture.svelte';
 
 beforeAll(() => {
@@ -31,6 +32,17 @@ function searchField(container: HTMLElement): HTMLButtonElement {
 function classTokens(el: Element): string[] {
 	return el.className.split(/\s+/);
 }
+
+function crumbParts(container: HTMLElement): Array<string | null> {
+	return [...container.querySelectorAll('[data-slot="topbar-crumb-part"]')].map(
+		(el) => el.textContent?.trim() || null
+	);
+}
+
+afterEach(() => {
+	page.url = new URL('http://localhost/');
+	delete (page as unknown as { data?: unknown }).data;
+});
 
 describe('the topbar search field', () => {
 	it('carries the frame copy, magnifier and keycap', () => {
@@ -73,5 +85,56 @@ describe('the topbar search field', () => {
 
 		expect(mobile).toBeTruthy();
 		expect(mobile?.querySelector('svg')?.classList.contains('lucide-search')).toBe(true);
+	});
+});
+
+// The desktop page-context crumb (owner QA call 2026-12-03): the frames'
+// `Content / Photos` / `Tasks / Family` trail in the topbar's left zone,
+// while phones keep the brand mark. Rendered through the REAL layout.
+describe('the topbar page context', () => {
+	it('shows the frame trail on desktop and keeps the mobile brand', () => {
+		page.url = new URL('http://localhost/photos');
+		const { container } = render(Fixture);
+
+		expect(crumbParts(container)).toEqual(['Content', 'Photos']);
+		const crumb = container.querySelector('[data-slot="topbar-crumb"]');
+		expect(crumb).toBeTruthy();
+		expect(classTokens(crumb as Element)).toContain('hidden');
+		expect(classTokens(crumb as Element)).toContain('lg:flex');
+		expect(crumb?.getAttribute('aria-label')).toBe('Page context');
+
+		// the last segment is the current page; the section stays quiet context
+		expect(crumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('Photos');
+
+		// mobile still leads with the brand mark
+		const brand = container.querySelector('[data-slot="topbar-brand"]');
+		expect(brand).toBeTruthy();
+		expect(classTokens(brand as Element)).toContain('lg:hidden');
+	});
+
+	it('names the dashboard without a section slug', () => {
+		const { container } = render(Fixture);
+		expect(crumbParts(container)).toEqual(['Dashboard']);
+	});
+
+	it('appends the page-owned child the page publishes (Tasks project)', async () => {
+		page.url = new URL('http://localhost/tasks');
+		const { container } = render(Fixture, { child: ['Family'] });
+		await tick();
+
+		expect(crumbParts(container)).toEqual(['Tools', 'Tasks', 'Family']);
+		expect(
+			container
+				.querySelector('[data-slot="topbar-crumb"] [aria-current="page"]')
+				?.textContent?.trim()
+		).toBe('Family');
+	});
+
+	it('reads the Vault app/env from the page load, not a second call', () => {
+		page.url = new URL('http://localhost/configs/vault');
+		(page as unknown as { data: unknown }).data = { app: 'lumen', env: 'production' };
+		const { container } = render(Fixture);
+
+		expect(crumbParts(container)).toEqual(['Control plane', 'Vault', 'lumen', 'production']);
 	});
 });

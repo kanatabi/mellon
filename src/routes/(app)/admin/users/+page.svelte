@@ -188,7 +188,7 @@
 	<title>Users · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5">
+<section class="flex flex-col gap-4">
 	<Dialog.Root
 		bind:open={createOpen}
 		onOpenChange={(open) => {

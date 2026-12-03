@@ -432,7 +432,7 @@
 					autocomplete="off"
 					aria-label="Search posts"
 					placeholder="Search posts: title, body, tags"
-					class="h-11 w-full py-2 pr-9 pl-10 text-[13px] placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-brand/40 lg:h-10"
+					class="h-11 w-full py-2 pr-9 pl-10 text-[13px] placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-brand/40 lg:h-9"
 				/>
 				{#if qInput}
 					<Button
@@ -460,7 +460,7 @@
 					<Select.Trigger
 						size="sm"
 						aria-label="Filter by status"
-						class="h-10 gap-2 rounded-lg bg-card px-3"
+						class="h-9 gap-2 rounded-lg bg-card px-3"
 					>
 						<span class="flex items-baseline gap-1.5">
 							<span class="text-[13px] text-muted-foreground">Status</span>
@@ -493,7 +493,7 @@
 						size="sm"
 						aria-label="Sort posts"
 						title={searching ? 'relevance order while searching' : undefined}
-						class="h-10 gap-2 rounded-lg bg-card px-3"
+						class="h-9 gap-2 rounded-lg bg-card px-3"
 					>
 						<span class="flex items-baseline gap-1.5">
 							<span class="text-[13px] text-muted-foreground">Sort</span>
@@ -509,7 +509,7 @@
 
 				<Popover.Root bind:open={filtersOpen}>
 					<Popover.Trigger
-						class="flex h-10 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+						class="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 					>
 						Filters
 						{#if filterCount}

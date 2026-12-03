@@ -47,6 +47,7 @@
 	import MoneyInput from '#lib/components/finance/MoneyInput.svelte';
 	import ProgressBar from '#lib/components/finance/visuals/ProgressBar.svelte';
 	import { registerDockFab } from '#lib/dock-fab.svelte.ts';
+	import { registerTopbarContext } from '#lib/topbar-context.svelte.ts';
 	import { flash } from '#lib/flash.svelte.ts';
 	import { mergeLineAmounts } from '#lib/finance/budget-drafts.ts';
 	import { bumpFinanceRevision, financeRevision } from '#lib/finance/revision.svelte.ts';
@@ -130,6 +131,10 @@
 	// svelte-ignore state_referenced_locally
 	let selectedId = $state<string | null>(data.workspaces[0]?.id ?? null);
 	let selected = $derived(data.workspaces.find((w) => w.id === selectedId) ?? null);
+	// The topbar names the selected workspace (`Finance / Family`, the frame's
+	// crumb). The load already carries the workspaces; this is the same
+	// selection the page header renders, not a second fetch.
+	registerTopbarContext(() => (selected ? [selected.name] : []));
 	const availableViews = $derived(
 		visibleFinanceViews(
 			selected?.permissions ?? {
@@ -1254,7 +1259,7 @@
 	{/if}
 {/snippet}
 
-<section class="flex min-w-0 flex-col gap-5">
+<section class="flex min-w-0 flex-col gap-4">
 	<header class="flex flex-col gap-3">
 		<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
 			<div class="flex min-w-0 flex-col gap-1">

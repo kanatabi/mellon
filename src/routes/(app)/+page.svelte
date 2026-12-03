@@ -31,7 +31,7 @@
 	<title>Dashboard · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5">
+<section class="flex flex-col gap-4">
 	<!-- The subtitle's colon is the phone mock's own variant of the line:
 	     house copy has no em dashes outside relayed lumen copy (§7). -->
 	<PageHeader
