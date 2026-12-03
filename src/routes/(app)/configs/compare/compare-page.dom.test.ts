@@ -14,6 +14,26 @@ const table = () => {
 };
 
 describe('Compare — the key-status table', () => {
+	it('keeps one compact control row, not the old field grid', () => {
+		const { getByRole, queryByText } = render(Fixture);
+
+		// the closed pair reads the frame's `v13` ⇄ `v14`, with the swap
+		// squircle between; the view segment and display switch share the row
+		expect(getByRole('combobox', { name: 'From version' }).textContent?.trim()).toBe('v13');
+		expect(getByRole('combobox', { name: 'To version' }).textContent?.trim()).toBe('v14');
+		expect(getByRole('button', { name: 'Swap versions' })).toBeTruthy();
+		expect(getByRole('group', { name: 'Presentation' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Show values' })).toBeTruthy();
+
+		// the from/to/view field labels are gone; the aria names carry them
+		expect(queryByText(/^from$/i)).toBeNull();
+		expect(queryByText(/^to$/i)).toBeNull();
+		expect(queryByText(/^view$/i)).toBeNull();
+
+		// the path crumb is the shared Vault header's job, not the page's
+		expect(document.querySelector('[data-slot="vault-path"]')).toBeNull();
+	});
+
 	it('heads the two version columns and names every key once', () => {
 		const { getByRole } = render(Fixture);
 		expect(getByRole('heading', { level: 1, name: 'Compare versions' })).toBeTruthy();

@@ -4,7 +4,6 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import EmptyState from '#lib/components/content/empty-state.svelte';
-	import PathPicker from '#lib/components/vault/path-picker.svelte';
 	import { stateToggle } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import type { Command } from '#lib/commands.ts';
@@ -13,7 +12,6 @@
 		diffSecrets,
 		displayValue,
 		DIFF_BLOCK,
-		orderEnvs,
 		tableDiff,
 		type CompareContent
 	} from '#lib/secrets-diff.ts';
@@ -59,16 +57,6 @@
 		localStorage.setItem('mellon.compare.wrap', wrap ? '1' : '0');
 	});
 
-	const apps = $derived.by(() => {
-		const out: { app: string; envs: string[] }[] = [];
-		for (const p of data.paths) {
-			const hit = out.find((x) => x.app === p.app);
-			if (hit) hit.envs.push(p.env);
-			else out.push({ app: p.app, envs: [p.env] });
-		}
-		return out.sort((a, b) => a.app.localeCompare(b.app));
-	});
-	const envs = $derived(orderEnvs(apps.find((a) => a.app === data.app)?.envs ?? []));
 	const versionsDesc = $derived(
 		[...(data.meta?.versions ?? [])].sort((a, b) => b.version - a.version)
 	);
@@ -87,6 +75,22 @@
 		const d = new Date(iso);
 		return Number.isNaN(d.getTime()) ? '' : fmt.format(d);
 	};
+	// The closed trigger prints just the version (the frame's `v13`); the
+	// dropdown keeps the pin/head/date story on its rows.
+	const versionOptions = $derived(
+		versionsDesc.map((v) => ({
+			value: String(v.version),
+			label: `v${v.version}`,
+			detail: [
+				v.version === pinned ? 'pinned' : '',
+				v.version === data.meta?.currentVersion ? 'head' : '',
+				stamp(v.createdTime),
+				v.destroyed ? 'destroyed' : ''
+			]
+				.filter(Boolean)
+				.join(' · ')
+		}))
+	);
 
 	// hand-rolled query: the linter rightly bans MUTABLE URLSearchParams in
 	// component state paths — and we need exactly four pairs.
@@ -101,11 +105,6 @@
 		if (to) params.push(['to', to]);
 		const qs = params.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
 		void goto(`/configs/compare?${qs}`);
-	};
-	// A path change must not carry the old pair's version numbers: the load
-	// clamps them, but asking with no pair lets the server pick head/prev.
-	const goPath = (app: string, env: string) => {
-		void goto(`/configs/compare?app=${encodeURIComponent(app)}&env=${encodeURIComponent(env)}`);
 	};
 	const swap = () => go({ from: data.toV, to: data.fromV });
 
@@ -211,120 +210,91 @@
 </svelte:head>
 
 <section class="flex flex-col gap-4">
-	<PathPicker
-		{apps}
-		app={data.app}
-		env={data.env}
-		{envs}
-		pinnedVersion={pinned}
-		cas={data.meta?.currentVersion ?? 0}
-		onApp={(app) => {
-			const first = apps.find((a) => a.app === app)?.envs[0] ?? 'dev';
-			goPath(app, first);
-		}}
-		onEnv={(env) => goPath(data.app, env)}
-	/>
-
-	<div class="flex items-end justify-between gap-2">
+	<!-- The shared Vault header (layout) owns the crumb and the tabs. The page
+	     keeps the frame's one control row: version pair ⇄, the view segment,
+	     the display switch. Raw/parsed, wrap and hide-unchanged stay palette
+	     verbs (the frame does not print them; the palette keeps them
+	     reachable). -->
+	<div class="flex flex-wrap items-center gap-2">
 		<h1
 			class="flex items-center gap-2 text-2xl leading-[34px] font-semibold tracking-tight lg:sr-only"
 		>
 			<GitCompareArrows class="size-5 text-muted-foreground lg:hidden" aria-hidden="true" />
 			Compare versions
 		</h1>
-	</div>
 
-	<!-- The frame's control row: from ⇄ to, then the view segment, then the
-	     display toggle. Raw/parsed, wrap and hide-unchanged stay palette verbs
-	     (the frame does not print them; the palette keeps them reachable). -->
-	<div class="flex flex-wrap items-end gap-2">
-		<div class="flex flex-wrap items-end gap-2">
-			<label class="flex min-w-0 flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-					>from</span
-				>
+		<div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+			<div class="flex items-center gap-1">
 				<Select.Root
 					type="single"
-					items={versionsDesc.map((v) => ({
-						value: String(v.version),
-						label: `v${v.version}${v.version === pinned ? ' · pinned' : ''}${v.version === data.meta?.currentVersion ? ' · head' : ''} · ${stamp(v.createdTime)}${v.destroyed ? ' · destroyed' : ''}`
-					}))}
+					items={versionOptions}
 					value={String(data.fromV)}
 					onValueChange={(from) => go({ from: Number(from) })}
 				>
-					<Select.Trigger size="sm" aria-label="From version" class="w-28 justify-between">
+					<Select.Trigger size="sm" aria-label="From version" class="w-20 justify-between">
 						<Select.Value />
 					</Select.Trigger>
-					<Select.Content class="min-w-[340px]">
-						{#each versionsDesc as v (v.version)}
-							<Select.Item
-								value={String(v.version)}
-								label={`v${v.version}${v.version === pinned ? ' · pinned' : ''}${v.version === data.meta?.currentVersion ? ' · head' : ''} · ${stamp(v.createdTime)}${v.destroyed ? ' · destroyed' : ''}`}
-							/>
+					<Select.Content class="min-w-[300px]">
+						{#each versionOptions as v (v.value)}
+							<Select.Item value={v.value} label={v.label}>
+								<span class="flex w-full items-baseline justify-between gap-3">
+									<span>{v.label}</span>
+									<span class="text-[10px] text-muted-foreground">{v.detail}</span>
+								</span>
+							</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-			</label>
-			<Button
-				type="button"
-				onclick={swap}
-				aria-label="Swap versions"
-				variant="quiet"
-				class="mb-0.5 px-2 py-1.5"
-			>
-				<ArrowLeftRight class="size-3.5" />
-			</Button>
-			<label class="flex min-w-0 flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">to</span
+				<Button
+					type="button"
+					onclick={swap}
+					aria-label="Swap versions"
+					variant="quiet"
+					class="px-1.5 py-1.5"
 				>
+					<ArrowLeftRight class="size-3.5" />
+				</Button>
 				<Select.Root
 					type="single"
-					items={versionsDesc.map((v) => ({
-						value: String(v.version),
-						label: `v${v.version}${v.version === pinned ? ' · pinned' : ''}${v.version === data.meta?.currentVersion ? ' · head' : ''} · ${stamp(v.createdTime)}${v.destroyed ? ' · destroyed' : ''}`
-					}))}
+					items={versionOptions}
 					value={String(data.toV)}
 					onValueChange={(to) => go({ to: Number(to) })}
 				>
-					<Select.Trigger size="sm" aria-label="To version" class="w-28 justify-between">
+					<Select.Trigger size="sm" aria-label="To version" class="w-20 justify-between">
 						<Select.Value />
 					</Select.Trigger>
-					<Select.Content class="min-w-[340px]">
-						{#each versionsDesc as v (v.version)}
-							<Select.Item
-								value={String(v.version)}
-								label={`v${v.version}${v.version === pinned ? ' · pinned' : ''}${v.version === data.meta?.currentVersion ? ' · head' : ''} · ${stamp(v.createdTime)}${v.destroyed ? ' · destroyed' : ''}`}
-							/>
+					<Select.Content class="min-w-[300px]">
+						{#each versionOptions as v (v.value)}
+							<Select.Item value={v.value} label={v.label}>
+								<span class="flex w-full items-baseline justify-between gap-3">
+									<span>{v.label}</span>
+									<span class="text-[10px] text-muted-foreground">{v.detail}</span>
+								</span>
+							</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-			</label>
-		</div>
-
-		<div class="flex flex-wrap items-end gap-2 sm:ml-auto">
-			<div class="flex flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-					>view</span
-				>
-				<div
-					class="flex rounded-lg border border-border bg-muted p-0.5"
-					role="group"
-					aria-label="Presentation"
-				>
-					{#each PRESENTATIONS as p (p)}
-						<button
-							type="button"
-							onclick={() => (presentation = p)}
-							aria-pressed={presentation === p}
-							class="h-8 rounded-md px-3 text-xs capitalize transition-colors {presentation === p
-								? 'bg-card text-foreground ring-1 ring-border'
-								: 'text-muted-foreground hover:text-foreground'}"
-						>
-							{p}
-						</button>
-					{/each}
-				</div>
 			</div>
+
+			<div
+				class="flex rounded-lg border border-border bg-muted p-0.5"
+				role="group"
+				aria-label="Presentation"
+			>
+				{#each PRESENTATIONS as p (p)}
+					<button
+						type="button"
+						onclick={() => (presentation = p)}
+						aria-pressed={presentation === p}
+						class="h-8 rounded-md px-3 text-xs capitalize transition-colors {presentation === p
+							? 'bg-card text-foreground ring-1 ring-border'
+							: 'text-muted-foreground hover:text-foreground'}"
+					>
+						{p}
+					</button>
+				{/each}
+			</div>
+
 			<Button
 				type="button"
 				onclick={() => (revealAll = !revealAll)}

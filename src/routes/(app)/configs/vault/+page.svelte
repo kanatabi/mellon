@@ -4,7 +4,6 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import EmptyState from '#lib/components/content/empty-state.svelte';
-	import PathPicker from '#lib/components/vault/path-picker.svelte';
 	import OnboardDialog from '#lib/components/vault/onboard-dialog.svelte';
 	import {
 		ChevronRight,
@@ -721,20 +720,6 @@
 	</div>
 {:else}
 	<section class="flex flex-col gap-4">
-		<PathPicker
-			{apps}
-			app={data.app}
-			env={data.env}
-			envs={currentEnvs}
-			{pinnedVersion}
-			{cas}
-			onApp={(app) => {
-				const first = apps.find((a) => a.app === app)?.envs[0] ?? 'dev';
-				void selectPath(app, first);
-			}}
-			onEnv={(env) => void selectPath(data.app, env)}
-		/>
-
 		<div class="flex items-end justify-between gap-2">
 			<h1 class="text-2xl leading-[34px] font-semibold tracking-tight lg:sr-only">Values</h1>
 			<span class="font-mono text-[11px] text-muted-foreground lg:hidden">{order.length} keys</span>
