@@ -1,0 +1,77 @@
+// The desktop topbar search field against the frames (shell polish round):
+// wider field, magnifier icon, `Search or jump to…` copy, ⌘K keycap, 40px
+// height, 8px radius. Rendered through the REAL layout, so the field and its
+// click-to-open wiring are tested where they ship.
+import { render } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { beforeAll, describe, expect, it } from 'vitest';
+import Fixture from './layout-toggle-fixture.svelte';
+
+beforeAll(() => {
+	// Same quiet no-op as layout-nav: Svelte transitions cancel on unmount and
+	// happy-dom rejects their own finished promise. These tests assert DOM.
+	Element.prototype.animate = () =>
+		({
+			cancel() {},
+			onfinish: null,
+			playState: 'finished',
+			currentTime: 0,
+			effect: null
+		}) as unknown as Animation;
+});
+
+function searchField(container: HTMLElement): HTMLButtonElement {
+	const el = container.querySelector<HTMLButtonElement>(
+		'button[aria-label="Open command palette"]'
+	);
+	expect(el, 'the desktop palette field').toBeTruthy();
+	return el as HTMLButtonElement;
+}
+
+function classTokens(el: Element): string[] {
+	return el.className.split(/\s+/);
+}
+
+describe('the topbar search field', () => {
+	it('carries the frame copy, magnifier and keycap', () => {
+		const { container } = render(Fixture);
+		const field = searchField(container);
+
+		expect(field.textContent).toContain('Search or jump to…');
+		expect(field.querySelector('kbd')?.textContent?.trim()).toBe('⌘K');
+		// the old command glyph and placeholder copy are gone
+		expect(field.textContent).not.toContain('search posts, commands');
+
+		const icon = field.querySelector('svg');
+		expect(icon).toBeTruthy();
+		expect(icon?.classList.contains('lucide-search')).toBe(true);
+		expect(icon?.classList.contains('lucide-command')).toBe(false);
+	});
+
+	it('wears the 40px / 8px field geometry, wider than the old pill', () => {
+		const { container } = render(Fixture);
+		const tokens = classTokens(searchField(container));
+
+		expect(tokens).toContain('h-10');
+		expect(tokens).toContain('rounded-lg');
+		expect(tokens).toContain('w-96');
+		expect(tokens).not.toContain('rounded-full');
+		expect(tokens).not.toContain('w-80');
+	});
+
+	it('still opens the one palette on click', async () => {
+		const { container, getByRole } = render(Fixture);
+		searchField(container).click();
+		await tick();
+
+		expect(getByRole('dialog', { name: 'Command palette' })).toBeTruthy();
+	});
+
+	it('keeps the separate mobile search door', () => {
+		const { container } = render(Fixture);
+		const mobile = container.querySelector<HTMLElement>('button[aria-label="Search"]');
+
+		expect(mobile).toBeTruthy();
+		expect(mobile?.querySelector('svg')?.classList.contains('lucide-search')).toBe(true);
+	});
+});

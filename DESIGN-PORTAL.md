@@ -248,7 +248,7 @@ Rules:
 Scale: 4, 8, 12, 16, 24, 32, 48.
 
 - Mobile gutter: 16px.
-- Desktop content gutter: 20px inside the content box, 24px in wider sections.
+- Desktop content gutter: 20px inside the content area, 24px in wider sections.
 - Dock bottom inset: safe area plus 8px.
 - Sheet padding: 16px mobile, 20-24px desktop.
 - Table row height: 44-48px; mobile task rows 52px.
@@ -344,8 +344,11 @@ rail is neutral.
 
 - The topbar is global chrome: the desktop left zone is empty (page context and
   breadcrumbs live in the page, following `DESIGN.md` §11.1); the mobile left zone
-  carries the `m;` brand. The `⌘K` search is centered on desktop; notifications and
+  carries the `m;` brand. The search field is centered on desktop; notifications and
   account sit on the right.
+- The desktop search field is the palette door: 40px tall, 8px radius, a magnifier,
+  the copy `Search or jump to…`, and the `⌘K` keycap. Content sits flat on the canvas
+  (no card, border, shadow or inset margin) — the canvas runs to the viewport edge.
 - No page-level tabs live in the topbar. The rejected D direction must not reappear.
 - Breadcrumbs live in the page, following the existing app pattern (`DESIGN.md` §11.1).
 - Content screens use the page title, subtitle, filters and table. Do not add a dedicated

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { navigating, page } from '$app/state';
-	import { Command as CommandIcon, Search } from 'lucide-svelte';
+	import { Search } from 'lucide-svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import Palette from '#lib/components/Palette.svelte';
 	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
@@ -210,11 +210,13 @@
 	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => moreButton?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-		<!-- Top bar: three-zone flow grid (§11.1) — the centered ⌘K field
+		<!-- Top bar: three-zone flow grid (§11.1) — the centered search field
 		     reserves its space in the middle zone (absolute centering doesn't
-		     truncate siblings). Breadcrumbs live IN-PAGE (owner call
-		     2026-11-17). The mobile hamburger is gone: the dock's More slot
-		     owns navigation below lg (DESIGN-PORTAL §5.3). -->
+		     truncate siblings). The frame's field: 40px tall, 8px radius,
+		     magnifier + "Search or jump to…" + the ⌘K keycap. Breadcrumbs
+		     live IN-PAGE (owner call 2026-11-17). The mobile hamburger is
+		     gone: the dock's More slot owns navigation below lg
+		     (DESIGN-PORTAL §5.3). -->
 		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
 		     HERE (min-h, not h: the inset must add height, never squeeze the
 		     56px row). env() = 0 wherever the device reports no inset. -->
@@ -235,17 +237,21 @@
 			<button
 				type="button"
 				onclick={openPalette}
-				class="hidden w-80 max-w-[42vw] items-center justify-between gap-2 rounded-full bg-muted px-4 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
+				class="hidden h-10 w-96 max-w-[42vw] items-center justify-between gap-3 rounded-lg bg-muted px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
 				aria-label="Open command palette"
 			>
-				<span class="flex items-center gap-2">
-					<CommandIcon class="size-3.5" />
-					search posts, commands…
+				<span class="flex min-w-0 items-center gap-2">
+					<Search class="size-4 shrink-0" />
+					<span class="truncate">Search or jump to…</span>
 				</span>
-				<kbd class="rounded border border-border px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+				<kbd
+					class="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-sans text-[11px] leading-none text-muted-foreground"
+				>
+					⌘K
+				</kbd>
 			</button>
 			<div class="col-start-3 flex items-center gap-2 justify-self-end">
-				<!-- Phones: the palette door the ⌘K pill is on desktop — same
+				<!-- Phones: the palette door the ⌘K field is on desktop — same
 				     round-key language as the account avatar. The 36px visible
 				     control carries a 44px touch frame (48dp on coarse pointers). -->
 				<button
@@ -263,15 +269,11 @@
 			</div>
 		</header>
 
-		<!-- The content box (GitLab surface grammar, owner call 2026-11-16):
-		     the chrome is ONE mass behind everything; the box is the only
-		     surface that draws an edge — flush top/left at lg (it touches the
-		     topbar and the nav, the true GitLab shape) with the ring on
-		     right/bottom; below lg the ring covers the x-axis and the bottom,
-		     the top stays flush (owner call 2026-11-17). It remains the scroll
-		     container, so sticky children keep working. S2/D9: rounded-lg —
-		     the doctrine ceiling; the drifted rounded-2xl + shadow-sm are gone
-		     (the border is the edge; a shadow would make the box an overlay). -->
+		<!-- Flat content (owner rule 2026-12-03): the page sits ON the canvas —
+		     no box, border, shadow, ring or inset margin. The topbar above and
+		     the rail beside it stay chrome; the content edge is the viewport
+		     edge. It remains the ONE scroll container, so sticky children keep
+		     working, and the dock reserve still rides its bottom padding. -->
 		<Sidebar.Inset
 			class={dockVisible ? 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))]' : undefined}
 		>

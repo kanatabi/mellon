@@ -229,29 +229,23 @@ old guard while creating exactly the drift the guard exists to prevent.
   defaults use `rounded-md` (fine) and `rounded-xl` (reduced at restyle time).
   D9's original sweep gave the tree's ten `rounded-xl`/`rounded-t-2xl`
   instances three fates: six die with the components that own them, three
-  (`Palette`, `ImagePicker`, the photo canvas) are edited in S2 — and the
-  box was aligned too, until the owner AMENDED it (2026-11-21, D9b): the
-  content box is FURNITURE, not a component, and keeps its designed
-  `rounded-2xl` + `shadow-sm`. `rounded-full` is **exempt**: 123 uses
-  (avatars, pills, dots, the ⌘K pill) are a shape, not a corner radius.
+  (`Palette`, `ImagePicker`, the photo canvas) are edited in S2.
+  `rounded-full` is **exempt**: avatars, pills, dots and icon controls are a
+  shape, not a corner radius.
 - **Motion stays 150/200ms** and overlays only. `tw-animate-css` is added so
   `animate-in`-style classes in vendored files resolve; any vendored transition
   slower than 200ms is retuned in review. Measured 2026-11-20: the tree has
   **zero** offenders.
-- **The content box geometry is the OLD SHIPPED LINE, restored by owner
-  amendment (D9b, 2026-11-21)** — D9's original `rounded-lg`-no-shadow ruling
-  applied the component ceiling to furniture, and the owner's eye said no:
+- **The content area is FLAT (D9c, 2026-12-03)** — the frames show the page on
+  the canvas, so the 2026-11-21 furniture exception (D9b) is retired:
 
   ```
-  mx-3 mb-3 min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border
-  bg-background px-4 py-6 shadow-sm sm:px-6 lg:ml-0
+  min-h-0 flex-1 overflow-y-auto bg-background px-4 py-6 sm:px-6
   ```
 
-  Flush top/left at `lg`, the 16px corners, the soft float back. The line
-  rides `Sidebar.Inset` (the `md:peer-data-[variant=inset]:*` chain is gone)
-  MINUS `w-full` — with `mx-3`, `w-full` overflowed the viewport by the
-  right margin and the box touched the screen edge (desktop AND mobile).
-  The flex-col stretch sizes the box minus the margins.
+  No margin, radius, border, shadow or inset ring. It still rides
+  `Sidebar.Inset` (the `md:peer-data-[variant=inset]:*` chain stays gone) and
+  remains the ONE scroll container of the shell frame.
 
 ## 4. Component policy
 
@@ -303,7 +297,7 @@ Each slice's PR description carries this table with its own rows ticked.
 - [ ] **Mobile pass** (< `lg`): thumb band, sheets, safe-area insets, no horizontal scroll
 - [ ] **Geometry**: one chrome mass, no internal borders, box flush top/left at `lg`, ring on x/bottom
 - [ ] **Motion**: 150/200ms, overlays only, `prefers-reduced-motion` instant
-- [ ] **Radius ceiling (hard gate)**: `grep -rn 'rounded-\(xl\|2xl\|3xl\)\|rounded-t-2xl' src` → **0 outside the content box** (`sidebar-inset.svelte`'s `rounded-2xl` is the owner-amended exception, D9b). `rounded-full` is exempt
+- [ ] **Radius ceiling (hard gate)**: `grep -rn 'rounded-\(xl\|2xl\|3xl\)\|rounded-t-2xl' src` → **0** (the content area is flat, D9c; the bottom sheet's `rounded-t-2xl` is the sole veto-able exception). `rounded-full` is exempt
 - [ ] **⌘K palette** still opens everywhere and reaches the swapped controls
 - [ ] **Normalization grep** empty (§2.2)
 - [ ] **No new dependency** beyond the slice's declared list
@@ -353,6 +347,7 @@ before the content pages are touched.
 | D8  | 2026-11-20 | `cn`               | implement with `clsx` + `tailwind-merge`; do not add the `cn` npm package                                                                                                                                                                                                                                                                                                                                                                    |
 | D9  | 2026-11-20 | Drift vs doctrine  | **doctrine wins.** The content box drops `rounded-2xl` + `shadow-sm`; the radius ceiling is a hard exit gate repo-wide. Six of the ten `rounded-xl` offenders die with their components; `Palette`, `ImagePicker` and the photo canvas are edited in S2                                                                                                                                                                                      |
 | D9b | 2026-11-21 | Box = furniture    | **owner amendment:** the content box keeps its designed `rounded-2xl` + `shadow-sm` — the ceiling and the no-shadow rule govern COMPONENTS, not the box. The gate scopes accordingly; `w-full` dropped from the Inset (the `mx-3` right margin overflowed the viewport)                                                                                                                                                                      |
+| D9c | 2026-12-03 | Flat content       | **supersedes D9b:** the redesign frames show the page flat on the canvas. `Sidebar.Inset` drops the card geometry entirely (no margin, radius, border, shadow or ring) and keeps only the scroll container, canvas tone and gutter. The gate returns to zero exceptions except the bottom sheet's top corners                                                                                                                                |
 | D10 | 2026-11-20 | Alias declarations | aliases live in `:root` **only** — all eighteen are `var(--core)` and the core flips in the dark block, so duplicating them would only create drift. `palette.test.ts` taught the literal/alias distinction instead of being relaxed                                                                                                                                                                                                         |
 | D11 | 2026-11-20 | Registry access    | the CLI works (`#lib` resolves from `components.json`, no `svelte.config.js`); the fallback fetcher is **not built**. Test harness is filename-split: `*.test.ts` → node, `*.dom.test.ts` → happy-dom + forced runes                                                                                                                                                                                                                         |
 | D12 | 2026-11-20 | Breakpoint         | the block's mobile/desktop line moves **768 → 1024 (lg)** — mellon's rail starts at lg (owner call 2026-11-08); below it the hamburger + sheet own nav. `hooks/is-mobile` + `sidebar.svelte`'s `md:` classes patched together; keeping 768 would strand the hamburger at 768–1024                                                                                                                                                            |
@@ -371,10 +366,10 @@ The experiment ends at S5. It graduates only if **all** hold:
 2. §6 parity checklist ticked for every route (14 pages) — the owner's
    screenshot pass.
 3. `ui/` contains no unmodified vendored file, no `rounded-xl` above the
-   ceiling, no motion over 200ms. **Verified 2026-11-21**: the radius gate
-   holds two furniture exceptions (the content box per D9b + the bottom
-   sheet's top corners, veto-able); no vendored file ships raw; motion is
-   the block's 150–200ms overlays only.
+   ceiling, no motion over 200ms. **Verified 2026-12-03**: the radius gate
+   holds one furniture exception (the bottom sheet's top corners,
+   veto-able) — the content area is flat (D9c); no vendored file ships raw;
+   motion is the block's 150–200ms overlays only.
 4. The shell is ≤ ~300 lines and its nav is the block. **Verified: 189
    lines** (+ `app-sidebar.svelte`).
 5. Measured cost recorded: bundle delta (P3 1,824 → 1,906 KiB gz), test
