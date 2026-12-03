@@ -7,6 +7,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Textarea from '#lib/components/ui/textarea/textarea.svelte';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { client, errorText } from '#lib/api/client.ts';
@@ -109,6 +110,10 @@
 		return items;
 	});
 	const doneCount = $derived(detail?.subtasks.filter((s) => s.done).length ?? 0);
+	const titleDirty = $derived(
+		detail !== null && titleDraft.trim() !== '' && titleDraft.trim() !== titleBaseline
+	);
+	const anyDirty = $derived(titleDirty || notesDirty);
 	const tabs = $derived<{ id: Tab; label: string; count: number | null }[]>([
 		{ id: 'details', label: 'Details', count: null },
 		{ id: 'checklist', label: 'Checklist', count: detail?.subtasks.length ?? 0 },
@@ -219,6 +224,12 @@
 		loading = true;
 		void load(id, true);
 	});
+
+	async function saveAll() {
+		if (!canEdit || fieldBusy) return;
+		if (titleDirty) await saveTitle();
+		if (notesDirty) await saveNotes();
+	}
 
 	async function saveTitle() {
 		const id = taskId;
@@ -478,19 +489,22 @@
 		class="gap-0 data-[side=bottom]:h-[88svh] data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
 	>
 		<Sheet.Header class="shrink-0 border-b border-border px-5 py-4 pr-14">
-			<Sheet.Title class="text-xl leading-snug font-semibold tracking-tight break-words">
+			<Sheet.Title class="text-lg leading-snug font-semibold tracking-tight break-words">
 				{task?.title ?? 'Task'}
 			</Sheet.Title>
 			<Sheet.Description
-				class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-muted-foreground"
+				class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground"
 			>
 				{#if task}
-					<span>{task.projectName}</span>
+					<span class="truncate">{task.projectName}</span>
 					<span aria-hidden="true">·</span>
 					<span>created {fullDateLabel(task.createdAt)}</span>
-					{#if task.done}
-						<span aria-hidden="true">·</span>
-						<span class="text-brand">done</span>
+					{#if projectAdmin}
+						<span
+							class="rounded-sm border border-border px-1 font-mono text-[9px] tracking-wide uppercase"
+						>
+							admin
+						</span>
 					{/if}
 				{:else}
 					<span>loading…</span>
@@ -504,11 +518,11 @@
 			</Sheet.Description>
 		</Sheet.Header>
 
-		{#if !loading && !loadError && detail && task}
+		{#if !drawerBottom.current && !loading && !loadError && detail && task}
 			<div
 				role="tablist"
 				aria-label="Task detail sections"
-				class="flex shrink-0 flex-wrap gap-1 border-b border-border px-5 pt-3 pb-2"
+				class="flex shrink-0 gap-5 border-b border-border px-5"
 			>
 				{#each tabs as item, index (item.id)}
 					<button
@@ -520,14 +534,14 @@
 						tabindex={tab === item.id ? 0 : -1}
 						onclick={() => selectTab(item.id, false)}
 						onkeydown={(e) => onTabKey(e, index)}
-						class="flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 {tab ===
+						class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 {tab ===
 						item.id
-							? 'bg-brand/10 text-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
+							? 'border-foreground font-medium text-foreground'
+							: 'border-transparent text-muted-foreground hover:text-foreground'}"
 					>
 						{item.label}
 						{#if item.count !== null}
-							<span class="text-[9px] text-muted-foreground/70">{item.count}</span>
+							<span class="ml-1 font-mono text-[10px] text-muted-foreground/70">{item.count}</span>
 						{/if}
 					</button>
 				{/each}
@@ -565,14 +579,14 @@
 				</div>
 			{:else if detail && task}
 				<div
-					role="tabpanel"
-					id="task-panel-{tab}"
-					aria-labelledby="task-tab-{tab}"
-					class="flex flex-col gap-4"
+					role={drawerBottom.current ? 'group' : 'tabpanel'}
+					id={drawerBottom.current ? undefined : `task-panel-${tab}`}
+					aria-labelledby={drawerBottom.current ? undefined : `task-tab-${tab}`}
+					class="flex flex-col {drawerBottom.current ? 'gap-6' : 'gap-4'}"
 				>
-					{#if tab === 'details'}
+					{#if tab === 'details' || drawerBottom.current}
 						<label class="flex flex-col gap-1">
-							<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+							<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 								title
 							</span>
 							<Input
@@ -591,7 +605,7 @@
 						</label>
 
 						<div class="flex flex-col gap-1">
-							<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+							<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 								notes
 							</span>
 							<Textarea
@@ -618,7 +632,7 @@
 
 						<div class="grid gap-3 sm:grid-cols-2">
 							<div class="flex flex-col gap-1">
-								<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+								<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 									priority
 								</span>
 								<Select.Root
@@ -640,7 +654,7 @@
 							</div>
 
 							<div class="flex flex-col gap-1">
-								<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+								<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 									due
 								</span>
 								<TaskDuePicker
@@ -652,7 +666,7 @@
 							</div>
 
 							<div class="flex flex-col gap-1 sm:col-span-2">
-								<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+								<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 									assignee
 								</span>
 								<Select.Root
@@ -693,8 +707,14 @@
 							class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
 						>
 							<div>
-								<p class="text-sm text-foreground">Done</p>
-								<p class="font-mono text-[10px] text-muted-foreground">
+								<div class="flex items-center gap-2">
+									<p class="text-sm text-foreground">Status</p>
+									<StatusBadge
+										label={task.done ? 'Done' : 'Open'}
+										tone={task.done ? 'positive' : 'neutral'}
+									/>
+								</div>
+								<p class="text-[10px] text-muted-foreground">
 									{task.doneAt ? `done ${fullDateLabel(task.doneAt)}` : 'open'}
 								</p>
 							</div>
@@ -740,25 +760,19 @@
 								{task.commentCount} comments · {task.subtaskDone}/{task.subtaskCount} checklist
 							</span>
 						</div>
+					{/if}
 
-						{#if canEdit}
-							<div class="border-t border-border pt-3">
-								<Button
-									type="button"
-									variant="danger"
-									class="gap-1.5"
-									disabled={deleting}
-									onclick={() => {
-										deleteError = null;
-										deleteOpen = true;
-									}}
-								>
-									<Trash2 class="size-3.5" aria-hidden="true" />
-									Delete task
-								</Button>
+					{#if tab === 'checklist' || drawerBottom.current}
+						{#if drawerBottom.current}
+							<div class="flex items-baseline justify-between gap-2">
+								<h3 class="text-[10px] tracking-widest text-muted-foreground uppercase">
+									checklist
+								</h3>
+								<span class="font-mono text-[10px] text-muted-foreground/70">
+									{doneCount}/{detail.subtasks.length}
+								</span>
 							</div>
 						{/if}
-					{:else if tab === 'checklist'}
 						<form
 							class="flex items-center gap-2"
 							onsubmit={(e) => {
@@ -837,7 +851,19 @@
 								no checklist items yet
 							</p>
 						{/if}
-					{:else if tab === 'comments'}
+					{/if}
+
+					{#if tab === 'comments' || drawerBottom.current}
+						{#if drawerBottom.current}
+							<div class="flex items-baseline justify-between gap-2">
+								<h3 class="text-[10px] tracking-widest text-muted-foreground uppercase">
+									comments
+								</h3>
+								<span class="font-mono text-[10px] text-muted-foreground/70">
+									{detail.comments.length}
+								</span>
+							</div>
+						{/if}
 						<div class="flex flex-col">
 							{#each detail.comments as comment (comment.id)}
 								<div class="border-b border-border/60 py-2.5 first:pt-0 last:border-b-0">
@@ -919,7 +945,12 @@
 								writing needs tasks:update
 							</p>
 						{/if}
-					{:else}
+					{/if}
+
+					{#if tab === 'activity' || drawerBottom.current}
+						{#if drawerBottom.current}
+							<h3 class="text-[10px] tracking-widest text-muted-foreground uppercase">activity</h3>
+						{/if}
 						<div class="flex flex-col">
 							{#each detail.activity as item (item.id)}
 								<div class="flex gap-3 border-b border-border/60 py-2.5 first:pt-0 last:border-b-0">
@@ -951,6 +982,41 @@
 				</div>
 			{/if}
 		</div>
+
+		{#if detail && task}
+			<div
+				class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3"
+			>
+				{#if canEdit}
+					<Button
+						type="button"
+						variant="danger"
+						class="gap-1.5"
+						disabled={deleting}
+						onclick={() => {
+							deleteError = null;
+							deleteOpen = true;
+						}}
+					>
+						<Trash2 class="size-3.5" aria-hidden="true" />
+						Delete task
+					</Button>
+					<Button
+						type="button"
+						variant="primary"
+						class="bg-foreground px-4 text-background hover:bg-foreground/90 disabled:opacity-40"
+						disabled={!anyDirty || fieldBusy || titleSaving || notesSaving}
+						onclick={() => void saveAll()}
+					>
+						{titleSaving || notesSaving ? 'Saving…' : 'Save'}
+					</Button>
+				{:else}
+					<span class="font-mono text-[10px] text-muted-foreground/70">
+						reading only · writing needs tasks:update
+					</span>
+				{/if}
+			</div>
+		{/if}
 
 		{#if actionError}
 			<p

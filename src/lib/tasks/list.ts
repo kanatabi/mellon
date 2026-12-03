@@ -8,6 +8,7 @@
  * hides a task, re-derives "today", or pre-empts the server.
  */
 import type { TaskItem, TaskPriority, TaskProject } from '#lib/api/types.ts';
+import { dueDayOffset } from './dates.ts';
 
 /** The sub-sidebar's sort control (presentation only — lumen's order is
  *  untouched; a re-fetch simply returns the server's own order again). */
@@ -93,6 +94,74 @@ export function groupTasksByProject(
 		group.tasks.push(task);
 	}
 	return [...groups.values()].filter((group) => group.tasks.length > 0);
+}
+
+/** The grouped list's bands (DESIGN-PORTAL §14.3): the frame's due-date
+ *  grammar, in render order. `completed` is a band of its own, never mixed
+ *  into the open bands; a done task due today reads under COMPLETED, which is
+ *  what the reference shows. */
+export type TaskBand = 'overdue' | 'today' | 'week' | 'later' | 'nodate' | 'completed';
+
+export const TASK_BAND_ORDER: TaskBand[] = [
+	'overdue',
+	'today',
+	'week',
+	'later',
+	'nodate',
+	'completed'
+];
+
+const TASK_BAND_LABELS: Record<TaskBand, string> = {
+	overdue: 'Overdue',
+	today: 'Today',
+	week: 'This week',
+	later: 'Later',
+	nodate: 'No date',
+	completed: 'Completed'
+};
+
+/** Days from today (exclusive) that still count as "this week": the next six
+ *  days. The reference's 2 Dec screen puts 6 Dec in THIS WEEK and 9 Dec in
+ *  LATER, so the band is a rolling seven-day window, not the calendar week. */
+const WEEK_WINDOW = 7;
+
+export interface TaskBandGroup {
+	band: TaskBand;
+	label: string;
+	tasks: TaskItem[];
+}
+
+/** The due-date band one row belongs to. Done wins over the due day: a task
+ *  finished today reads under COMPLETED, never under TODAY. */
+export function taskBand(task: TaskItem, now: number = Date.now()): TaskBand {
+	if (task.done) return 'completed';
+	const offset = dueDayOffset(task.dueAt, now);
+	if (offset === null) return 'nodate';
+	if (offset < 0) return 'overdue';
+	if (offset === 0) return 'today';
+	if (offset < WEEK_WINDOW) return 'week';
+	return 'later';
+}
+
+/** Group the loaded rows into the frame's due-date bands, preserving each
+ *  band's incoming order (the caller sorts first). Empty bands are omitted —
+ *  a band with no task is not a ghost row. */
+export function groupTasksByDue(
+	tasks: readonly TaskItem[],
+	now: number = Date.now()
+): TaskBandGroup[] {
+	const buckets = new Map<TaskBand, TaskItem[]>();
+	for (const task of tasks) {
+		const band = taskBand(task, now);
+		const rows = buckets.get(band);
+		if (rows) rows.push(task);
+		else buckets.set(band, [task]);
+	}
+	return TASK_BAND_ORDER.filter((band) => buckets.has(band)).map((band) => ({
+		band,
+		label: TASK_BAND_LABELS[band],
+		tasks: buckets.get(band) as TaskItem[]
+	}));
 }
 
 function titleCompare(a: TaskItem, b: TaskItem): number {

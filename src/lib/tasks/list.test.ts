@@ -3,8 +3,10 @@ import type { TaskItem, TaskProject } from '#lib/api/types.ts';
 import {
 	assigneeOptions,
 	filterTasks,
+	groupTasksByDue,
 	groupTasksByProject,
 	sortTasks,
+	taskBand,
 	taskFilterActive
 } from './list.ts';
 
@@ -82,6 +84,49 @@ describe('groupTasksByProject', () => {
 
 	it('returns no groups for no tasks', () => {
 		expect(groupTasksByProject([], [home, work])).toEqual([]);
+	});
+});
+
+describe('the due-date bands', () => {
+	// Local noon on 2 Dec 2026 — every due value is built from local calendar
+	// parts, so the test is true in every zone the suite runs in.
+	const NOW = new Date(2026, 11, 2, 12, 0, 0).getTime();
+	const day = (offset: number) => new Date(2026, 11, 2 + offset, 23, 59, 0, 0).toISOString();
+
+	it('maps each row to its band', () => {
+		expect(taskBand(task({ id: 'past', title: 'past', dueAt: day(-1) }), NOW)).toBe('overdue');
+		expect(taskBand(task({ id: 'now', title: 'now', dueAt: day(0) }), NOW)).toBe('today');
+		expect(taskBand(task({ id: 'soon', title: 'soon', dueAt: day(6) }), NOW)).toBe('week');
+		expect(taskBand(task({ id: 'far', title: 'far', dueAt: day(7) }), NOW)).toBe('later');
+		expect(taskBand(task({ id: 'none', title: 'none' }), NOW)).toBe('nodate');
+		expect(taskBand(task({ id: 'bogus', title: 'bogus', dueAt: 'not-a-date' }), NOW)).toBe(
+			'nodate'
+		);
+	});
+
+	it('puts done rows in COMPLETED even when they were due today', () => {
+		const done = task({ id: 'done', title: 'done', dueAt: day(0), done: true });
+		expect(taskBand(done, NOW)).toBe('completed');
+	});
+
+	it('keeps the frame order, omits empty bands and preserves row order inside', () => {
+		const rows = [
+			task({ id: 'late-2', title: 'late two', dueAt: day(30) }),
+			task({ id: 'over', title: 'over', dueAt: day(-2) }),
+			task({ id: 'today-a', title: 'today a', dueAt: day(0) }),
+			task({ id: 'done', title: 'done', done: true }),
+			task({ id: 'late-1', title: 'late one', dueAt: day(20) }),
+			task({ id: 'today-b', title: 'today b', dueAt: day(0) })
+		];
+		const groups = groupTasksByDue(rows, NOW);
+		expect(groups.map((g) => g.band)).toEqual(['overdue', 'today', 'later', 'completed']);
+		expect(groups.map((g) => g.label)).toEqual(['Overdue', 'Today', 'Later', 'Completed']);
+		expect(groups[1].tasks.map((t) => t.id)).toEqual(['today-a', 'today-b']);
+		expect(groups[2].tasks.map((t) => t.id)).toEqual(['late-2', 'late-1']);
+	});
+
+	it('returns no bands for no tasks', () => {
+		expect(groupTasksByDue([], NOW)).toEqual([]);
 	});
 });
 
