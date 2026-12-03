@@ -527,6 +527,8 @@
 				class="flex shrink-0 gap-5 border-b border-border px-5"
 			>
 				{#each tabs as item, index (item.id)}
+					<!-- 40px tabs with the 2px underline already in the box (no shift):
+					     the invisible touch-target overlay keeps the 44px hit frame. -->
 					<button
 						role="tab"
 						type="button"
@@ -644,7 +646,7 @@
 									disabled={!canEdit || fieldBusy}
 									onValueChange={(next) => void patchTask({ priority: next as TaskPriority })}
 								>
-									<Select.Trigger aria-label="Task priority" class="w-full justify-between">
+									<Select.Trigger aria-label="Task priority" class="h-9 w-full justify-between">
 										<Select.Value />
 									</Select.Trigger>
 									<Select.Content>
@@ -679,7 +681,7 @@
 									onValueChange={(next) =>
 										void patchTask({ assignedTo: next === 'unassigned' ? null : next })}
 								>
-									<Select.Trigger aria-label="Task assignee" class="w-full justify-between">
+									<Select.Trigger aria-label="Task assignee" class="h-9 w-full justify-between">
 										<Select.Value />
 									</Select.Trigger>
 									<Select.Content>

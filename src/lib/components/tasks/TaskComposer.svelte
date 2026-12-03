@@ -107,7 +107,7 @@
 	}
 
 	const trigger =
-		'w-auto shrink-0 gap-1.5 rounded-md border-border bg-card px-2.5 py-1.5 text-xs text-foreground hover:border-muted-foreground';
+		'h-8 w-auto shrink-0 gap-1.5 rounded-md border-border bg-card px-2.5 text-xs text-foreground hover:border-muted-foreground';
 	const field = 'text-[10px] tracking-widest text-muted-foreground uppercase';
 </script>
 
@@ -200,7 +200,7 @@
 			type="submit"
 			variant="primary"
 			size="mobile"
-			class="ml-auto shrink-0 bg-foreground px-4 text-background hover:bg-foreground/90"
+			class="ml-auto h-8 shrink-0 bg-foreground px-4 text-background hover:bg-foreground/90"
 			disabled={!title.trim() || !chosenProject || busy}
 		>
 			{busy ? 'Adding…' : 'Add'}
