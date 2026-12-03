@@ -413,8 +413,12 @@
 		void loadWorkspace(view, projectId, true);
 	}
 
+	// The whole filter row shares ONE trigger anatomy: the 10px micro label and
+	// the 12px value sit on the same baseline (items-center + leading-none), with
+	// the same gap and padding — no trigger invents its own rhythm.
 	const filterTrigger =
-		'h-7 w-auto shrink-0 gap-1.5 rounded-md border-border bg-card px-2 text-[11px] text-foreground hover:border-muted-foreground';
+		'inline-flex h-7 w-auto shrink-0 items-center gap-1.5 rounded-md border-border bg-card px-2 text-[12px] leading-none text-foreground hover:border-muted-foreground';
+	const filterLabel = 'text-[10px] leading-none tracking-wider text-muted-foreground uppercase';
 </script>
 
 <svelte:head>
@@ -547,7 +551,7 @@
 						>
 							<Select.Trigger aria-label="Filter by assignee" class="{filterTrigger} max-w-40">
 								<User class="size-3.5 text-muted-foreground" aria-hidden="true" />
-								<span class="text-muted-foreground">Assignee</span>
+								<span class={filterLabel}>Assignee</span>
 								<Select.Value />
 							</Select.Trigger>
 							<Select.Content>
@@ -573,7 +577,7 @@
 						>
 							<Select.Trigger aria-label="Filter by priority" class={filterTrigger}>
 								<Flag class="size-3.5 text-muted-foreground" aria-hidden="true" />
-								<span class="text-muted-foreground">Priority</span>
+								<span class={filterLabel}>Priority</span>
 								<Select.Value />
 							</Select.Trigger>
 							<Select.Content>
@@ -597,7 +601,7 @@
 						>
 							<Select.Trigger aria-label="Filter by status" class={filterTrigger}>
 								<CircleDot class="size-3.5 text-muted-foreground" aria-hidden="true" />
-								<span class="text-muted-foreground">Status</span>
+								<span class={filterLabel}>Status</span>
 								<Select.Value />
 							</Select.Trigger>
 							<Select.Content>
@@ -615,7 +619,7 @@
 						>
 							<Select.Trigger aria-label="Sort the tasks" class={filterTrigger}>
 								<ArrowUpDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
-								<span class="text-muted-foreground">Sort</span>
+								<span class={filterLabel}>Sort</span>
 								<Select.Value />
 							</Select.Trigger>
 							<Select.Content>
