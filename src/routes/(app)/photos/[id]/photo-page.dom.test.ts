@@ -8,6 +8,7 @@
 // verbs), the contained preview with its viewer toolbar, and the frame's
 // metadata rail — the metadata FORM and its save-enable logic stay under test.
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import Fixture from './photo-page-fixture.svelte';
 
@@ -98,10 +99,18 @@ describe('the preview canvas (contain, never cover)', () => {
 		expect(viewport.contains(image)).toBe(true);
 	});
 
+	// Chromium-measured at 150% (dev app + real lumen): the stage centre sits
+	// at x=0 from the canvas centre for portrait AND panorama at 1440, 1024
+	// and 390. y=-24 is the toolbar band reserved under the image, identical
+	// at 100% — the fix is the horizontal flex-start growth.
 	it('renders the frame toolbar with real zoom, fit/actual, copy and open controls', async () => {
 		render(Fixture);
 		const toolbar = screen.getByRole('toolbar', { name: 'Preview controls' });
 		const image = screen.getByRole('img');
+		const stage = document.querySelector<HTMLElement>('[data-slot="photo-stage"]')!;
+		const viewport = document.querySelector<HTMLElement>('[data-slot="photo-viewport"]')!;
+		const zoomIn = within(toolbar).getByRole('button', { name: 'Zoom in' });
+		const zoomOut = within(toolbar).getByRole('button', { name: 'Zoom out' });
 
 		const fit = within(toolbar).getByRole('button', { name: 'Fit to view' });
 		const actual = within(toolbar).getByRole('button', { name: 'Actual size' });
@@ -109,26 +118,59 @@ describe('the preview canvas (contain, never cover)', () => {
 		expect(actual.getAttribute('aria-pressed')).toBe('false');
 		expect(within(toolbar).getByText('100%')).toBeTruthy();
 		expect(within(toolbar).getByRole('button', { name: 'Copy image link' })).toBeTruthy();
+		expect(stage.classList.contains('origin-center')).toBe(true);
+		expect(stage.contains(image)).toBe(true);
 
 		const open = within(toolbar).getByRole('link', { name: 'Open image in new tab' });
 		expect(open.getAttribute('href')).toBe('http://localhost/api/media/hero.webp');
 		expect(open.getAttribute('target')).toBe('_blank');
 
-		await fireEvent.click(within(toolbar).getByRole('button', { name: 'Zoom in' }));
+		// Fit zoom scales the FITTED box around its centre. The image keeps
+		// its 100% box (no growth from the flex start, no object-cover).
+		await fireEvent.click(zoomIn);
 		expect(within(toolbar).getByText('125%')).toBeTruthy();
-		expect(image.style.width).toBe('125%');
-		expect(image.style.height).toBe('125%');
+		expect(stage.style.transform).toBe('scale(1.25)');
+		expect(image.style.width).toBe('');
+
+		await fireEvent.click(zoomIn);
+		expect(within(toolbar).getByText('150%')).toBeTruthy();
+		expect(stage.style.transform).toBe('scale(1.5)');
+
+		await fireEvent.click(zoomOut);
+		expect(within(toolbar).getByText('125%')).toBeTruthy();
+		expect(stage.style.transform).toBe('scale(1.25)');
+
+		await fireEvent.click(zoomOut);
+		expect(within(toolbar).getByText('100%')).toBeTruthy();
+		expect(stage.style.transform).toBe('');
+
+		await fireEvent.click(zoomOut);
+		expect(within(toolbar).getByText('75%')).toBeTruthy();
+		expect(stage.style.transform).toBe('scale(0.75)');
 
 		await fireEvent.click(actual);
+		await tick();
 		expect(image.dataset.fit).toBe('false');
 		expect(actual.getAttribute('aria-pressed')).toBe('true');
+		expect(stage.style.transform).toBe('');
 		expect(image.style.width).toBe('4px');
 		expect(image.style.height).toBe('3px');
 
+		// entering 1:1 is the origin of the stored-pixel view
+		viewport.scrollLeft = 120;
+		viewport.scrollTop = 80;
+		await fireEvent.click(actual);
+		await tick();
+		await tick();
+		expect(viewport.scrollLeft).toBe(0);
+		expect(viewport.scrollTop).toBe(0);
+
 		await fireEvent.click(fit);
+		await tick();
 		expect(image.dataset.fit).toBe('true');
 		expect(fit.getAttribute('aria-pressed')).toBe('true');
 		expect(image.style.width).toBe('');
+		expect(stage.style.transform).toBe('');
 	});
 });
 

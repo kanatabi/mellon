@@ -14,6 +14,7 @@
 	} from 'lucide-svelte';
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Textarea from '#lib/components/ui/textarea/textarea.svelte';
@@ -326,12 +327,15 @@
 	let sheetTrigger = $state<HTMLElement | null>(null);
 
 	/* ── Preview zoom: Fit is the default (the whole image, letterboxed);
-	   1:1 is the stored pixel size inside a scrollable viewport. Both modes
-	   are real — no decorative percentage and no cropped-by-default image. */
+	   1:1 is the stored pixel size inside a scrollable viewport. Fit zoom is
+	   a CENTRED scale of the fitted box (never a wider box growing from the
+	   flex start), so an enlarged portrait/panorama stays on the canvas
+	   centre. Both modes are real — no decorative percentage. */
 	const ZOOM_MIN = 0.5;
 	const ZOOM_MAX = 2;
 	let zoom = $state(1);
 	let pixelPerfect = $state(false);
+	let previewViewport = $state<HTMLElement | null>(null);
 	const zoomSteps = [0.5, 0.75, 1, 1.25, 1.5, 2];
 	function stepZoom(dir: 1 | -1) {
 		const above = zoomSteps.find((z) => z > zoom + 0.001);
@@ -339,13 +343,23 @@
 		const next = dir > 0 ? (above ?? zoom) : (below ?? zoom);
 		zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
 	}
+	async function resetPreviewScroll() {
+		// Fit/1:1 both start at the fitted origin — a scroll left over from
+		// the previous mode must not strand the next view halfway down.
+		await tick();
+		if (!previewViewport) return;
+		previewViewport.scrollLeft = 0;
+		previewViewport.scrollTop = 0;
+	}
 	function fitPreview() {
 		pixelPerfect = false;
 		zoom = 1;
+		void resetPreviewScroll();
 	}
 	function actualSize() {
 		pixelPerfect = true;
 		zoom = 1;
+		void resetPreviewScroll();
 	}
 </script>
 
@@ -442,35 +456,40 @@
 				data-slot="photo-preview"
 				class="photo-canvas relative flex min-h-[45vh] flex-1 overflow-hidden rounded-lg border border-border"
 			>
-				<div data-slot="photo-viewport" class="absolute inset-0 overflow-auto">
+				<div
+					data-slot="photo-viewport"
+					class="absolute inset-0 overflow-auto"
+					bind:this={previewViewport}
+				>
 					<div
 						class="flex min-h-full min-w-full p-4 pb-16"
 						class:h-full={!pixelPerfect}
 						class:w-full={!pixelPerfect}
 					>
-						<img
-							src={data.photo.src}
-							alt={draft.alt}
-							width={data.photo.width}
-							height={data.photo.height}
-							data-slot="photo-preview-image"
-							data-fit={!pixelPerfect}
-							class="transition-[width,height] duration-150 {pixelPerfect
-								? 'm-auto max-h-none max-w-none shrink-0'
-								: 'h-full w-full shrink-0 object-contain'} {!pixelPerfect && zoom < 1
+						<!-- The stage is the FITTED box; zoom is a centred transform
+						     on it, so the scaled image cannot grow out of the flex
+						     start and clip asymmetrically. -->
+						<div
+							data-slot="photo-stage"
+							class="shrink-0 origin-center transition-transform duration-150 {pixelPerfect
 								? 'm-auto'
-								: ''} {!pixelPerfect && zoom > 1 ? 'max-w-none' : ''}"
-							style:width={pixelPerfect
-								? `${data.photo.width * zoom}px`
-								: zoom === 1
-									? undefined
-									: `${zoom * 100}%`}
-							style:height={pixelPerfect
-								? `${data.photo.height * zoom}px`
-								: zoom === 1
-									? undefined
-									: `${zoom * 100}%`}
-						/>
+								: 'h-full w-full'}"
+							style:transform={!pixelPerfect && zoom !== 1 ? `scale(${zoom})` : undefined}
+						>
+							<img
+								src={data.photo.src}
+								alt={draft.alt}
+								width={data.photo.width}
+								height={data.photo.height}
+								data-slot="photo-preview-image"
+								data-fit={!pixelPerfect}
+								class={pixelPerfect
+									? 'block max-h-none max-w-none'
+									: 'block h-full w-full object-contain'}
+								style:width={pixelPerfect ? `${data.photo.width * zoom}px` : undefined}
+								style:height={pixelPerfect ? `${data.photo.height * zoom}px` : undefined}
+							/>
+						</div>
 					</div>
 				</div>
 				<span
@@ -486,80 +505,88 @@
 					data-slot="photo-canvas-toolbar"
 					role="toolbar"
 					aria-label="Preview controls"
-					class="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-[10px] border border-white/15 bg-[#18181b]/90 p-1.5 text-white shadow-[0_12px_32px_#00000066] backdrop-blur"
+					class="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-[1.375rem] rounded-[10px] border border-white/15 bg-[#18181b]/90 p-1.5 text-white shadow-[0_12px_32px_#00000066] backdrop-blur"
 				>
-					<button
-						type="button"
-						class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10 disabled:opacity-40"
-						aria-label="Zoom out"
-						title="Zoom out"
-						disabled={zoom <= ZOOM_MIN}
-						onclick={() => stepZoom(-1)}
-					>
-						<Minus class="size-3.5" aria-hidden="true" />
-					</button>
-					<span
-						data-slot="photo-zoom-level"
-						class="w-10 text-center font-mono text-[10px] tabular-nums"
-						aria-live="polite"
-					>
-						{Math.round(zoom * 100)}%
-					</span>
-					<button
-						type="button"
-						class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10 disabled:opacity-40"
-						aria-label="Zoom in"
-						title="Zoom in"
-						disabled={zoom >= ZOOM_MAX}
-						onclick={() => stepZoom(1)}
-					>
-						<Plus class="size-3.5" aria-hidden="true" />
-					</button>
-					<span aria-hidden="true" class="mx-0.5 h-5 w-px bg-white/15"></span>
-					<button
-						type="button"
-						class="touch-target h-7 rounded-md px-2 text-[10px] font-medium transition-colors {!pixelPerfect
-							? 'bg-white/15 text-white'
-							: 'text-white/80 hover:bg-white/10'}"
-						aria-label="Fit to view"
-						aria-pressed={!pixelPerfect}
-						title="Fit to view"
-						onclick={fitPreview}
-					>
-						Fit
-					</button>
-					<button
-						type="button"
-						class="touch-target h-7 rounded-md px-2 text-[10px] font-medium transition-colors {pixelPerfect
-							? 'bg-white/15 text-white'
-							: 'text-white/80 hover:bg-white/10'}"
-						aria-label="Actual size"
-						aria-pressed={pixelPerfect}
-						title="Actual size"
-						onclick={actualSize}
-					>
-						1:1
-					</button>
-					<span aria-hidden="true" class="mx-0.5 h-5 w-px bg-white/15"></span>
-					<button
-						type="button"
-						class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10"
-						aria-label="Copy image link"
-						title="Copy link"
-						onclick={() => void copyLink()}
-					>
-						<Link class="size-3.5" aria-hidden="true" />
-					</button>
-					<a
-						href={data.photo.src}
-						target="_blank"
-						rel="noopener"
-						class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10"
-						aria-label="Open image in new tab"
-						title="Open image"
-					>
-						<ExternalLink class="size-3.5" aria-hidden="true" />
-					</a>
+					<!-- Each 44px hit frame gets its own slot: the zoom cluster
+					     clears coarse-pointer 48dp, the pairs clear 44px. -->
+					<div class="flex items-center gap-3.5">
+						<button
+							type="button"
+							class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10 disabled:opacity-40"
+							aria-label="Zoom out"
+							title="Zoom out"
+							disabled={zoom <= ZOOM_MIN}
+							onclick={() => stepZoom(-1)}
+						>
+							<Minus class="size-3.5" aria-hidden="true" />
+						</button>
+						<span
+							data-slot="photo-zoom-level"
+							class="w-10 text-center font-mono text-[10px] tabular-nums"
+							aria-live="polite"
+						>
+							{Math.round(zoom * 100)}%
+						</span>
+						<button
+							type="button"
+							class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10 disabled:opacity-40"
+							aria-label="Zoom in"
+							title="Zoom in"
+							disabled={zoom >= ZOOM_MAX}
+							onclick={() => stepZoom(1)}
+						>
+							<Plus class="size-3.5" aria-hidden="true" />
+						</button>
+					</div>
+					<span aria-hidden="true" class="hidden h-5 w-px bg-white/15 sm:block"></span>
+					<div class="flex items-center gap-6">
+						<button
+							type="button"
+							class="touch-target h-7 rounded-md px-2 text-[10px] font-medium transition-colors {!pixelPerfect
+								? 'bg-white/15 text-white'
+								: 'text-white/80 hover:bg-white/10'}"
+							aria-label="Fit to view"
+							aria-pressed={!pixelPerfect}
+							title="Fit to view"
+							onclick={fitPreview}
+						>
+							Fit
+						</button>
+						<button
+							type="button"
+							class="touch-target h-7 rounded-md px-2 text-[10px] font-medium transition-colors {pixelPerfect
+								? 'bg-white/15 text-white'
+								: 'text-white/80 hover:bg-white/10'}"
+							aria-label="Actual size"
+							aria-pressed={pixelPerfect}
+							title="Actual size"
+							onclick={actualSize}
+						>
+							1:1
+						</button>
+					</div>
+					<span aria-hidden="true" class="hidden h-5 w-px bg-white/15 sm:block"></span>
+					<div class="flex items-center gap-6">
+						<button
+							type="button"
+							class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10"
+							aria-label="Copy image link"
+							title="Copy link"
+							onclick={() => void copyLink()}
+						>
+							<Link class="size-3.5" aria-hidden="true" />
+						</button>
+						<a
+							href={data.photo.src}
+							target="_blank"
+							rel="noopener"
+							class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10"
+							aria-label="Open image in new tab"
+							title="Open image"
+						>
+							<ExternalLink class="size-3.5" aria-hidden="true" />
+						</a>
+					</div>
 				</div>
 			</div>
 
