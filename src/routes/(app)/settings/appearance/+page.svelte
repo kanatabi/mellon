@@ -2,22 +2,31 @@
 	import { Copy, Palette, Pencil, Plus, Trash2 } from 'lucide-svelte';
 	import { goto } from '$app/navigation';
 	import { fade } from 'svelte/transition';
-	import SubCrumb from '#lib/components/SubCrumb.svelte';
+	import PageHeader from '#lib/components/content/page-header.svelte';
+	import SectionCard from '#lib/components/content/section-card.svelte';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import ThemeSegmented from '#lib/components/ThemeSegmented.svelte';
 	import ThemeCard from '#lib/components/ThemeCard.svelte';
+	import ThemePane from '#lib/components/ThemePane.svelte';
 	import ThemeImportDialog from '#lib/components/ThemeImportDialog.svelte';
 	import ThemeRenameDialog from '#lib/components/ThemeRenameDialog.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
-	import { FAMILIES, THEMES, type ThemeDef } from '#lib/theme-registry.ts';
+	import {
+		CORE_TOKENS,
+		FAMILIES,
+		PREVIEW_TOKENS,
+		THEMES,
+		type ThemeDef
+	} from '#lib/theme-registry.ts';
 	import { setTheme, themeState } from '#lib/theme-state.svelte.ts';
 	import { customThemes, deleteCustomTheme, saveCustomTheme } from '#lib/custom-themes.svelte.ts';
 	import { toThemeDef, type CustomTheme } from '#lib/custom-theme.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 
-	// The APPEARANCE section (the settings master/detail split, 2026-11-23):
-	// the theme work moved here verbatim — the logic is unchanged, the page
-	// just stopped sharing a column with three unrelated cards. The picker
-	// groups by family with section headers, never tabs.
+	// The APPEARANCE section: the current theme's specimen on the left, the
+	// grouped library on the right. Mechanics are unchanged — one write path
+	// (`setTheme`: store + cookie + View Transition), family section headers
+	// (never tabs), custom themes live in localStorage.
 	let importOpen = $state(false);
 	let renameTarget = $state<CustomTheme | null>(null);
 	let deleteTarget = $state<CustomTheme | null>(null);
@@ -27,6 +36,25 @@
 	const customById = $derived(
 		new Map<string, CustomTheme>(customThemes.items.map((t) => [t.id, t]))
 	);
+	const customDefs = $derived(allThemes.filter((t) => t.family === 'custom'));
+	const families = $derived(FAMILIES.filter((f) => f.family !== 'custom'));
+	const current = $derived(allThemes.find((t) => t.id === themeState.theme) ?? THEMES[0]);
+	const currentPreview = $derived(
+		current.preview[themeState.mode] ?? current.preview[current.modes[0]] ?? {}
+	);
+	const currentFamily = $derived(FAMILIES.find((f) => f.family === current.family));
+	const label = 'text-[10px] leading-4 font-medium tracking-widest text-muted-foreground uppercase';
+	// The palette strip's short names — the token ids are the hint, not the label.
+	const SWATCH: Record<string, string> = {
+		background: 'bg',
+		card: 'card',
+		foreground: 'ink',
+		border: 'line',
+		muted: 'muted',
+		brand: 'brand',
+		danger: 'danger',
+		'accent-amber': 'amber'
+	};
 
 	function imported(theme: CustomTheme) {
 		saveCustomTheme(theme);
@@ -58,149 +86,236 @@
 	}
 </script>
 
+{#snippet themeCard(t: ThemeDef)}
+	{@const custom = customById.get(t.id)}
+	<ThemeCard
+		theme={t}
+		selected={themeState.theme === t.id}
+		wornMode={themeState.mode}
+		onSelect={() => setTheme(t.id)}
+	>
+		{#snippet actions()}
+			{#if custom}
+				<a
+					href={`/settings/themes/edit/${custom.id}`}
+					aria-label="Edit {custom.name} in the theme editor"
+					title="Edit"
+					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<Palette class="size-3" />
+				</a>
+				<button
+					type="button"
+					onclick={() => {
+						void copyJson(custom);
+					}}
+					aria-label="Copy {custom.name}'s JSON"
+					title="Copy JSON"
+					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<Copy class="size-3" />
+				</button>
+				<button
+					type="button"
+					onclick={() => (renameTarget = custom)}
+					aria-label="Rename {custom.name}"
+					title="Rename"
+					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<Pencil class="size-3" />
+				</button>
+				<button
+					type="button"
+					onclick={() => (deleteTarget = custom)}
+					aria-label="Delete {custom.name}"
+					title="Delete"
+					class="rounded-full p-0.5 text-danger transition-colors hover:text-danger"
+				>
+					<Trash2 class="size-3" />
+				</button>
+			{:else}
+				<a
+					href="/settings/themes/edit/new?fork={t.id}"
+					aria-label="Fork {t.name} into a new theme"
+					title="Fork this theme"
+					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<Palette class="size-3" />
+				</a>
+			{/if}
+		{/snippet}
+	</ThemeCard>
+{/snippet}
+
 <svelte:head>
 	<title>Appearance · settings · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-4">
-	<SubCrumb href="/settings" label="settings">
-		<span>appearance</span>
-	</SubCrumb>
-	<h1 class="text-2xl font-semibold tracking-tight">Appearance</h1>
-
-	<!-- The theme card: grouped by family (section headers, never tabs),
-	     one write path (setTheme: store + cookie + View Transition). -->
-	<div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-		<!-- the MODE leads the section (owner call): the control that flips
-		     what the whole grid shows belongs at the top, not a footer -->
-		<div class="flex items-start justify-between gap-4">
-			<span class="flex flex-col gap-1">
-				<span class="text-sm font-medium">Theme</span>
-				<span class="text-xs leading-relaxed text-muted-foreground">
-					each card previews its palettes — pick feels before you commit
-				</span>
-			</span>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Appearance"
+		subtitle="Choose a palette and a mode; custom themes live in this browser."
+	>
+		{#snippet actions()}
 			<ThemeSegmented />
-		</div>
-		<div class="flex flex-col gap-3" aria-label="Theme">
-			{#each FAMILIES as f (f.family)}
-				{@const group = allThemes.filter((t) => t.family === f.family)}
-				{#if group.length}
-					<div class="flex flex-col gap-2">
-						<div>
-							<p class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
-								{f.title}
-							</p>
-							{#if f.hint}
-								<p class="text-xs text-muted-foreground/60">{f.hint}</p>
-							{/if}
-						</div>
-						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-							{#each group as t (t.id)}
-								{@const custom = customById.get(t.id) as CustomTheme | undefined}
-								<ThemeCard
-									theme={t}
-									selected={themeState.theme === t.id}
-									wornMode={themeState.mode}
-									onSelect={() => setTheme(t.id)}
+		{/snippet}
+	</PageHeader>
+
+	<div class="grid grid-cols-1 gap-4 xl:grid-cols-[22rem_minmax(0,1fr)] xl:items-start">
+		<SectionCard class="overflow-hidden xl:sticky xl:top-4">
+			<div
+				class="-mx-4 -mt-4 mb-0 flex items-center justify-between gap-3 border-b border-border px-4 py-2"
+			>
+				<p class={label}>Current theme</p>
+				<StatusBadge label="Worn" tone="positive" />
+			</div>
+			<div class="flex flex-col gap-3 pt-3">
+				<div class="overflow-hidden rounded-lg border border-border bg-background p-2.5">
+					<ThemePane tokens={currentPreview} />
+				</div>
+				<div>
+					<h2 class="text-lg leading-6 font-semibold text-foreground">{current.name}</h2>
+					<p class="text-[11px] leading-4 text-muted-foreground">
+						{currentFamily?.hint ?? currentFamily?.title ?? ''}
+					</p>
+				</div>
+				<div class="flex items-center justify-between gap-3 border-t border-border pt-2.5">
+					<span class="text-[11px] text-muted-foreground">previewing</span>
+					<span class="font-mono text-[10px] text-muted-foreground">
+						{themeState.mode === 'dark' ? '☾ Dark' : '☀ Light'}
+					</span>
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<p class={label}>Palette</p>
+					<div class="flex flex-wrap gap-2">
+						{#each PREVIEW_TOKENS as token (token)}
+							<span class="flex w-9 flex-col items-center gap-1">
+								<span
+									class="size-5 rounded-full border border-border"
+									style={`background-color: ${currentPreview[token] ?? 'transparent'}`}
+									title={token}
+								></span>
+								<span class="text-[8px] leading-2 text-muted-foreground"
+									>{SWATCH[token] ?? token}</span
 								>
-									{#snippet actions()}
-										{#if custom}
-											<a
-												href="/settings/themes/edit/{custom.id}"
-												aria-label="Edit {custom.name} in the theme editor"
-												title="Edit"
-												class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-											>
-												<Palette class="size-3" />
-											</a>
-											<button
-												type="button"
-												onclick={() => {
-													void copyJson(custom);
-												}}
-												aria-label="Copy {custom.name}'s JSON"
-												title="Copy JSON"
-												class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-											>
-												<Copy class="size-3" />
-											</button>
-											<button
-												type="button"
-												onclick={() => (renameTarget = custom)}
-												aria-label="Rename {custom.name}"
-												title="Rename"
-												class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-											>
-												<Pencil class="size-3" />
-											</button>
-											<button
-												type="button"
-												onclick={() => (deleteTarget = custom)}
-												aria-label="Delete {custom.name}"
-												title="Delete"
-												class="rounded-full p-0.5 text-danger transition-colors hover:text-danger"
-											>
-												<Trash2 class="size-3" />
-											</button>
-										{:else}
-											<a
-												href="/settings/themes/edit/new?fork={t.id}"
-												aria-label="Fork {t.name} into a new theme"
-												title="Fork this theme"
-												class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-											>
-												<Palette class="size-3" />
-											</a>
-										{/if}
-									{/snippet}
-								</ThemeCard>
+							</span>
+						{/each}
+					</div>
+				</div>
+				<dl class="flex flex-col gap-1 border-t border-border pt-2.5 text-xs">
+					<div class="flex items-baseline justify-between gap-3">
+						<dt class="text-muted-foreground">Family</dt>
+						<dd class="text-right text-foreground">{currentFamily?.title ?? current.family}</dd>
+					</div>
+					<div class="flex items-baseline justify-between gap-3">
+						<dt class="text-muted-foreground">Modes</dt>
+						<dd class="text-right text-foreground">
+							{current.modes.map((m) => (m === 'dark' ? 'Dark' : 'Light')).join(' · ')}
+						</dd>
+					</div>
+					<div class="flex items-baseline justify-between gap-3">
+						<dt class="text-muted-foreground">Core tokens</dt>
+						<dd class="text-right text-foreground">{CORE_TOKENS.length}</dd>
+					</div>
+				</dl>
+				<p class="border-t border-border pt-2.5 text-[11px] leading-4 text-muted-foreground">
+					custom themes live in this browser; export the JSON to move them.
+				</p>
+				<div class="flex gap-2">
+					<Button
+						type="button"
+						variant="primary"
+						class="flex-1"
+						onclick={() => goto('/settings/themes/edit/new')}
+					>
+						<Palette class="size-3.5" />
+						New theme
+					</Button>
+					<Button type="button" variant="outline" onclick={() => (importOpen = true)}>
+						<Plus class="size-3.5" />
+						Import
+					</Button>
+				</div>
+				{#if note}
+					<p
+						class="text-xs leading-relaxed text-brand"
+						role="status"
+						transition:fade={{ duration: 150 }}
+					>
+						{note}
+					</p>
+				{/if}
+			</div>
+		</SectionCard>
+
+		<SectionCard
+			title="Theme library"
+			description="{allThemes.length} themes · {families.length + 1} families"
+			class="min-w-0"
+		>
+			<div class="flex flex-col gap-5">
+				<div class="flex flex-col gap-2">
+					<div class="flex items-baseline justify-between gap-3">
+						<p class={label}>Your themes · {customDefs.length}</p>
+						<span class="font-mono text-[10px] text-muted-foreground/60">kept in this browser</span>
+					</div>
+					{#if customDefs.length === 0}
+						<p
+							class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[11px] leading-4 text-muted-foreground"
+						>
+							No custom themes yet. Use New theme on the left.
+						</p>
+					{:else}
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							{#each customDefs as t (t.id)}
+								{@render themeCard(t)}
 							{/each}
 						</div>
-					</div>
-				{/if}
-			{/each}
-		</div>
-		{#if note}
-			<p
-				class="text-xs leading-relaxed text-brand"
-				role="status"
-				transition:fade={{ duration: 150 }}
-			>
-				{note}
-			</p>
-		{/if}
-		<div class="flex items-center justify-between gap-4 border-t border-border pt-3">
-			<div class="flex items-center gap-2">
-				<Button type="button" variant="quiet" onclick={() => (importOpen = true)}>
-					<Plus class="size-3.5" />
-					Import a theme…
-				</Button>
-				<Button type="button" variant="quiet" onclick={() => goto('/settings/themes/edit/new')}>
-					<Palette class="size-3.5" />
-					New theme
-				</Button>
-			</div>
-		</div>
-	</div>
+					{/if}
+				</div>
 
-	{#if importOpen}
-		<ThemeImportDialog onImported={imported} onClose={() => (importOpen = false)} />
-	{/if}
-	{#if renameTarget}
-		<ThemeRenameDialog
-			current={renameTarget.name}
-			onSave={renamed}
-			onClose={() => (renameTarget = null)}
-		/>
-	{/if}
-	{#if deleteTarget}
-		<Confirm
-			heading={'Delete the theme "' + deleteTarget.name + '"?'}
-			description="it lives only in THIS browser (localStorage) — the copy JSON button is the backup"
-			confirmLabel="Delete theme"
-			onConfirm={deleted}
-			onClose={() => (deleteTarget = null)}
-		/>
-	{/if}
-</section>
+				{#each families as f (f.family)}
+					{@const group = allThemes.filter((t) => t.family === f.family)}
+					{#if group.length}
+						<div class="flex flex-col gap-2">
+							<div>
+								<p class={label}>
+									{f.title} · {group.length}
+									{group.length === 1 ? 'theme' : 'themes'}
+								</p>
+								{#if f.hint}
+									<p class="text-[11px] leading-4 text-muted-foreground">{f.hint}</p>
+								{/if}
+							</div>
+							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+								{#each group as t (t.id)}
+									{@render themeCard(t)}
+								{/each}
+							</div>
+						</div>
+					{/if}
+				{/each}
+			</div>
+		</SectionCard>
+	</div>
+</div>
+
+{#if importOpen}
+	<ThemeImportDialog onImported={imported} onClose={() => (importOpen = false)} />
+{/if}
+{#if renameTarget}
+	<ThemeRenameDialog
+		current={renameTarget.name}
+		onSave={renamed}
+		onClose={() => (renameTarget = null)}
+	/>
+{/if}
+{#if deleteTarget}
+	<Confirm
+		heading={'Delete the theme "' + deleteTarget.name + '"?'}
+		description="it lives only in THIS browser (localStorage) — the copy JSON button is the backup"
+		confirmLabel="Delete theme"
+		onConfirm={deleted}
+		onClose={() => (deleteTarget = null)}
+	/>
+{/if}
