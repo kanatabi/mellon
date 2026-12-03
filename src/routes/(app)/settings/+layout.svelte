@@ -1,16 +1,22 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { KeyRound, Keyboard, Palette, ShieldCheck, UserRound, Users } from 'lucide-svelte';
+	import { ArrowLeft, ChevronRight } from 'lucide-svelte';
 	import { page } from '$app/state';
+	import {
+		SETTINGS_GROUPS,
+		visibleSettingsSections,
+		type SettingsSection
+	} from '#lib/settings-nav.ts';
 
 	/**
-	 * The settings master/detail shell (2026-11-23): a section nav + slot —
-	 * the ONE extendable settings shape (a new section = a child route +
-	 * one nav entry; no existing file changes). The nav is the shell's own
-	 * left-nav grammar, miniaturized: sticky column on lg, a horizontal
-	 * chip row on mobile; the active row rides the brand tint. `USERS`
-	 * LEAVES the section (it is /admin/users, its own route) — separated
-	 * by a hairline, arrowed, admin-only.
+	 * The settings shell (2026-11-23, restyled to the fidelity frames):
+	 * a grouped section nav + slot on desktop, a plain slot on phones — the
+	 * phone index at `/settings` is the directory, so a sub-page opens with a
+	 * back row instead of a second nav. The nav is the ONE directory
+	 * (`#lib/settings-nav.ts`); the index renders the same list as rows.
+	 *
+	 * Users is a SEPARATE surface (/admin/users) — the last row, arrowed,
+	 * and only for principals who can open it.
 	 */
 	interface Props {
 		children: Snippet;
@@ -18,58 +24,81 @@
 
 	let { children }: Props = $props();
 
-	interface Section {
-		href: string;
-		label: string;
-		icon: typeof Palette;
+	const held = (scope: string) => page.data?.principal?.scopes?.includes(scope) ?? false;
+	const sections = $derived(visibleSettingsSections(held));
+	// The directory IS the nav; the theme editor owns its own back arrow and
+	// a full-width canvas — neither draws the section nav beside them.
+	const plain = $derived(
+		page.url.pathname === '/settings' || page.url.pathname.startsWith('/settings/themes/')
+	);
+	const grouped = $derived(
+		SETTINGS_GROUPS.map((group) => ({
+			...group,
+			sections: sections.filter((s) => s.group === group.group && s.href !== '/admin/users')
+		})).filter((group) => group.sections.length)
+	);
+	const users = $derived(sections.find((s) => s.href === '/admin/users'));
+
+	function sectionActive(s: SettingsSection): boolean {
+		return page.url.pathname === s.href;
 	}
-	const sections: Section[] = [
-		{ href: '/settings/profile', label: 'Profile', icon: UserRound },
-		{ href: '/settings/appearance', label: 'Appearance', icon: Palette },
-		{ href: '/settings/editor', label: 'Editor', icon: Keyboard },
-		{ href: '/settings/security', label: 'Security', icon: ShieldCheck },
-		{ href: '/settings/scopes', label: 'Scopes', icon: KeyRound }
-	];
-	// the USERS door is the users:manage surface (the RBAC spine): the nav
-	// renders lumen's truth as affordance — lumen enforces regardless
-	const admin = $derived(page.data.principal?.scopes?.includes('users:manage') ?? false);
 </script>
 
-<div class="flex flex-col gap-4 lg:flex-row lg:items-start">
-	<nav
-		class="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-4 lg:w-52 lg:shrink-0 lg:flex-col lg:gap-1 lg:pb-0"
-		aria-label="Settings sections"
+{#if !plain}
+	<a
+		href="/settings"
+		class="mb-3 -ml-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-foreground transition-colors hover:text-brand lg:hidden"
 	>
-		{#each sections as s (s.href)}
-			{@const Icon = s.icon}
-			{@const active = page.url.pathname === s.href}
-			<a
-				href={s.href}
-				aria-current={active ? 'page' : undefined}
-				class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors {active
-					? 'bg-accent font-medium text-foreground'
-					: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
-			>
-				<Icon class="size-4 {active ? 'text-brand' : 'text-muted-foreground'}" aria-hidden="true" />
-				{s.label}
-			</a>
-		{/each}
-		{#if admin}
-			<span class="hidden lg:mx-1 lg:block lg:border-t lg:border-border" aria-hidden="true"></span>
-			<a
-				href="/admin/users"
-				class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-			>
-				<Users class="size-4" aria-hidden="true" />
-				Users
-				<span class="ml-auto text-xs" aria-hidden="true">→</span>
-			</a>
-		{/if}
-	</nav>
+		<ArrowLeft class="size-4" aria-hidden="true" />
+		Settings
+	</a>
+{/if}
+
+<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+	{#if !plain}
+		<nav
+			class="hidden shrink-0 flex-col gap-0.5 rounded-lg border border-border bg-card p-2 lg:sticky lg:top-4 lg:flex lg:w-56"
+			aria-label="Settings sections"
+		>
+			{#each grouped as group (group.group)}
+				<p
+					class="px-2.5 pt-2 pb-1 text-[10px] leading-4 font-medium tracking-widest text-muted-foreground uppercase"
+				>
+					{group.label}
+				</p>
+				{#each group.sections as s (s.href)}
+					{@const Icon = s.icon}
+					{@const active = sectionActive(s)}
+					<a
+						href={s.href}
+						aria-current={active ? 'page' : undefined}
+						class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors {active
+							? 'bg-accent font-medium text-foreground'
+							: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
+					>
+						<Icon
+							class="size-4 {active ? 'text-brand' : 'text-muted-foreground'}"
+							aria-hidden="true"
+						/>
+						{s.label}
+					</a>
+				{/each}
+			{/each}
+			{#if users}
+				{@const Icon = users.icon}
+				<span class="mx-2 my-1 border-t border-border" aria-hidden="true"></span>
+				<a
+					href={users.href}
+					class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+				>
+					<Icon class="size-4" aria-hidden="true" />
+					{users.label}
+					<ChevronRight class="ml-auto size-3.5 text-muted-foreground/60" aria-hidden="true" />
+				</a>
+			{/if}
+		</nav>
+	{/if}
 	<div class="flex min-w-0 flex-1 flex-col gap-4">
 		{@render children()}
-		<p class="text-xs leading-relaxed text-muted-foreground/70">
-			session length is set by lumen — today a 12h TTL, re-minted on every login
-		</p>
 	</div>
 </div>

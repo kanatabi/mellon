@@ -1,11 +1,19 @@
 import { fail } from '@sveltejs/kit';
 import { AdminApiError, createApi } from '#lib/api/index.ts';
 import { requireAuthed, SESSION_COOKIE } from '#lib/session.ts';
+import type { CatalogEntry } from '#lib/api/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies, url }) => {
 	requireAuthed(cookies.get(SESSION_COOKIE), url);
-	return { profile: await createApi(cookies.get(SESSION_COOKIE) ?? '').profile() };
+	const api = createApi(cookies.get(SESSION_COOKIE) ?? '');
+	const profile = await api.profile();
+	// The Access card names each scope's job. The catalog is a users:manage
+	// read; non-admins keep the bare scope names rather than a 403 round-trip.
+	const catalog: CatalogEntry[] = profile.scopes.includes('users:manage')
+		? await api.listScopes().catch(() => [])
+		: [];
+	return { profile, catalog };
 };
 
 export const actions: Actions = {
