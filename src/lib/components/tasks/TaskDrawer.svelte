@@ -519,6 +519,8 @@
 		</Sheet.Header>
 
 		{#if !drawerBottom.current && !loading && !loadError && detail && task}
+			<!-- 40px tabs with the 2px underline already in the box (no shift):
+			     the invisible touch-target overlay keeps the 44px hit frame. -->
 			<div
 				role="tablist"
 				aria-label="Task detail sections"
@@ -534,7 +536,7 @@
 						tabindex={tab === item.id ? 0 : -1}
 						onclick={() => selectTab(item.id, false)}
 						onkeydown={(e) => onTabKey(e, index)}
-						class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 {tab ===
+						class="touch-target -mb-px inline-flex h-10 items-center border-b-2 px-1 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 {tab ===
 						item.id
 							? 'border-foreground font-medium text-foreground'
 							: 'border-transparent text-muted-foreground hover:text-foreground'}"

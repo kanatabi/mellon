@@ -49,8 +49,22 @@ const project = {
 	openCount: 2
 };
 
+// A second, longer shelf label: the phone strip must show it whole (the QA
+// report's clipped "Pers…" chips) instead of shrinking the label box.
+const personal = {
+	id: 'p-personal',
+	name: 'Personal',
+	role: 'admin' as const,
+	creatorId: 'u-probe',
+	completedAt: null,
+	createdAt: dayIso(-12),
+	updatedAt: dayIso(-2),
+	taskCount: 4,
+	openCount: 1
+};
+
 const workspace: TaskWorkspace = {
-	projects: [project],
+	projects: [project, personal],
 	tasks: [
 		makeTask({
 			id: 't-over',
@@ -94,6 +108,9 @@ vi.mock('#lib/api/client.ts', () => {
 });
 
 const originalMatchMedia = window.matchMedia;
+
+/** Class-list tokens (variant-prefixed classes count as distinct tokens). */
+const classTokens = (el: Element): string[] => el.className.split(/\s+/).filter(Boolean);
 
 /** happy-dom ignores CSS breakpoints; the JS-driven MediaQuery reads this. */
 function setViewport(width: number) {
@@ -251,7 +268,7 @@ describe('the Tasks desk', () => {
 		expect(rail.classList.contains('lg:h-fit')).toBe(false);
 		const all = screen.getByRole('button', { name: /All projects/ });
 		expect(all.classList.contains('lg:flex-none')).toBe(true);
-		expect(all.classList.contains('flex-1')).toBe(true);
+		expect(all.classList.contains('lg:w-full')).toBe(true);
 		const footnote = screen.getByText(/projects are the privacy boundary/);
 		expect(footnote.classList.contains('mt-auto')).toBe(true);
 	});
@@ -298,5 +315,120 @@ describe('the Tasks desk', () => {
 			expect(span.classList.contains('text-[10px]')).toBe(true);
 			expect(span.classList.contains('leading-none')).toBe(true);
 		}
+	});
+
+	it('desktop: the project row action stays inside the card content width', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		const rail = screen.getByRole('group', { name: 'Filter by project' });
+		// The card never clips the rows (the QA overflow report).
+		expect(classTokens(rail)).toContain('lg:overflow-visible');
+
+		const chip = screen.getAllByRole('button', { name: /^Family/ })[0];
+		const row = chip.parentElement as HTMLElement;
+		// The row shares the width with the 28px settings door: it fills the
+		// leftover space (lg:flex-1) instead of claiming 100% (lg:w-full).
+		expect(classTokens(row)).toContain('lg:w-full');
+		expect(classTokens(row)).toContain('lg:min-w-0');
+		expect(classTokens(row)).toContain('items-center');
+		expect(classTokens(chip)).toContain('lg:flex-1');
+		expect(classTokens(chip)).toContain('lg:min-w-0');
+		expect(classTokens(chip)).not.toContain('lg:w-full');
+
+		const door = within(row).getByRole('button', { name: 'Project settings for Family' });
+		// The door is a sibling INSIDE the row, not an overlay drifting out.
+		expect(door.parentElement).toBe(row);
+		expect(classTokens(door)).toContain('shrink-0');
+		expect(classTokens(door)).toContain('lg:size-7');
+		expect(classTokens(door)).not.toContain('absolute');
+	});
+
+	it('phone 390: project chips keep their full labels and a 44px hit frame', async () => {
+		setViewport(390);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'My day' });
+		const strip = screen.getByRole('group', { name: 'Filter by project' });
+		// A sideways-scrolling strip, not a shrink-to-fit row.
+		expect(classTokens(strip)).toContain('overflow-x-auto');
+		// The scrollport is 36px chip + 4px + 4px, so the 44px hit frame is
+		// not clipped by the strip's overflow.
+		expect(classTokens(strip)).toContain('py-1');
+
+		const family = screen.getAllByRole('button', { name: /^Family/ })[0];
+		const personal = screen.getByRole('button', { name: /^Personal/ });
+		for (const chip of [family, personal]) {
+			// Content-sized chips: no basis-0/grow (that collapsed "Personal"
+			// into "Pers…"), the 36px chip box, and the invisible 44px hit.
+			expect(classTokens(chip)).toContain('shrink-0');
+			expect(classTokens(chip)).toContain('max-lg:h-9');
+			expect(classTokens(chip)).toContain('max-lg:touch-target');
+			expect(classTokens(chip)).not.toContain('flex-1');
+			expect(classTokens(chip)).not.toContain('w-full');
+		}
+		// The full label (and its count) is inside the chip.
+		expect(personal.textContent).toContain('Personal');
+		expect(personal.textContent).toContain('1/4');
+		expect(classTokens(personal.parentElement as HTMLElement)).toContain('shrink-0');
+
+		// The label box takes its intrinsic width on phones (the desktop
+		// ellipsis box is `lg:`-scoped), so the text is never squeezed.
+		const label = personal.querySelector('span.block.truncate') as HTMLElement;
+		expect(label.textContent).toBe('Personal');
+		expect(classTokens(label)).not.toContain('flex-1');
+		expect(classTokens(label.parentElement as HTMLElement)).not.toContain('flex-1');
+		expect(classTokens(label.parentElement as HTMLElement)).toContain('lg:flex-1');
+
+		const door = screen.getByRole('button', { name: 'Project settings for Personal' });
+		expect(classTokens(door)).toContain('size-9');
+		expect(classTokens(door)).toContain('max-lg:touch-target');
+	});
+
+	it('desktop: My day / Upcoming / All are 40px tabs with a 44px hit frame', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		const tabs = ['My day', 'Upcoming', 'All'].map((name) => screen.getByRole('button', { name }));
+		for (const tab of tabs) {
+			const tokens = classTokens(tab);
+			expect(tokens).toContain('h-10'); // 40px visible
+			expect(tokens).toContain('inline-flex');
+			expect(tokens).toContain('items-center');
+			expect(tokens).toContain('px-1'); // one padding rhythm on every tab
+			expect(tokens).toContain('border-b-2'); // reserved in BOTH states
+			expect(tokens).toContain('touch-target'); // 44px invisible hit frame
+			expect(tokens).not.toContain('pt-1'); // the old 32px box
+			expect(tokens).not.toContain('pb-2');
+		}
+		// Active ink underline vs transparent track: same box, no layout shift.
+		expect(classTokens(tabs[0])).toContain('border-foreground');
+		expect(classTokens(tabs[0])).toContain('font-medium');
+		expect(classTokens(tabs[2])).toContain('border-transparent');
+	});
+
+	it('desktop: the drawer tabs keep the same 40/44 tab anatomy', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Publish the November post' }));
+		const drawer = await screen.findByRole('dialog');
+		await waitFor(() => expect(within(drawer).getAllByRole('tab')).toHaveLength(4));
+
+		const drawerTabs = within(drawer).getAllByRole('tab');
+		for (const tab of drawerTabs) {
+			const tokens = classTokens(tab);
+			for (const token of ['h-10', 'inline-flex', 'items-center', 'px-1', 'border-b-2']) {
+				expect(tokens).toContain(token);
+			}
+			expect(tokens).toContain('touch-target');
+			expect(tokens).not.toContain('pt-1');
+			expect(tokens).not.toContain('pb-2');
+		}
+		expect(classTokens(drawerTabs[0])).toContain('border-foreground');
+		expect(classTokens(drawerTabs[3])).toContain('border-transparent');
 	});
 });

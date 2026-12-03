@@ -494,13 +494,13 @@
 				<div
 					class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border"
 				>
-					<div class="flex items-center gap-4" role="group" aria-label="Task view">
+					<div class="flex items-center gap-4 self-end" role="group" aria-label="Task view">
 						{#each VIEWS as option (option.id)}
 							<button
 								type="button"
 								onclick={() => (view = option.id)}
 								aria-pressed={view === option.id}
-								class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {view ===
+								class="touch-target -mb-px inline-flex h-10 items-center border-b-2 px-1 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {view ===
 								option.id
 									? 'border-foreground font-medium text-foreground'
 									: 'border-transparent text-muted-foreground hover:text-foreground'}"
