@@ -51,7 +51,11 @@ export const CARD_PAD_PX = 16;
 export const CARD_HEADER_PX = 22;
 export const CARD_GAP_PX = 10;
 
-/** The body viewport a card of this span gives its widget. */
+/** The body viewport a card of this span gives its widget. NOTE: the
+ *  Needs-you default (4 rows) fills it with three 44px rows + the badge
+ *  (148 of 158px), so a two-signal desktop keeps one reserved row of
+ *  slack (LOW, deliberate — the 3-row span would clip). Stacked phone
+ *  entries are `height: auto`, so they hug their rows instead. */
 export function cardBodyHeightPx(rowSpan: number): number {
 	const height =
 		spanHeightPx(rowSpan) - 2 * (CARD_BORDER_PX + CARD_PAD_PX) - CARD_HEADER_PX - CARD_GAP_PX;
