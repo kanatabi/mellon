@@ -7,6 +7,12 @@
  * legacy cookie values (`light` / `dark`) resolve as the portal theme, so an
  * existing browser upgrades without a flash.
  *
+ * THREE preferences since the frame polish round (2026-12-03): light, dark,
+ * and `system` (follow `prefers-color-scheme`). The cookie stores the
+ * PREFERENCE (`portal-system`); `data-mode` always carries the RESOLVED
+ * light|dark the CSS keys on — the pre-paint script resolves system before
+ * first paint, and a matchMedia listener re-resolves post-hydration.
+ *
  * earendil keeps its own two-value theme cookie on its own domain — this
  * contract is mellon's, shaped so new theme ids extend the allowlist without
  * touching the mode machinery. The mode half is what the `dark:` custom
@@ -14,6 +20,8 @@
  * theme must ship both modes (owner scoping call).
  */
 export type ThemeMode = 'light' | 'dark';
+/** What the user picks: a concrete mode, or follow the OS. */
+export type ThemePreference = ThemeMode | 'system';
 
 /** The allowlist — builtin ids the resolver accepts. The registry
  *  (theme-registry.ts) gives each id its name/preview; the palette test
@@ -25,10 +33,10 @@ export type BuiltinThemeId = (typeof THEME_IDS)[number];
 export type ThemeId = BuiltinThemeId | `custom-${string}` | `anp-${string}`;
 export interface ThemePair {
 	theme: ThemeId;
-	mode: ThemeMode;
+	mode: ThemePreference;
 }
 
-const MODES: readonly ThemeMode[] = ['light', 'dark'];
+const MODES: readonly ThemePreference[] = ['light', 'dark', 'system'];
 const CUSTOM_ID_RE = /^(?:custom|anp)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function resolveThemePair(cookieValue: string | undefined): ThemePair {
@@ -38,15 +46,15 @@ export function resolveThemePair(cookieValue: string | undefined): ThemePair {
 	if (v === 'light' || v === 'portal-light') return { theme: 'portal', mode: 'light' };
 	const [id] = v.split('-');
 	const mode = v.slice(v.lastIndexOf('-') + 1); // customs may carry dashes: the mode is ALWAYS the last segment
-	if (MODES.includes(mode as ThemeMode)) {
+	if (MODES.includes(mode as ThemePreference)) {
 		if ((THEME_IDS as readonly string[]).includes(id))
-			return { theme: id as BuiltinThemeId, mode: mode as ThemeMode };
+			return { theme: id as BuiltinThemeId, mode: mode as ThemePreference };
 		// the prefixed namespaces (custom bodies in localStorage, the
 		// generated anp- set) ride a SHAPE check on the theme-id PORTION —
 		// the mode is always the last dash segment, the id may carry dashes
 		const themePart = v.slice(0, v.lastIndexOf('-'));
 		if (CUSTOM_ID_RE.test(themePart))
-			return { theme: themePart as ThemeId, mode: mode as ThemeMode };
+			return { theme: themePart as ThemeId, mode: mode as ThemePreference };
 	}
 	return { theme: 'portal', mode: 'light' };
 }

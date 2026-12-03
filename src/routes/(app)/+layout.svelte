@@ -106,7 +106,7 @@
 		stateToggle({
 			id: 'toggle.theme',
 			title: 'Toggle mode',
-			on: themeState.mode === 'dark',
+			on: themeState.resolvedMode === 'dark',
 			onHint: 'dark',
 			offHint: 'light',
 			run: () => toggleMode()

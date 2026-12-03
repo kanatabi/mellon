@@ -4,8 +4,9 @@
 	// User menu): an identity pill in the top bar opens the frame's menu —
 	// the identity head, the three account rows, the Appearance block that
 	// acts in place, and the destructive sign-out. No fake plan/billing/
-	// switch-account rows; no invented role chip (the wire has scopes, not
-	// a role). DropdownMenu keeps Esc, roving focus, typeahead and
+	// switch-account rows. The ADMIN chip is SCOPE-DERIVED (`users:manage`),
+	// never an invented role; the full scope list stays the identity
+	// tooltip. DropdownMenu keeps Esc, roving focus, typeahead and
 	// focus-return-to-trigger.
 	import { ChevronDown, LogOut, Settings, Shield, User } from 'lucide-svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -24,6 +25,9 @@
 	const displayName = $derived(principal.name || principal.username);
 	const initial = $derived(displayName.slice(0, 1).toUpperCase());
 	const scopeTitle = $derived(principal.scopes.join(' · '));
+	// The frame's ADMIN chip marks the admin DOOR the principal actually
+	// holds — lumen grants `users:manage`, not a role. No scope, no chip.
+	const isAdmin = $derived(principal.scopes.includes('users:manage'));
 	// The frame's "Portal" caption is the ACTIVE THEME's name — real state,
 	// the same summary the More sheet renders.
 	const currentThemeName = $derived(
@@ -72,9 +76,19 @@
 			>
 				{initial}
 			</span>
-			<span class="min-w-0" title={scopeTitle}>
-				<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
-					{displayName}
+			<span class="min-w-0 flex-1" title={scopeTitle}>
+				<span class="flex min-w-0 items-center gap-1.5">
+					<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
+						{displayName}
+					</span>
+					{#if isAdmin}
+						<span
+							data-slot="admin-chip"
+							class="shrink-0 rounded-sm bg-brand/15 px-1 py-px font-mono text-[8px] leading-3 font-semibold tracking-[0.08em] text-brand uppercase"
+						>
+							ADMIN
+						</span>
+					{/if}
 				</span>
 				<span class="block truncate font-mono text-[10px] leading-4 text-muted-foreground">
 					@{principal.username}

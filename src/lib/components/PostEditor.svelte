@@ -543,6 +543,7 @@ flowchart LR
 		// the palette flip (mode, and the theme id once themes multiply) is
 		// what re-colors mermaid's output — re-diagram from the surviving sources
 		void themeState.mode;
+		void themeState.resolvedMode;
 		void themeState.theme;
 		if (!previewEl || !previewLive || !html) return;
 		const el = previewEl;

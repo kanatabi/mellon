@@ -1,9 +1,12 @@
-// The account menu (frame 01 User menu): the identity head, the three
-// account rows, the in-place Appearance block, and the destructive
-// sign-out — with the scope list as a tooltip and no invented rows.
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+// The account menu (frame 01 User menu): the identity head with the
+// scope-derived ADMIN chip, the three account rows, the in-place Appearance
+// block with Light / Dark / System, and the destructive sign-out — with the
+// scope list as a tooltip and no invented rows.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { beforeEach, describe, expect, it } from 'vitest';
 import UserMenu from './UserMenu.svelte';
+import { setTheme, themeState } from '#lib/theme-state.svelte.ts';
 import type { Principal } from '#lib/api/types.ts';
 
 const principal: Principal = {
@@ -16,9 +19,13 @@ const principal: Principal = {
 	email: 'gofar@example.id'
 };
 
-async function open() {
-	render(UserMenu, { principal });
-	const trigger = screen.getByRole('button', { name: 'Account menu for gofar' });
+beforeEach(() => {
+	setTheme('portal', 'light');
+});
+
+async function open(who: Principal = principal) {
+	render(UserMenu, { principal: who });
+	const trigger = screen.getByRole('button', { name: `Account menu for ${who.username}` });
 	await fireEvent.click(trigger);
 	await waitFor(() =>
 		expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeTruthy()
@@ -48,8 +55,20 @@ describe('the account menu', () => {
 		const card = menu.querySelector('[data-slot="account-card"]') as HTMLElement;
 		// The scope list is a tooltip on the name block inside the head.
 		expect(card.querySelector('[title]')?.getAttribute('title')).toContain('content:manage');
-		// No invented role chip: the wire has scopes, not a role.
-		expect(menu.textContent).not.toContain('ADMIN');
+	});
+
+	it('marks users:manage with the frame ADMIN chip', async () => {
+		await open();
+		const chip = document.querySelector('[data-slot="admin-chip"]');
+		expect(chip?.textContent?.trim()).toBe('ADMIN');
+	});
+
+	it('shows no ADMIN chip without users:manage — no invented role', async () => {
+		await open({ ...principal, scopes: ['content:manage'] });
+		expect(document.querySelector('[data-slot="admin-chip"]')).toBeNull();
+		expect(document.querySelector('[data-slot="account-card"]')?.textContent).not.toContain(
+			'ADMIN'
+		);
 	});
 
 	it('the Appearance block acts in place: theme name + the mode segmented', async () => {
@@ -59,6 +78,20 @@ describe('the account menu', () => {
 		// The caption is the active theme's real name, not a static label.
 		expect(block.querySelector('[role="radiogroup"][aria-label="Mode"]')).toBeTruthy();
 		expect(block.textContent).toMatch(/Portal|Dark|Light|Mono/);
+	});
+
+	it('offers System beside Light and Dark, and persists the preference', async () => {
+		await open();
+		const block = document.querySelector('[data-slot="account-appearance"]') as HTMLElement;
+		const system = within(block).getByRole('radio', { name: 'System' });
+		expect(system.getAttribute('aria-checked')).toBe('false');
+
+		await fireEvent.click(system);
+		await tick();
+
+		expect(themeState.mode).toBe('system');
+		expect(system.getAttribute('aria-checked')).toBe('true');
+		expect(document.cookie).toContain('theme=portal-system');
 	});
 
 	it('sign out is the destructive row on the real logout form', async () => {
@@ -76,6 +109,7 @@ describe('the account menu', () => {
 		await waitFor(() =>
 			expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull()
 		);
+		// The content is gone; the trigger holds focus again.
 		expect(document.activeElement).toBe(trigger);
 	});
 });
