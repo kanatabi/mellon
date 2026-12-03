@@ -79,7 +79,7 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain("effectiveView !== 'settings'");
 		expect(source).toContain('!selected.permissions.workspaceManage');
 		expect(source).not.toContain('<select');
-		expect(source).toContain('<WorkspaceSheet');
+		expect(source).toContain('<WorkspacePicker');
 		expect(source).toContain('<FinanceTabs');
 		expect(source).toContain('<CreateWorkspaceSheet');
 		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
@@ -133,11 +133,10 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('expandLine(lineID)');
 	});
 
-	it('uses ghost auto-width MoneyInputs for budget money fields', () => {
+	it('uses bounded cell MoneyInputs for budget money fields', () => {
 		expect(source).toContain("import MoneyInput from '#lib/components/finance/MoneyInput.svelte'");
-		expect(source).toContain('variant="ghost"');
-		expect(source).toContain('autoWidth');
-		expect(source).toContain('minWidth={80}');
+		expect(source).toContain('variant="cell"');
+		expect(source).toContain('class="w-full"');
 		expect(source).toContain('bind:value={lineAmounts[line.id]}');
 		expect(source).toContain('bind:value={subItemAmounts[sub.id]}');
 		expect(source).toContain('bind:value={subItemAmount}');
@@ -184,13 +183,13 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
 	});
 
-	it('puts the workspace chip in the header and opens the existing sheet', () => {
-		expect(source).toContain('aria-label={`Workspace: ${selected.name}`}');
-		expect(source).toContain('aria-haspopup="dialog"');
-		expect(source).toContain('aria-expanded={workspaceSheetOpen}');
-		expect(source).toContain('onclick={() => (workspaceSheetOpen = true)}');
-		expect(source).toContain('workspaceInitial(selected.name)');
-		expect(source).toContain('<WorkspaceSheet');
+	it('puts the workspace picker in the header, desktop popover and phone sheet in one door', () => {
+		expect(source).toContain('<WorkspacePicker');
+		expect(source).toContain('workspaces={data.workspaces}');
+		expect(source).toContain('currentId={selectedId}');
+		expect(source).toContain('onSelect={(id) => (selectedId = id)}');
+		expect(source).toContain("onSettings={() => setView('settings')}");
+		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
 	});
 
 	it('loads the current month independently of the active view', () => {

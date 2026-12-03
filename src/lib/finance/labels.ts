@@ -21,7 +21,7 @@ export function accountTypeLabel(type: FinanceAccountType): string {
 }
 
 export const COPY_MODE_LABELS: Record<FinanceCopyMode, string> = {
-	none: 'No copy',
+	none: 'Start clean',
 	all: 'Copy all',
 	recurring_only: 'Recurring only'
 };

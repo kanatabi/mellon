@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Plus, X } from 'lucide-svelte';
+	import { Archive, Plus, Trash2, X } from 'lucide-svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -84,8 +84,6 @@
 		{ value: 'recurring_only', label: COPY_MODE_LABELS.recurring_only }
 	] satisfies { value: FinanceCopyMode; label: string }[];
 
-	const format = (minor: number) => new Intl.NumberFormat('id-ID').format(minor);
-
 	function today() {
 		try {
 			return new Intl.DateTimeFormat('en-CA', { timeZone: workspace.timezone }).format(new Date());
@@ -94,8 +92,23 @@
 		}
 	}
 
+	function monthLabel(date: string | null | undefined): string | null {
+		if (!date) return null;
+		const [year, month] = date.split('-').map(Number);
+		if (!year || !month) return null;
+		return new Intl.DateTimeFormat('en', {
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		}).format(new Date(Date.UTC(year, month - 1, 1)));
+	}
+
 	function normalizedIncome(value: number) {
 		return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+	}
+
+	function dotColor(color: string): string {
+		return /^(#|rgb|hsl|oklch|var\()/.test(color.trim()) ? color : 'var(--brand)';
 	}
 
 	// ---- plan fields (shared by both modes) ----
@@ -105,8 +118,8 @@
 	let startsOn = $state('');
 	let endsOn = $state('');
 	let copyMode = $state<FinanceCopyMode>('none');
-	/** Kept as text so the field can be blank (the wire wants 0 to clear). */
-	let targetAmount = $state('');
+	/** null means "no target" (the wire's 0-clears distinction). */
+	let targetValue = $state<number | null>(null);
 	let targetDate = $state('');
 	let planVersion = $state(1);
 	let savingPlan = $state(false);
@@ -142,26 +155,9 @@
 	let incomeKey = '';
 	let closeGuard = false;
 
-	const targetMinorDraft = $derived.by(() => {
-		const raw = targetAmount.trim();
-		if (raw === '') return null;
-		const value = Number(raw);
-		return Number.isSafeInteger(value) ? value : null;
-	});
-
-	const targetPreview = $derived.by(() => {
-		const raw = targetAmount.trim();
-		if (raw === '' || !/^\d+$/.test(raw)) return null;
-		const value = Number(raw);
-		return Number.isSafeInteger(value) ? `${format(value)} ${currency}` : null;
-	});
-
 	const targetDirty = $derived.by(() => {
 		if (!plan) return false;
-		const raw = targetAmount.trim();
-		if (raw === '') return (plan.targetMinor ?? 0) !== 0;
-		if (targetMinorDraft === null) return true;
-		return targetMinorDraft !== (plan.targetMinor ?? 0);
+		return (targetValue ?? 0) !== (plan.targetMinor ?? 0);
 	});
 
 	const planDirty = $derived(
@@ -190,7 +186,7 @@
 		startsOn = plan?.startsOn ?? today();
 		endsOn = plan?.endsOn ?? '';
 		copyMode = plan?.budgetCopyMode ?? 'none';
-		targetAmount = plan?.targetMinor == null ? '' : String(plan.targetMinor);
+		targetValue = plan?.targetMinor ?? null;
 		targetDate = plan?.targetDate ?? '';
 		planVersion = plan?.version ?? 1;
 		formError = null;
@@ -263,26 +259,16 @@
 	function applyPlan(fresh: FinancePlan) {
 		nameDraft = fresh.name;
 		copyMode = fresh.budgetCopyMode;
-		targetAmount = fresh.targetMinor == null ? '' : String(fresh.targetMinor);
+		targetValue = fresh.targetMinor ?? null;
 		targetDate = fresh.targetDate ?? '';
 		planVersion = fresh.version;
 	}
 
-	function readTarget(): { minor: number | null; date: string; error: string | null } {
-		const raw = targetAmount.trim();
-		if (raw === '') return { minor: null, date: targetDate.trim(), error: null };
-		if (!/^\d+$/.test(raw)) {
-			return {
-				minor: null,
-				date: targetDate.trim(),
-				error: 'Target amount must be a whole number of minor units, or blank.'
-			};
-		}
-		const value = Number(raw);
-		if (!Number.isSafeInteger(value)) {
-			return { minor: null, date: targetDate.trim(), error: 'Target amount is too large.' };
-		}
-		return { minor: value, date: targetDate.trim(), error: null };
+	function readTarget(): { minor: number | null; date: string } {
+		const raw = targetValue;
+		const minor =
+			raw === null || !Number.isFinite(raw) ? null : Math.max(0, Math.trunc(raw as number));
+		return { minor: minor === 0 ? null : minor, date: targetDate.trim() };
 	}
 
 	async function submitPlan() {
@@ -306,16 +292,13 @@
 			return;
 		}
 		const target = readTarget();
-		if (target.error) {
-			formError = target.error;
-			return;
-		}
 		const input: FinancePlanCreate = {
 			name: trimmed,
 			scheduleType,
 			startsOn,
 			budgetCopyMode: copyMode,
-			...(scheduleType === 'recurring' ? { recurrence } : { endsOn }),
+			...(scheduleType === 'recurring' ? { recurrence } : {}),
+			...(endsOn ? { endsOn } : {}),
 			...(target.minor !== null ? { targetMinor: target.minor } : {}),
 			...(target.date !== '' ? { targetDate: target.date } : {})
 		};
@@ -340,10 +323,6 @@
 			return;
 		}
 		const target = readTarget();
-		if (target.error) {
-			formError = target.error;
-			return;
-		}
 		// FinancePlanPatch: 0 clears the amount and '' clears the date; null
 		// would mean "leave unchanged", so the clear values are explicit.
 		const patch: FinancePlanPatch = {
@@ -565,33 +544,44 @@
 >
 	<Dialog.Content
 		showCloseButton={false}
-		class="max-h-[85vh] gap-0 overflow-y-auto rounded-lg p-0 sm:max-w-2xl"
+		class="max-h-[85vh] gap-0 overflow-y-auto rounded-lg p-0 sm:max-w-[640px]"
 	>
-		<div
-			class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-popover/95 px-5 py-4 backdrop-blur"
-		>
-			<Dialog.Header class="gap-1.5">
+		<div class="flex items-start justify-between gap-3 px-5 pt-5 pb-4">
+			<Dialog.Header class="gap-1">
 				<Dialog.Title class="text-xl font-semibold tracking-tight">
 					{editing ? 'Plan settings' : 'New plan'}
 				</Dialog.Title>
-				<Dialog.Description class="text-xs leading-relaxed text-muted-foreground">
+				<Dialog.Description class="text-[11px] leading-relaxed text-muted-foreground">
 					{editing
-						? `${plan?.name ?? 'Plan'} · ${period ? `${period.startsOn} → ${period.endsOn}` : 'no period selected'}`
+						? `${plan?.name ?? 'Plan'} · ${monthLabel(period?.startsOn) ?? 'no period selected'}`
 						: 'A period, a schedule, and the lines inside it.'}
 				</Dialog.Description>
 			</Dialog.Header>
-			<Dialog.Close
-				class="grid size-9 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-			>
-				<X class="size-4" aria-hidden="true" />
-				<span class="sr-only">Close</span>
-			</Dialog.Close>
+			<div class="flex shrink-0 items-center gap-0.5">
+				{#if editing && canWrite}
+					<button
+						type="button"
+						class="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+						aria-label="Archive plan"
+						title="Archive plan"
+						onclick={() => (planArchiveOpen = true)}
+					>
+						<Archive size={15} aria-hidden="true" />
+					</button>
+				{/if}
+				<Dialog.Close
+					class="grid size-8 place-items-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+				>
+					<X class="size-4" aria-hidden="true" />
+					<span class="sr-only">Close</span>
+				</Dialog.Close>
+			</div>
 		</div>
 
-		<div class="flex flex-col gap-5 px-5 py-4">
+		<div class="flex flex-col px-5 pb-4">
 			{#if !canWrite}
 				<p
-					class="rounded-lg border border-border bg-background px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+					class="mb-4 rounded-lg border border-border bg-background px-3 py-2 text-xs leading-relaxed text-muted-foreground"
 				>
 					Your scopes make this plan read-only. Ask a workspace admin for
 					<code class="font-mono">finance:plan.write</code>.
@@ -620,8 +610,8 @@
 				</label>
 
 				{#if editing}
-					<div class="grid gap-3 sm:grid-cols-2">
-						<div class="flex flex-col gap-1.5">
+					<div class="grid gap-3 sm:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]">
+						<div class="flex min-w-0 flex-col gap-1.5">
 							<span class={labelClass}>Copy mode</span>
 							<Select.Root
 								type="single"
@@ -642,123 +632,148 @@
 									{/each}
 								</Select.Content>
 							</Select.Root>
+							<span class={hintClass}>recurring lines seed the next period</span>
 						</div>
-						<div class="flex flex-col gap-1.5">
-							<span class={labelClass}>Schedule</span>
-							<p class="flex h-9 items-center font-mono text-[11px] text-muted-foreground">
-								{plan?.scheduleType === 'fixed'
-									? `fixed · ${plan?.startsOn} → ${plan?.endsOn ?? '—'}`
-									: `${plan?.recurrence ?? 'recurring'} · from ${plan?.startsOn}`}
-							</p>
+						<div class="flex min-w-0 flex-col gap-1.5">
+							<span class={labelClass}>Target amount</span>
+							<MoneyInput
+								ariaLabel="Target amount"
+								{currency}
+								placeholder=""
+								nullable
+								bind:value={targetValue}
+								disabled={!canWrite}
+							/>
+							<span class={hintClass}>optional</span>
 						</div>
+						<label class="flex min-w-0 flex-col gap-1.5">
+							<span class={labelClass}>Target date</span>
+							<Input
+								type="date"
+								bind:value={targetDate}
+								class="h-9 font-mono"
+								disabled={!canWrite}
+							/>
+							<span class={hintClass}>{targetDate ? 'goal date' : 'optional'}</span>
+						</label>
 					</div>
 				{:else}
-					<div class="grid gap-3 sm:grid-cols-2">
-						<div class="flex flex-col gap-1.5">
+					<div class="flex flex-col gap-1.5">
+						<div class="flex items-center justify-between gap-2">
 							<span class={labelClass}>Schedule</span>
-							<div
-								role="group"
-								aria-label="Plan schedule"
-								class="inline-flex h-9 items-center gap-0.5 rounded-lg bg-muted p-0.5"
-							>
-								{#each scheduleItems as option (option.value)}
-									<button
-										type="button"
-										aria-pressed={scheduleType === option.value}
-										disabled={!canWrite}
-										class="h-8 rounded-md px-3 text-xs font-medium {scheduleType === option.value
-											? 'bg-card text-foreground shadow-sm'
-											: 'text-muted-foreground hover:text-foreground'}"
-										onclick={() => (scheduleType = option.value)}
-									>
-										{option.label}
-									</button>
-								{/each}
-							</div>
+							<span class={hintClass}>lumen creates the first period</span>
 						</div>
-						{#if scheduleType === 'recurring'}
-							<div class="flex flex-col gap-1.5">
-								<span class={labelClass}>Repeats</span>
-								<Select.Root
-									type="single"
-									items={recurrenceItems}
-									value={recurrence}
+						<div
+							role="group"
+							aria-label="Plan schedule"
+							class="grid h-9 grid-cols-2 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+						>
+							{#each scheduleItems as option (option.value)}
+								<button
+									type="button"
+									aria-pressed={scheduleType === option.value}
 									disabled={!canWrite}
-									onValueChange={(next) => (recurrence = next as FinanceRecurrence)}
+									class="h-8 rounded-md text-xs font-medium transition-colors motion-reduce:transition-none {scheduleType ===
+									option.value
+										? 'bg-card text-foreground shadow-sm'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => (scheduleType = option.value)}
 								>
-									<Select.Trigger
-										aria-label="Recurrence"
-										class="h-9 w-full justify-between rounded-lg"
-									>
-										<Select.Value />
-									</Select.Trigger>
-									<Select.Content>
-										{#each recurrenceItems as option (option.value)}
-											<Select.Item value={option.value} label={option.label} />
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							</div>
-						{:else}
-							<label class="flex flex-col gap-1.5">
-								<span class={labelClass}>Ends on</span>
-								<Input type="date" bind:value={endsOn} class="h-9 font-mono" disabled={!canWrite} />
-							</label>
-						{/if}
+									{option.label}
+								</button>
+							{/each}
+						</div>
 					</div>
 
-					<div class="grid gap-3 sm:grid-cols-2">
-						<label class="flex flex-col gap-1.5">
+					<div class="grid gap-3 sm:grid-cols-3">
+						<div class="flex min-w-0 flex-col gap-1.5">
+							<span class={labelClass}>Recurrence</span>
+							<Select.Root
+								type="single"
+								items={recurrenceItems}
+								value={recurrence}
+								disabled={!canWrite || scheduleType === 'fixed'}
+								onValueChange={(next) => (recurrence = next as FinanceRecurrence)}
+							>
+								<Select.Trigger
+									aria-label="Recurrence"
+									class="h-9 w-full justify-between rounded-lg"
+								>
+									<Select.Value />
+								</Select.Trigger>
+								<Select.Content>
+									{#each recurrenceItems as option (option.value)}
+										<Select.Item value={option.value} label={option.label} />
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</div>
+						<label class="flex min-w-0 flex-col gap-1.5">
 							<span class={labelClass}>Starts on</span>
 							<Input type="date" bind:value={startsOn} class="h-9 font-mono" disabled={!canWrite} />
 						</label>
-						<div class="flex flex-col gap-1.5">
-							<span class={labelClass}>Copy mode</span>
-							<Select.Root
-								type="single"
-								items={copyItems}
-								value={copyMode}
-								disabled={!canWrite}
-								onValueChange={(next) => (copyMode = next as FinanceCopyMode)}
+						<label class="flex min-w-0 flex-col gap-1.5">
+							<span class={labelClass}>Ends on</span>
+							<Input type="date" bind:value={endsOn} class="h-9 font-mono" disabled={!canWrite} />
+						</label>
+					</div>
+
+					<div class="flex flex-col gap-1.5">
+						<span class={labelClass}>Copy mode</span>
+						<Select.Root
+							type="single"
+							items={copyItems}
+							value={copyMode}
+							disabled={!canWrite}
+							onValueChange={(next) => (copyMode = next as FinanceCopyMode)}
+						>
+							<Select.Trigger
+								aria-label="Budget copy mode"
+								class="h-9 w-full justify-between rounded-lg"
 							>
-								<Select.Trigger
-									aria-label="Budget copy mode"
-									class="h-9 w-full justify-between rounded-lg"
-								>
-									<Select.Value />
-								</Select.Trigger>
-								<Select.Content>
-									{#each copyItems as option (option.value)}
-										<Select.Item value={option.value} label={option.label} />
-									{/each}
-								</Select.Content>
-							</Select.Root>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								{#each copyItems as option (option.value)}
+									<Select.Item value={option.value} label={option.label} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+						<span class={hintClass}>copy last period can seed the lines; amounts stay.</span>
+					</div>
+
+					<div class="flex flex-col gap-3 border-t border-border pt-4">
+						<div class="flex items-center justify-between gap-2">
+							<span class={labelClass}>Funding target</span>
+							<span class={hintClass}>optional</span>
 						</div>
+						<div class="grid gap-3 sm:grid-cols-2">
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class={labelClass}>Target amount</span>
+								<MoneyInput
+									ariaLabel="Target amount"
+									{currency}
+									placeholder=""
+									nullable
+									bind:value={targetValue}
+									disabled={!canWrite}
+								/>
+							</label>
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class={labelClass}>Target date</span>
+								<Input
+									type="date"
+									bind:value={targetDate}
+									class="h-9 font-mono"
+									disabled={!canWrite}
+								/>
+							</label>
+						</div>
+						<span class={hintClass}
+							>leave both blank to skip the target; the budget still works without one.</span
+						>
 					</div>
 				{/if}
-
-				<div class="grid gap-3 sm:grid-cols-2">
-					<label class="flex flex-col gap-1.5">
-						<span class={labelClass}>Target amount</span>
-						<Input
-							type="text"
-							inputmode="numeric"
-							bind:value={targetAmount}
-							placeholder="Optional"
-							class="h-9 font-mono"
-							disabled={!canWrite}
-						/>
-						<span class={hintClass}>
-							{targetPreview ?? 'minor units'}
-							{editing ? ' · blank or 0 clears' : ' · optional'}
-						</span>
-					</label>
-					<label class="flex flex-col gap-1.5">
-						<span class={labelClass}>Target date</span>
-						<Input type="date" bind:value={targetDate} class="h-9 font-mono" disabled={!canWrite} />
-						<span class={hintClass}>{editing ? 'blank clears' : 'optional'}</span>
-					</label>
-				</div>
 
 				{#if formError}
 					<p class={errorClass} role="alert">{formError}</p>
@@ -766,30 +781,28 @@
 			</form>
 
 			{#if editing}
-				<section class="flex flex-col gap-3 border-t border-border pt-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h3 class="text-xs font-medium tracking-wide text-foreground uppercase">
-							Planned income
-						</h3>
-						{#if incomePeriod}
-							<span class="font-mono text-[10px] text-muted-foreground">
-								{incomePeriod.startsOn} → {incomePeriod.endsOn} · v{incomeVersion}
-							</span>
-						{/if}
+				<section class="mt-5 flex flex-col gap-2.5 border-t border-border pt-4">
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<div class="flex items-baseline gap-1.5">
+							<span class={labelClass}>This period ·</span>
+							<h3 class={labelClass}>Planned income</h3>
+						</div>
+						<span class="font-mono text-[10px] text-muted-foreground">period only</span>
 					</div>
 
 					{#if incomePeriod}
 						<form
-							class="flex flex-wrap items-end gap-2"
+							class="flex flex-wrap items-start gap-2"
 							onsubmit={(e) => {
 								e.preventDefault();
 								void saveIncome();
 							}}
 						>
-							<label class="flex flex-col gap-1.5">
-								<span class={labelClass}>Amount ({currency})</span>
+							<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+								<span class="sr-only">Amount ({currency})</span>
 								<MoneyInput
-									class="w-40"
+									class="min-w-0 flex-1"
+									{currency}
 									ariaLabel={`Amount (${currency})`}
 									bind:value={incomeDraft}
 									disabled={!canIncome}
@@ -799,24 +812,21 @@
 										incomeError = null;
 									}}
 								/>
-							</label>
+							</div>
 							<Button
 								type="submit"
 								variant="primary"
-								class="h-9 rounded-lg px-4"
+								class="h-9 shrink-0 rounded-lg px-4"
 								disabled={!canIncome || savingIncome}
 							>
 								{savingIncome ? 'Saving…' : 'Save income'}
 							</Button>
 							{#if incomeSaved}
-								<span class="pb-2 text-[10px] text-muted-foreground" aria-live="polite">
+								<span class="self-center text-[10px] text-muted-foreground" aria-live="polite">
 									saved
 								</span>
 							{/if}
 						</form>
-						<p class={hintClass}>
-							{currency} · minor units. This write carries the period version.
-						</p>
 						{#if incomeError}
 							<p class={errorClass} role="alert">{incomeError}</p>
 						{/if}
@@ -827,14 +837,13 @@
 					{/if}
 				</section>
 
-				<section class="flex flex-col gap-3 border-t border-border pt-4">
-					<div class="flex items-center justify-between gap-2">
-						<h3 class="text-xs font-medium tracking-wide text-foreground uppercase">Categories</h3>
-						<span class="font-mono text-[10px] text-muted-foreground">{categories.length}</span>
+				<section class="mt-5 flex flex-col gap-2.5 border-t border-border pt-4">
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h3 class={labelClass}>Categories</h3>
+						<span class="font-mono text-[10px] text-muted-foreground"
+							>{categories.length} categories · add, rename, remove</span
+						>
 					</div>
-					<p class="text-[11px] leading-relaxed text-muted-foreground">
-						Categories group budget lines. Sub-item budgets live on the budget surface.
-					</p>
 
 					{#if categoriesLoading}
 						<p class="text-xs text-muted-foreground">Reading categories…</p>
@@ -852,16 +861,10 @@
 								Try again
 							</Button>
 						</div>
-					{:else if categories.length === 0}
-						<p
-							class="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground"
-						>
-							No categories yet.
-						</p>
 					{:else}
 						<ul class="flex flex-col divide-y divide-border rounded-lg border border-border">
 							{#each categories as category (category.id)}
-								<li class="px-3 py-2">
+								<li class="px-3 py-1.5">
 									{#if categoryEditId === category.id}
 										<form
 											class="flex flex-wrap items-end gap-2"
@@ -876,11 +879,11 @@
 													bind:value={categoryEditName}
 													maxlength={60}
 													autocomplete="off"
-													class="h-9"
+													class="h-8"
 													disabled={!canWrite || categoryBusy}
 												/>
 											</label>
-											<label class="flex h-9 items-center gap-2 text-xs text-muted-foreground">
+											<label class="flex h-8 items-center gap-2 text-[11px] text-muted-foreground">
 												<input
 													type="checkbox"
 													bind:checked={categoryEditRecurring}
@@ -893,7 +896,7 @@
 												<Button
 													type="button"
 													variant="quiet"
-													class="h-9 rounded-lg px-3"
+													class="h-8 rounded-md px-3"
 													disabled={categoryBusy}
 													onclick={cancelCategoryEdit}
 												>
@@ -902,7 +905,7 @@
 												<Button
 													type="submit"
 													variant="primary"
-													class="h-9 rounded-lg px-4"
+													class="h-8 rounded-md px-3"
 													disabled={categoryBusy || !categoryEditName.trim()}
 												>
 													{categoryBusy ? 'Saving…' : 'Save'}
@@ -910,42 +913,81 @@
 											</div>
 										</form>
 									{:else}
-										<div class="flex flex-wrap items-center justify-between gap-2">
-											<div class="min-w-0">
-												<p class="truncate text-sm">{category.name}</p>
-												<p class="font-mono text-[10px] text-muted-foreground">
-													{category.recurring ? 'recurring' : 'one-off'} · v{category.version}
-												</p>
-											</div>
+										<div class="flex items-center gap-2">
+											<span
+												class="size-2 shrink-0 rounded-full"
+												style={`background-color: ${dotColor(category.color)}`}
+												aria-hidden="true"
+											></span>
+											<button
+												type="button"
+												class="min-w-0 flex-1 truncate py-1.5 text-left text-xs transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+												aria-label={canWrite ? `Rename ${category.name}` : category.name}
+												disabled={!canWrite}
+												onclick={() => beginCategoryEdit(category)}
+											>
+												{category.name}
+											</button>
 											{#if canWrite}
-												<div class="flex items-center gap-1.5">
-													<Button
-														type="button"
-														variant="quiet"
-														class="h-9 rounded-lg px-3"
-														disabled={categoryBusy}
-														onclick={() => beginCategoryEdit(category)}
-													>
-														Edit
-													</Button>
-													<Button
-														type="button"
-														variant="danger"
-														class="h-9 rounded-lg px-3"
-														disabled={categoryBusy}
-														onclick={() => {
-															categoryError = null;
-															archiveTarget = category;
-														}}
-													>
-														Archive
-													</Button>
-												</div>
+												<button
+													type="button"
+													class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+													aria-label={`Archive ${category.name}`}
+													disabled={categoryBusy}
+													onclick={() => {
+														categoryError = null;
+														archiveTarget = category;
+													}}
+												>
+													<Trash2 size={13} aria-hidden="true" />
+												</button>
 											{/if}
 										</div>
 									{/if}
 								</li>
+							{:else}
+								<li class="px-3 py-2 text-xs text-muted-foreground">No categories yet.</li>
 							{/each}
+
+							{#if canWrite}
+								<li>
+									<form
+										class="flex items-center gap-2 px-3 py-1.5"
+										onsubmit={(e) => {
+											e.preventDefault();
+											void addCategory();
+										}}
+									>
+										<Plus size={13} class="shrink-0 text-muted-foreground" aria-hidden="true" />
+										<Input
+											bind:value={newCategoryName}
+											maxlength={60}
+											autocomplete="off"
+											placeholder="New category…"
+											aria-label="New category"
+											class="h-8 min-w-0 flex-1 border-0 bg-transparent px-1 text-xs shadow-none focus-visible:ring-0"
+											disabled={categoryBusy}
+										/>
+										<label class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+											<input
+												type="checkbox"
+												bind:checked={newCategoryRecurring}
+												class="size-3.5 accent-brand"
+												disabled={categoryBusy}
+											/>
+											recurring
+										</label>
+										<Button
+											type="submit"
+											variant="quiet"
+											class="h-7 shrink-0 rounded-md px-2.5 text-[11px]"
+											disabled={categoryBusy || !newCategoryName.trim()}
+										>
+											{categoryBusy ? 'Adding…' : 'Add'}
+										</Button>
+									</form>
+								</li>
+							{/if}
 						</ul>
 					{/if}
 
@@ -953,68 +995,22 @@
 						<p class={errorClass} role="alert">{categoryError}</p>
 					{/if}
 
-					{#if canWrite}
-						<form
-							class="flex flex-wrap items-end gap-2"
-							onsubmit={(e) => {
-								e.preventDefault();
-								void addCategory();
-							}}
-						>
-							<label class="flex min-w-0 flex-1 flex-col gap-1">
-								<span class={labelClass}>New category</span>
-								<Input
-									bind:value={newCategoryName}
-									maxlength={60}
-									autocomplete="off"
-									placeholder="Groceries, Rent, …"
-									class="h-9"
-									disabled={categoryBusy}
-								/>
-							</label>
-							<label class="flex h-9 items-center gap-2 text-xs text-muted-foreground">
-								<input
-									type="checkbox"
-									bind:checked={newCategoryRecurring}
-									class="size-4 accent-brand"
-									disabled={categoryBusy}
-								/>
-								recurring
-							</label>
-							<Button
-								type="submit"
-								variant="quiet"
-								class="h-9 gap-1.5 rounded-lg px-3"
-								disabled={categoryBusy || !newCategoryName.trim()}
-							>
-								<Plus class="size-3.5" aria-hidden="true" />
-								{categoryBusy ? 'Adding…' : 'Add'}
-							</Button>
-						</form>
-					{/if}
+					<p class="text-[10px] leading-relaxed text-muted-foreground">
+						categories group budget lines; sub-item budgets live on the budget surface.
+					</p>
 				</section>
 			{/if}
 		</div>
 
 		<Dialog.Footer
-			class="sticky bottom-0 z-10 mx-0 mt-0 mb-0 flex-col-reverse items-stretch gap-2 rounded-none border-border bg-popover/95 px-5 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
+			class="sticky bottom-0 z-10 mx-0 mt-0 mb-0 flex-col-reverse items-stretch gap-2 rounded-none border-t border-border bg-popover/95 px-5 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
 		>
 			<p class="text-[10px] leading-relaxed text-muted-foreground">
-				{editing
-					? 'Plan fields save with this button; category and income actions save on their own.'
-					: 'The first period is generated when the plan is created.'}
+				{editing ? 'category edits save immediately' : 'the first period is created on save'}
 			</p>
 			<div class="flex items-center justify-end gap-2">
-				{#if editing && canWrite}
-					<Button
-						type="button"
-						variant="ghost"
-						class="mr-auto h-9 rounded-lg px-4 text-danger"
-						onclick={() => (planArchiveOpen = true)}>Archive plan</Button
-					>
-				{/if}
 				<Button type="button" variant="quiet" class="h-9 rounded-lg px-4" onclick={close}>
-					{editing ? 'Close' : 'Cancel'}
+					Cancel
 				</Button>
 				<Button
 					type="submit"
