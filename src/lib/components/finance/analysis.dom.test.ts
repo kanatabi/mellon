@@ -1,7 +1,7 @@
 // The analysis block's viewer contract: no request/render without
 // `permissions.analysisRead`, independent plan/workspace failures, and the
 // savings label living on a savings row (not the category header).
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -419,5 +419,35 @@ describe('the finance analysis block', () => {
 		api.financePlanAnalysis.mockResolvedValue(analysis);
 		render(Analysis, { props: { workspace: workspace(true), plan, period } });
 		await waitFor(() => expect(screen.getByText(/schedule capped at 600 rows/)).toBeTruthy());
+	});
+});
+
+describe('the analysis scope switch', () => {
+	it('moves between Plan and Workspace without dropping either read', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan, period } });
+		await waitFor(() => expect(screen.getByText('Expense budget')).toBeTruthy());
+
+		const workspaceTab = screen.getByRole('tab', { name: 'Workspace' });
+		await fireEvent.click(workspaceTab);
+		expect(workspaceTab.getAttribute('aria-selected')).toBe('true');
+		expect(screen.getByText('Workspace · ' + month)).toBeTruthy();
+
+		const planTab = screen.getByRole('tab', { name: 'Plan' });
+		await fireEvent.click(planTab);
+		expect(planTab.getAttribute('aria-selected')).toBe('true');
+		expect(api.financePlanAnalysis).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the analysis default scope', () => {
+	it('opens Overview on Workspace when no plan is selected', async () => {
+		render(Analysis, { props: { workspace: workspace(true), plan: null, period: null } });
+		await waitFor(() => expect(screen.getByText('Workspace · ' + month)).toBeTruthy());
+
+		expect(screen.getByRole('tab', { name: 'Workspace' }).getAttribute('aria-selected')).toBe(
+			'true'
+		);
+		expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('false');
+		expect(api.financePlanAnalysis).not.toHaveBeenCalled();
 	});
 });

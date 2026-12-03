@@ -60,6 +60,8 @@
 	let deleteTarget = $state<FinanceExpense | null>(null);
 
 	let query = $state('');
+	let categoryFilter = $state('all');
+	let accountFilter = $state('all');
 	let groupBy = $state<GroupBy>('date');
 	let sortDirection = $state<'asc' | 'desc'>('desc');
 	let collapsedGroups = $state<string[]>([]);
@@ -88,6 +90,8 @@
 		if (id === currentWorkspaceId) return;
 		currentWorkspaceId = id;
 		query = '';
+		categoryFilter = 'all';
+		accountFilter = 'all';
 		collapsedGroups = [];
 	});
 
@@ -158,13 +162,32 @@
 
 	const needle = $derived(query.trim().toLowerCase());
 	const filtered = $derived.by(() => {
-		if (!needle) return expenses;
-		return expenses.filter((expense) =>
-			[expense.description, expense.planName, expense.accountName, expense.primaryCategory].some(
-				(value) => value.toLowerCase().includes(needle)
-			)
-		);
+		return expenses.filter((expense) => {
+			if (categoryFilter !== 'all' && expense.primaryCategoryId !== categoryFilter) return false;
+			if (accountFilter !== 'all' && expense.accountId !== accountFilter) return false;
+			if (!needle) return true;
+			return [
+				expense.description,
+				expense.planName,
+				expense.accountName,
+				expense.primaryCategory
+			].some((value) => value.toLowerCase().includes(needle));
+		});
 	});
+
+	const categoryOptions = $derived([
+		{ value: 'all', label: 'All' },
+		...[
+			...new Map(expenses.map((expense) => [expense.primaryCategoryId, expense.primaryCategory]))
+		].map(([value, label]) => ({ value, label }))
+	]);
+	const accountOptions = $derived([
+		{ value: 'all', label: 'All' },
+		...[...new Map(expenses.map((expense) => [expense.accountId, expense.accountName]))].map(
+			([value, label]) => ({ value, label })
+		)
+	]);
+	const filteredTotal = $derived(filtered.reduce((sum, expense) => sum + expense.totalMinor, 0));
 
 	const categoryNames = $derived(
 		new Map(expenses.map((expense) => [expense.primaryCategoryId, expense.primaryCategory]))
@@ -187,10 +210,10 @@
 		},
 		{
 			id: 'description',
-			header: 'Description',
+			header: 'Item',
 			cell: (expense) => expense.description,
 			subtext: (expense) => [expense.planName, expense.accountName].filter(Boolean).join(' · '),
-			width: '26%'
+			width: '32%'
 		},
 		{
 			id: 'category',
@@ -199,15 +222,6 @@
 			width: '14%'
 		},
 		{ id: 'account', header: 'Account', cell: (expense) => expense.accountName, width: '12%' },
-		{
-			id: 'items',
-			header: 'Items',
-			cell: (expense) => expense.itemCount ?? expense.items.length,
-			align: 'right',
-			class: 'font-mono text-[11px]',
-			headClass: 'text-right',
-			width: '6%'
-		},
 		{
 			id: 'amount',
 			header: 'Amount',
@@ -279,6 +293,48 @@
 	</div>
 	<Select.Root
 		type="single"
+		items={categoryOptions}
+		value={categoryFilter}
+		onValueChange={(next) => {
+			if (next) categoryFilter = next;
+		}}
+	>
+		<Select.Trigger
+			aria-label="Filter expenses by category"
+			class="h-9 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs"
+		>
+			<span class="text-muted-foreground">Category</span>
+			<Select.Value />
+		</Select.Trigger>
+		<Select.Content>
+			{#each categoryOptions as item (item.value)}
+				<Select.Item value={item.value} label={item.label} />
+			{/each}
+		</Select.Content>
+	</Select.Root>
+	<Select.Root
+		type="single"
+		items={accountOptions}
+		value={accountFilter}
+		onValueChange={(next) => {
+			if (next) accountFilter = next;
+		}}
+	>
+		<Select.Trigger
+			aria-label="Filter expenses by account"
+			class="h-9 justify-between rounded-md border-border bg-card px-2.5 text-left text-xs"
+		>
+			<span class="text-muted-foreground">Account</span>
+			<Select.Value />
+		</Select.Trigger>
+		<Select.Content>
+			{#each accountOptions as item (item.value)}
+				<Select.Item value={item.value} label={item.label} />
+			{/each}
+		</Select.Content>
+	</Select.Root>
+	<Select.Root
+		type="single"
 		items={GROUP_ITEMS}
 		value={groupBy}
 		onValueChange={(next) => {
@@ -317,9 +373,12 @@
 
 {#snippet empty()}
 	<div class="rounded-lg border border-dashed border-border p-6 text-center">
-		{#if needle}
-			<p class="text-sm font-medium">No expenses match “{query.trim()}”</p>
-			<p class="mt-1 text-xs text-muted-foreground">Clear the search to see the whole ledger.</p>
+		{#if needle || categoryFilter !== 'all' || accountFilter !== 'all'}
+			<p class="text-sm font-medium">No expenses match the active filters</p>
+			<p class="mt-1 text-xs text-muted-foreground">
+				{needle ? `No item matches “${query.trim()}”. ` : ''}Clear the filters to see the whole
+				ledger.
+			</p>
 		{:else}
 			<p class="text-sm font-medium">No expenses yet</p>
 			<p class="mt-1 text-xs text-muted-foreground">Add the first expense to start the ledger.</p>
@@ -381,13 +440,22 @@
 {/snippet}
 
 {#snippet footer()}
-	{#if nextCursor}
-		<div class="flex justify-center">
+	<div class="flex w-full flex-wrap items-center justify-between gap-2">
+		<span class="text-[10px] text-muted-foreground">
+			{#if needle || categoryFilter !== 'all' || accountFilter !== 'all'}
+				Filtered view · clear the filters to see the whole ledger
+			{:else}
+				{groupBy === 'date' ? 'One flat list · newest first' : `Grouped by ${groupBy}`} — every line keeps
+				its own category
+			{/if}
+			<span class="ml-2 font-mono">{filtered.length} rows · {format(filteredTotal)}</span>
+		</span>
+		{#if nextCursor}
 			<Button variant="outline" size="xs" disabled={loadingMore} onclick={() => void loadMore()}>
 				{loadingMore ? 'Loading…' : 'Load more'}
 			</Button>
-		</div>
-	{/if}
+		{/if}
+	</div>
 {/snippet}
 
 <div class="flex flex-col gap-3">

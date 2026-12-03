@@ -576,8 +576,8 @@
 				</Dialog.Title>
 				<Dialog.Description class="text-xs leading-relaxed text-muted-foreground">
 					{editing
-						? 'Rename the plan, tune its funding target, or manage the categories budgets are built from.'
-						: 'Set the envelope schedule, copy policy, and an optional funding target.'}
+						? `${plan?.name ?? 'Plan'} · ${period ? `${period.startsOn} → ${period.endsOn}` : 'no period selected'}`
+						: 'A period, a schedule, and the lines inside it.'}
 				</Dialog.Description>
 			</Dialog.Header>
 			<Dialog.Close
@@ -656,25 +656,25 @@
 					<div class="grid gap-3 sm:grid-cols-2">
 						<div class="flex flex-col gap-1.5">
 							<span class={labelClass}>Schedule</span>
-							<Select.Root
-								type="single"
-								items={scheduleItems}
-								value={scheduleType}
-								disabled={!canWrite}
-								onValueChange={(next) => (scheduleType = next as FinanceSchedule)}
+							<div
+								role="group"
+								aria-label="Plan schedule"
+								class="inline-flex h-9 items-center gap-0.5 rounded-lg bg-muted p-0.5"
 							>
-								<Select.Trigger
-									aria-label="Plan schedule"
-									class="h-9 w-full justify-between rounded-lg"
-								>
-									<Select.Value />
-								</Select.Trigger>
-								<Select.Content>
-									{#each scheduleItems as option (option.value)}
-										<Select.Item value={option.value} label={option.label} />
-									{/each}
-								</Select.Content>
-							</Select.Root>
+								{#each scheduleItems as option (option.value)}
+									<button
+										type="button"
+										aria-pressed={scheduleType === option.value}
+										disabled={!canWrite}
+										class="h-8 rounded-md px-3 text-xs font-medium {scheduleType === option.value
+											? 'bg-card text-foreground shadow-sm'
+											: 'text-muted-foreground hover:text-foreground'}"
+										onclick={() => (scheduleType = option.value)}
+									>
+										{option.label}
+									</button>
+								{/each}
+							</div>
 						</div>
 						{#if scheduleType === 'recurring'}
 							<div class="flex flex-col gap-1.5">
