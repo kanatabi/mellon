@@ -99,19 +99,21 @@
 					class="h-11 w-full pr-10"
 					placeholder="your password"
 				/>
-				<button
-					type="button"
-					class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-					aria-label={showPassword ? 'Hide password' : 'Show password'}
-					aria-pressed={showPassword}
-					onclick={() => (showPassword = !showPassword)}
-				>
-					{#if showPassword}
-						<EyeOff class="size-4" aria-hidden="true" />
-					{:else}
-						<Eye class="size-4" aria-hidden="true" />
-					{/if}
-				</button>
+				<span class="absolute inset-y-0 right-1.5 flex items-center">
+					<button
+						type="button"
+						class="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+						aria-label={showPassword ? 'Hide password' : 'Show password'}
+						aria-pressed={showPassword}
+						onclick={() => (showPassword = !showPassword)}
+					>
+						{#if showPassword}
+							<EyeOff class="size-4" aria-hidden="true" />
+						{:else}
+							<Eye class="size-4" aria-hidden="true" />
+						{/if}
+					</button>
+				</span>
 			</span>
 		</label>
 		{#if form?.message}

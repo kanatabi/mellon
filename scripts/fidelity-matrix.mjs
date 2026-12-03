@@ -192,7 +192,7 @@ const FRAME_META = {
 
 	// 02 · Content
 	'1964935870:1029': { route: '/posts', state: 'default list', owner: 'posts' },
-	'1964935870:4287': { route: '/posts/[slug]', state: 'detail', owner: 'posts' },
+	'1964935870:4287': { route: '/posts/[slug]/view', state: 'detail', owner: 'posts' },
 	'1964935870:2301': { route: '/posts/new', state: 'editor', owner: 'compose-core' },
 	'1964935870:1356': { route: '/tags', state: 'default', owner: 'tags' },
 	'1964935870:3200': { route: '/photos', state: 'grid', owner: 'photos' },
@@ -205,7 +205,7 @@ const FRAME_META = {
 		state: 'published confirmation',
 		owner: 'compose-core'
 	},
-	'1198671927:4578': { route: '/posts/[slug]', state: 'share sheet', owner: 'posts' },
+	'1198671927:4578': { route: '/posts/[slug]/view', state: 'share sheet', owner: 'posts' },
 	'1198671927:12100': {
 		route: '/posts/[slug]/diff',
 		state: 'markdown diff',
@@ -332,7 +332,7 @@ const FRAME_META = {
 	'1198671927:11640': { route: '/posts/[slug]/diff', state: 'conflict', owner: 'diff-core' },
 	'1198671927:11861': { route: '/posts/[slug]/diff', state: 'empty', owner: 'diff-core' },
 	'1198671927:11897': { route: '/posts', state: 'default list', owner: 'posts' },
-	'1198671927:12018': { route: '/posts/[slug]', state: 'detail', owner: 'posts' },
+	'1198671927:12018': { route: '/posts/[slug]/view', state: 'detail', owner: 'posts' },
 	'1198671927:12745': { route: '/finance', state: 'view=accounts', owner: 'finance-states' },
 	'1198671927:12917': { route: '/tasks', state: 'today', owner: 'tasks' },
 	'1198671927:13077': { route: '/tasks', state: 'task detail', owner: 'tasks' },

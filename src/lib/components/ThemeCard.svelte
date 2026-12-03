@@ -6,8 +6,8 @@
 	// preview values through the shared ThemePane's inline custom
 	// properties, so the house utility classes (bg-card, text-foreground,
 	// bg-brand…) resolve inside its scope. No CSS duplication, no iframe.
-	// aria-pressed buttons in a labeled group: every card stays tabbable
-	// (a radio group without arrow-key roving would be broken AT).
+	// aria-pressed card buttons in a labeled group: every card stays tabbable.
+	// The variant lens is a real radiogroup (arrow-key roving, one tab stop).
 	// The variant toggle is a PREVIEW LENS, local to the card — the
 	// header's segmented is the worn-mode control; this one never writes
 	// the cookie. Default = the mode being worn, clamped to the theme's
@@ -35,6 +35,26 @@
 	// preview lens
 	// svelte-ignore state_referenced_locally
 	let variant = $state<ThemeMode>(theme.modes.includes(wornMode) ? wornMode : theme.modes[0]);
+
+	// The lens is a real radiogroup: arrows move the preview variant and the
+	// focus, one tab stop (the active one), wrapping at the ends.
+	function onLensKeydown(e: KeyboardEvent) {
+		const delta =
+			e.key === 'ArrowRight' || e.key === 'ArrowDown'
+				? 1
+				: e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+					? -1
+					: 0;
+		if (delta === 0 || theme.modes.length === 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const current = theme.modes.indexOf(variant);
+		const next = (current + delta + theme.modes.length) % theme.modes.length;
+		variant = theme.modes[next] as ThemeMode;
+		(e.currentTarget as HTMLElement).parentElement
+			?.querySelectorAll<HTMLElement>('[role="radio"]')
+			[next]?.focus();
+	}
 </script>
 
 <button
@@ -60,6 +80,8 @@
 					class="flex rounded-lg border border-border bg-muted p-0.5"
 					role="radiogroup"
 					aria-label="{theme.name} variant"
+					tabindex="-1"
+					onkeydown={onLensKeydown}
 				>
 					{#each theme.modes as m (m)}
 						<span
@@ -68,7 +90,7 @@
 								: 'text-muted-foreground hover:text-foreground'}"
 							role="radio"
 							aria-checked={variant === m}
-							tabindex="0"
+							tabindex={variant === m ? 0 : -1}
 							onclick={(e) => {
 								e.stopPropagation();
 								variant = m as ThemeMode;

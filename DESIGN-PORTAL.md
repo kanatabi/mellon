@@ -807,14 +807,16 @@ Keyboard, status bar and gesture bar are mock chrome. The app never draws them.
 Freeze the API before page branches:
 
 - `PageHeader`
-- `ContentToolbar`
-- `FilterChips`
 - `StatusBadge`
 - `DataTable`
 - `EmptyState`
 - `LoadingState`
 - `ErrorState`
 - `SectionCard`
+
+`ContentToolbar` and `FilterChips` were named here in the planning round but never
+shipped: each desk owns its toolbar and filter row (Posts, Tags, Photos). They stay out
+of the kit until a shared API earns two consumers; no page imports them.
 
 Pages consume these; only the kit branches edit `src/lib/components/content/**`.
 

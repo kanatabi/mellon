@@ -12,18 +12,44 @@
 	import { preferenceModesOf } from '#lib/theme-registry.ts';
 
 	const modes = $derived(preferenceModesOf(themeState.theme));
+
+	// Radiogroup keyboard contract: arrows (and Home/End) move the selection
+	// and the focus, wrapping at the ends; one tab stop (the checked radio)
+	// instead of one per button. The click path and this path both end in
+	// setMode, so the cookie write stays single-doored.
+	function onKeydown(e: KeyboardEvent) {
+		const delta =
+			e.key === 'ArrowRight' || e.key === 'ArrowDown'
+				? 1
+				: e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+					? -1
+					: 0;
+		const jump = e.key === 'Home' ? 0 : e.key === 'End' ? modes.length - 1 : null;
+		if (delta === 0 && jump === null) return;
+		if (modes.length === 0) return;
+		e.preventDefault();
+		const current = modes.indexOf(themeState.mode);
+		const next = jump ?? (current < 0 ? 0 : (current + delta + modes.length) % modes.length);
+		setMode(modes[next]);
+		(e.currentTarget as HTMLElement)
+			.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+			[next]?.focus();
+	}
 </script>
 
 <div
 	class="flex w-fit shrink-0 rounded-lg border border-border bg-muted p-0.5"
 	role="radiogroup"
 	aria-label="Mode"
+	tabindex="-1"
+	onkeydown={onKeydown}
 >
 	{#each modes as m (m)}
 		<button
 			type="button"
 			role="radio"
 			aria-checked={themeState.mode === m}
+			tabindex={themeState.mode === m ? 0 : -1}
 			onclick={() => setMode(m)}
 			class="touch-target flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors {themeState.mode ===
 			m

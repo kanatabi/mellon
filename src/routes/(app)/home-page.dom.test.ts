@@ -82,14 +82,14 @@ afterEach(() => {
 });
 
 describe('the Home page', () => {
-	it('opens on the kit header: Inter title, the estate line, one Add Widget action', () => {
+	it('opens on the kit header: Inter title, the estate line, one Add widget action', () => {
 		principal('home-full', ['content:manage', 'tasks:update', 'secrets:admin']);
 		const c = render(HomePage);
 		const heading = c.getByRole('heading', { level: 1 });
 		expect(heading.textContent?.trim()).toBe('Dashboard');
 		expect(heading.className).toContain('text-2xl');
 		expect(c.getByText('Your estate at a glance: the work, the content, the state.')).toBeTruthy();
-		expect(c.getByRole('button', { name: /Add Widget/ })).toBeTruthy();
+		expect(c.getByRole('button', { name: /Add widget/ })).toBeTruthy();
 		// the ONE-action rule: Compose stays on the rail, never here
 		expect(c.queryByRole('link', { name: /New post/i })).toBeNull();
 	});
