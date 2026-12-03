@@ -734,33 +734,59 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   2026-11-29 app-plane ruling — its tables are in the env DB, while the
   shared bell stays on the admin plane). CLIENT-rendered through the relay
   (the layout gates auth; a 403 renders as a quiet panel naming the any-of
-  scope trio, never a 500): the stats cards
-  (open / due today / completed week / overdue — lumen computes them in
-  the `X-Client-Timezone` zone the relay client sends), the My day /
-  Upcoming / All views, the RIGHT RAIL (status · assignee · priority + sort
-  as collapsible/reorderable panes — the posts/photos rail anatomy; at xl the
-  rail appears, below it the same body rides the bottom sheet behind the
-  toolbar's slider chip; everything is client-side over the loaded view, and
-  the assignee vocabulary is the people the loaded rows show — a member with
-  no task in the view is deliberately absent), the projects SUB-SIDEBAR (role
-  - counts, the admin settings door, the new-project form) and the grouped
-    list (checkbox-style toggle, priority badge, assignee, due label; the row
-    title opens the drawer). Person labels are **display names** (the assignee
-    picker, the roster and the invite search; selections still submit
-    `userId`/the resolved username, never a label), and the project-invite
-    field doubles as a people search: typing `@` opens a debounced dropdown of
-    matching accounts (display name + `@username`; username/display-name
-    prefixes and an exact email are the server's match keys). The **drawer** is
-    the existing right-side `Sheet`: details (inline title, explicit notes,
-    auto-save priority/due/assignee, done, soft delete), checklist,
-    comments (author/project-admin delete), activity. Project settings carry
+  scope trio, never a 500). The full-fidelity round (2026-12-03) replaced
+  the stats cards, the projects sub-sidebar, the right filter rail and the
+  project-grouped list with the frame anatomy:
+  - **Header**: the shared `PageHeader`. Desktop titles the section
+    ("Tasks"); below `md` the title is the active view (390 reads "My
+    day"). The subtitle carries the live counts — `{scope} · N open · N
+done today · the project is the privacy boundary` — and the retired
+    stat cards live on there, in the band counts and in the list footer
+    (`N open · N done today` / `showing N of M` + the scope). Lumen still
+    computes the view/counts in the `X-Client-Timezone` zone the relay
+    client sends.
+  - **Projects rail**: a card on desktop (project rows with open/total +
+    the caller's role, the admin settings door, `+ New` / `+ New
+project`, the privacy-boundary footnote); below `lg` it is one
+    horizontal chip strip. The project filter is the rail, not a select.
+  - **Composer**: one inline add-task row (title + Add; project,
+    priority, due and assignee pickers on desktop). A created task hands
+    itself to the drawer, because My day can legitimately not carry the
+    new row. The separate New task dialog is retired.
+  - **Views and filters**: `My day / Upcoming / All` as underline tabs.
+    The docked right rail is retired; desktop filters are one compact row
+    (search, assignee, priority, status, sort, Clear), and below `lg` the
+    same filter body rides the bottom sheet behind the toolbar's slider
+    chip. Everything is client-side over the loaded view, and the
+    assignee vocabulary is the people the loaded rows show — a member
+    with no task in the view is deliberately absent.
+  - **The list**: one due-date banded card (OVERDUE · TODAY · THIS WEEK ·
+    LATER · NO DATE · COMPLETED) with collapsible header rows carrying
+    their counts; a mixed-project view names each row's project. Each row
+    keeps the checkbox toggle, priority badge, comment/checklist counts,
+    due label and assignee, and its title opens the drawer. `DataTable`
+    is deliberately not used here (DESIGN-PORTAL §14.3 gives Tasks its own
+    grouped list).
+  - **The drawer**: the existing right-side `Sheet` (a bottom sheet below
+    `md`, where every section stacks instead of tabs). Details (inline
+    title, explicit notes, auto-save priority/due/assignee, done, soft
+    delete), checklist, comments (author/project-admin delete), activity,
+    plus the save/delete footer. The projects' create-project dialog
+    carries the name field and the frame copy; project settings carry
     rename / complete / soft delete, the member roster (role changes; the
     last admin is refused with lumen's 409 copy), invite-by-username and
-    revoke. Pending invitations ride a banner at the top (accept/decline).
-    The bell's click-through `/tasks?task=<id>` is observed on same-route
-    navigations and cleared on close. Scope courtesy: affordances hidden
-    without the matching scope; the drawer degrades read-only without
-    `tasks:update`.
+    revoke. Pending invitations ride a banner at the top (accept/decline);
+    the settings dialog can only show the invitation the session created
+    — the wire has no pending-list read. The bell's click-through
+    `/tasks?task=<id>` is observed on same-route navigations and cleared
+    on close. Scope courtesy: affordances hidden without the matching
+    scope; the drawer degrades read-only without `tasks:update`.
+    Person labels are **display names** (the assignee picker, the roster and
+    the invite search; selections still submit `userId`/the resolved
+    username, never a label), and the project-invite field doubles as a
+    people search: typing `@` opens a debounced dropdown of matching
+    accounts (display name + `@username`; username/display-name prefixes and
+    an exact email are the server's match keys).
 - **Finance (`/finance`)** — the second app (M0 shell + M1 workspaces,
   2026-11-29). The rail shows it for ANY of the eleven `finance:*` scopes (the
   Tools group gates each row independently — Tasks and Finance never bleed),

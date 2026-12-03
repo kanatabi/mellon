@@ -406,6 +406,10 @@
 			title: 'Task created',
 			description: `${task.title} — ${task.projectName}`
 		});
+		// The drawer handoff (the retired NewTaskDialog pattern): a task that
+		// falls outside the loaded view (My day + a due-less row) must still be
+		// inspectable the moment it is created.
+		drawerId = task.id;
 		void loadWorkspace(view, projectId, true);
 	}
 

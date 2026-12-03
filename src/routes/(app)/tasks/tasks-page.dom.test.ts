@@ -112,6 +112,9 @@ function setViewport(width: number) {
 beforeEach(() => {
 	vi.mocked(client.tasksWorkspace).mockResolvedValue(workspace);
 	vi.mocked(client.taskGet).mockResolvedValue(detail);
+	vi.mocked(client.taskCreate).mockResolvedValue(
+		makeTask({ id: 't-new', title: 'Book the chimney sweep' })
+	);
 });
 
 afterEach(() => {
@@ -161,6 +164,26 @@ describe('the Tasks desk', () => {
 		expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
 		// the project filter is a chip strip, not the card
 		expect(screen.getByRole('button', { name: /All projects/ })).toBeTruthy();
+	});
+
+	it('hands a newly created task to the drawer (the My day gap)', async () => {
+		setViewport(390);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'My day' });
+		await fireEvent.input(screen.getByPlaceholderText('Add a task title…'), {
+			target: { value: 'Book the chimney sweep' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+		await waitFor(() =>
+			expect(client.taskCreate).toHaveBeenCalledWith(
+				expect.objectContaining({ title: 'Book the chimney sweep', projectId: 'p-family' })
+			)
+		);
+		// the task may sit outside My day's loaded rows; the drawer still opens
+		expect(await screen.findByRole('dialog')).toBeTruthy();
+		expect(client.taskGet).toHaveBeenCalledWith('t-new');
 	});
 
 	it('opens the task drawer with its tabs and footer', async () => {

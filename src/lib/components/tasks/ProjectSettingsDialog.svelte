@@ -611,7 +611,7 @@
 			{#if lastInvite}
 				<div class="flex flex-col gap-1 pt-1">
 					<p class="text-[10px] tracking-widest text-muted-foreground uppercase">
-						pending · 1 invitation
+						pending · last invitation
 					</p>
 					<div
 						class="flex flex-wrap items-center gap-2 rounded-md border border-border/70 px-2 py-1.5"
