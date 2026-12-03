@@ -19,7 +19,7 @@
 		placeholder?: string;
 		disabled?: boolean;
 		class?: string;
-		variant?: 'default' | 'ghost';
+		variant?: 'default' | 'ghost' | 'cell';
 		autoWidth?: boolean;
 		minWidth?: number;
 		ariaLabel?: string;
@@ -110,7 +110,9 @@
 			'h-9 text-right font-mono text-sm transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50',
 			variant === 'ghost'
 				? 'rounded-none border-0 border-b border-transparent bg-transparent px-1 focus-visible:border-brand'
-				: 'rounded-lg border border-border bg-card px-2.5 focus-visible:ring-2 focus-visible:ring-brand/40',
+				: variant === 'cell'
+					? 'h-7 rounded-md border border-border bg-card px-2 text-xs focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30'
+					: 'rounded-lg border border-border bg-card px-2.5 focus-visible:ring-2 focus-visible:ring-brand/40',
 			currency ? 'pl-10' : '',
 			autoWidth ? '' : 'w-full'
 		)

@@ -299,3 +299,77 @@ describe('the budget spend states', () => {
 		}
 	});
 });
+
+describe('the budget tree anatomy', () => {
+	it('nests sub-items under their line with the frame indent and its own money cell', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+
+		const group = document.querySelector('[data-budget-group]') as HTMLElement;
+		expect(group).toBeTruthy();
+		// The group row carries a disclosure arrow for its lines.
+		expect(group.querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
+
+		const sub = document.querySelector('[data-budget-subitem]') as HTMLElement;
+		expect(sub).toBeTruthy();
+		expect(sub.className).toContain('lg:pl-16');
+		expect(sub.textContent).toContain('Weekly market');
+		const amount = sub.querySelector('input') as HTMLInputElement;
+		expect(amount.getAttribute('aria-label')).toBe('Amount for Weekly market');
+		expect(amount.value).toBe('1.400.000');
+		expect(amount.disabled).toBe(false);
+	});
+
+	it('folds a category group without losing its planned total', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide 2 lines in Groceries' }));
+		expect(screen.queryByText('Weekly market')).toBeNull();
+		expect(screen.getAllByText('Groceries').length).toBeGreaterThan(0);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 2 lines in Groceries' }));
+		expect(await screen.findByText('Weekly market')).toBeTruthy();
+	});
+
+	it('labels the stacked figures for the 768–1023 band', async () => {
+		renderBudget();
+		await screen.findByText('2 lines');
+		const group = document.querySelector('[data-budget-group]') as HTMLElement;
+		const line = document.querySelector('[data-budget-line]') as HTMLElement;
+		for (const label of ['Planned', 'Actual', 'Left', 'Progress']) {
+			expect(group.textContent).toContain(label);
+			expect(line.textContent).toContain(label);
+		}
+		// The labels are the below-lg half; the lg grid hides them.
+		expect(group.querySelectorAll('.lg\\:hidden').length).toBeGreaterThanOrEqual(4);
+	});
+});
+
+describe('the mobile budget filter row', () => {
+	it('stacks the filter full-width and never widens the viewport', async () => {
+		const original = window.matchMedia;
+		window.matchMedia = vi.fn().mockReturnValue({
+			matches: true,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		});
+		try {
+			renderBudget();
+			const filter = (await screen.findByLabelText('Find a category or line')).closest(
+				'[data-budget-filter]'
+			) as HTMLElement;
+			expect(filter).toBeTruthy();
+			expect(filter.className).toContain('min-w-0');
+			expect(filter.className).toContain('max-w-full');
+			expect(filter.className).toContain('flex-col');
+
+			const search = screen.getByLabelText('Find a category or line') as HTMLInputElement;
+			expect(search.className).toContain('w-full');
+			expect(search.className).toContain('min-w-0');
+			expect(search.parentElement?.className).toContain('w-full');
+			expect(search.parentElement?.className).toContain('max-w-full');
+		} finally {
+			window.matchMedia = original;
+		}
+	});
+});

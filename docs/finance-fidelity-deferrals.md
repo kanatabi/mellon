@@ -1,20 +1,14 @@
 # Finance fidelity deferrals
 
-Known gaps left on `feat/portal-fidelity-finance-states` after the review round.
-They are recorded here so they are not mistaken for completed frames.
+No open layout deferrals remain from the finance-states review round.
 
-## M3 — 768–1023 budget rows stack unlabeled figures
+The two recorded gaps were closed in the QA round:
 
-`budgetNarrow` switches at `max-width: 767px`. Between 768 and 1023 the desktop
-table branch renders at its `lg:` layout breakpoint boundary, so its numeric
-cells wrap into a stack without the column labels that only appear at `lg`.
-The phone cards and the 1024+ table are correct; the tablet band is a deferred
-layout gap, not a silent pass.
-
-## M6 — invite frame stays the inline Settings card
-
-The `Invite someone` frame is implemented as the inline Settings card, not as a
-standalone surface. The honest data omissions remain: the API returns only the
-caller's incoming invites, so pending sent invites cannot be listed, and no
-extra rows or invitation states are fabricated. The workspace menu also remains
-the existing sheet rather than the desktop anchored popover.
+- **M3 — tablet budget rows** now label every stacked figure (`Planned`,
+  `Actual`, `Left`, `Progress`) below `lg`; the 1024+ grid keeps its column
+  header. There is no unlabeled band between the phone cards and the table.
+- **M6 — workspace menu and invite surface** now follow the frames: the
+  workspace chip opens the anchored desktop popover above `lg` (the bottom
+  sheet stays the phone door), and the invite row sits inside the Members card.
+  Pending _sent_ invites stay unlisted because the API returns only the
+  caller's incoming invites; no rows or invitation states are fabricated.
