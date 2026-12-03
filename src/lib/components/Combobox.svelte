@@ -113,7 +113,7 @@
 					placeholder={create ? 'search or create…' : 'search…'}
 					aria-label="Search"
 					autocomplete="off"
-					class="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-brand"
+					class="w-full bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/60"
 				/>
 				{#if err}
 					<p class="mt-2 font-mono text-[10px] text-danger" role="alert">{err}</p>

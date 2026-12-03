@@ -423,6 +423,8 @@ flowchart LR
 				scrollToLine: (line: number) => void;
 				getScrollDom: () => HTMLElement | null;
 				readSelection: () => { from: number; to: number; text: string };
+				restoreSelection: (sel: { from: number; to: number }) => void;
+				getValue: () => string;
 				applyTemplate: (edit: TemplateEdit) => void;
 		  }
 		| undefined;
@@ -465,20 +467,42 @@ flowchart LR
 		// for free, exactly like the image picker's insertions
 	}
 
+	// THE TAP SNAPSHOT (owner QA, 2026-12-03): a phone tap on the toolbar
+	// blurs the editor on the way to `click`, and some mobile browsers collapse
+	// the contenteditable selection to offset 0 in that handoff — the template
+	// then landed at the document's FIRST line ("inserts at first line, not
+	// caret"). Capture on the first contact (pointer/touch/mouse down, before
+	// the blur) and answer from that snapshot, restoring it on the editor
+	// before the template is applied.
+	let toolbarSelection: { from: number; to: number; text: string } | null = null;
+	function captureToolbarSelection() {
+		toolbarSelection = editorApi?.readSelection() ?? null;
+	}
+	/** The template brain wants the WHOLE document plus offsets
+	 *  (markdown-templates.ts), while the read door answers the selection's
+	 *  text for the link prefill — bridge the two here, once. */
+	function docSelection(sel: { from: number; to: number }) {
+		return { text: editorApi?.getValue() ?? draft.content, from: sel.from, to: sel.to };
+	}
 	function applyToolbar(action: ToolbarAction) {
-		const sel = editorApi?.readSelection();
+		const sel = toolbarSelection ?? editorApi?.readSelection();
+		toolbarSelection = null;
 		if (!sel) return;
+		// the editor may have lost the selection during the tap — put it back
+		// so image/link flows (which read the live cursor) land at the caret
+		editorApi?.restoreSelection(sel);
+		const doc = docSelection(sel);
 		switch (action) {
 			case 'bold':
-				return applyTemplate(boldEdit(sel));
+				return applyTemplate(boldEdit(doc));
 			case 'italic':
-				return applyTemplate(italicEdit(sel));
+				return applyTemplate(italicEdit(doc));
 			case 'heading':
-				return applyTemplate(heading2Edit(sel));
+				return applyTemplate(heading2Edit(doc));
 			case 'list':
-				return applyTemplate(listEdit(sel));
+				return applyTemplate(listEdit(doc));
 			case 'quote':
-				return applyTemplate(quoteEdit(sel));
+				return applyTemplate(quoteEdit(doc));
 			case 'image':
 				// the existing picker door — the toolbar only points at it
 				return (pickerMode = 'insert');
@@ -1136,12 +1160,6 @@ flowchart LR
 	const statusTone = $derived(
 		status === 'published' ? 'published' : status === 'unpublished' ? 'unpublished' : 'draft'
 	);
-	// The title input hugs its text (the frame keeps the status badge beside
-	// the headline, not at the far edge of a stretched field); a long title
-	// stops at 52ch and scrolls inside the field.
-	const titleWidth = $derived(
-		`${Math.min(52, Math.max(10, (draft.title || (isNew ? 'New post' : 'Untitled')).length + 2))}ch`
-	);
 </script>
 
 <svelte:head>
@@ -1166,7 +1184,7 @@ flowchart LR
 				href="/posts"
 				aria-label="Back to posts"
 				title="Back to posts"
-				class="touch-target grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-lg lg:border lg:border-border lg:bg-card lg:px-3 lg:text-xs lg:text-foreground"
+				class="touch-target grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex lg:h-9 lg:w-auto lg:gap-1.5 lg:rounded-lg lg:border lg:border-border lg:bg-card lg:px-3 lg:text-xs lg:text-foreground"
 			>
 				<ArrowLeft class="size-[19px] lg:size-3.5" aria-hidden="true" />
 				<span class="hidden lg:inline">Back</span>
@@ -1175,12 +1193,11 @@ flowchart LR
 				<!-- the page's one heading, invisible: the visible title is an
 					     input, and the document outline still needs its h1 -->
 				<h1 class="sr-only">{draft.title || (isNew ? 'New post' : 'Untitled')}</h1>
-				<div class="flex min-w-0 items-center gap-2.5">
+				<div class="flex min-w-0 flex-nowrap items-center gap-1.5 sm:gap-2.5">
 					<input
 						aria-label="Title"
 						placeholder={isNew ? 'New post' : 'Untitled'}
-						style:width={titleWidth}
-						class="max-w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-brand text-2xl leading-9 font-semibold tracking-tight outline-none hover:border-border focus-visible:border-brand lg:text-[28px] lg:leading-9"
+						class="min-w-0 flex-1 rounded-none border-0 border-b border-transparent bg-transparent px-0 pt-0 pb-0.5 font-brand text-[20px] leading-6 font-semibold tracking-tight outline-none hover:border-border/60 focus-visible:border-brand sm:text-2xl sm:leading-8 lg:text-[28px] lg:leading-9"
 						bind:value={draft.title}
 						oninput={touch}
 					/>
@@ -1210,7 +1227,7 @@ flowchart LR
 				<input
 					aria-label="Subtitle"
 					placeholder="the dek — one line under the headline"
-					class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground outline-none hover:border-border focus-visible:border-brand"
+					class="w-full rounded-none border-0 border-b border-transparent bg-transparent px-0 pt-0 pb-0.5 text-[13px] leading-5 text-muted-foreground outline-none hover:border-border/60 focus-visible:border-brand"
 					bind:value={draft.subtitle}
 					oninput={touch}
 				/>
@@ -1285,8 +1302,8 @@ flowchart LR
 
 	{#if restorable}
 		<!-- Autosave restore: the buffer survived a crash/close that the idle
-			     timer (or an earlier tab) did not outlive. The banner is the
-			     compose round's 84px shape (§5.4) — copy and actions spec'd. -->
+			     timer (or an earlier tab) did not outlive. One row, equal 40px
+			     verbs (§5.4) — copy and actions spec'd. -->
 		<RecoveredBanner
 			stamp={fmtTime.format(restorable.at)}
 			stale={restorableStale}
@@ -1372,7 +1389,7 @@ flowchart LR
 					role="tabpanel"
 					aria-labelledby="tab-preview"
 					data-collapsed={paneMode === 'write'}
-					class="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-150 @min-[43rem]/editor:static {editorTab ===
+					class="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-150 @min-[43rem]/editor:static @min-[43rem]/editor:rounded-lg @min-[43rem]/editor:border @min-[43rem]/editor:border-border @min-[43rem]/editor:bg-card {editorTab ===
 					'write'
 						? '@max-[42.99rem]/editor:invisible @max-[42.99rem]/editor:opacity-0'
 						: ''}"
@@ -1391,7 +1408,7 @@ flowchart LR
 					</div>
 					<div
 						bind:this={previewEl}
-						class="preview min-h-0 min-w-0 flex-1 overflow-y-auto bg-card px-5 py-5 @min-[43rem]/editor:rounded-lg @min-[43rem]/editor:border @min-[43rem]/editor:border-border"
+						class="preview min-h-0 min-w-0 flex-1 overflow-y-auto bg-card px-5 py-5"
 						aria-label="Rendered preview"
 					>
 						<!-- The preview reads the compiled post, not just the body:
@@ -1458,7 +1475,7 @@ flowchart LR
 					: 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}"
 			>
 				{#if editorFocused || linkSheet}
-					<FormattingToolbar onapply={applyToolbar} />
+					<FormattingToolbar onapply={applyToolbar} oncapture={captureToolbarSelection} />
 				{:else}
 					<div
 						class="-mx-4 flex h-14 items-center justify-between gap-2 border-t border-border bg-card px-3 sm:-mx-6 sm:px-5"
@@ -1569,7 +1586,7 @@ flowchart LR
 				<aside
 					transition:fade={{ duration: 120 }}
 					use:reorderable={{ store: postSections }}
-					class="rail-scroll flex h-full w-84 flex-col gap-0 overflow-y-auto overscroll-contain px-4"
+					class="rail-scroll flex h-full w-84 flex-col gap-0 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-4 py-4"
 					aria-label="Post actions and settings"
 				>
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1976,7 +1993,7 @@ flowchart LR
 	<LinkSheet
 		bind:open={linkSheet}
 		prefill={linkSelection.text}
-		oninsert={(text, url) => applyTemplate(linkEdit(linkSelection, text, url))}
+		oninsert={(text, url) => applyTemplate(linkEdit(docSelection(linkSelection), text, url))}
 	/>
 	{#if leaveOpen}
 		<Confirm

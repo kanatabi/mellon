@@ -163,6 +163,93 @@ describe('the desktop shell (1440)', () => {
 		expect(preview.textContent).toContain('infra');
 	});
 
+	it('connects the preview header to the preview body as ONE card (owner QA 2026-12-03)', async () => {
+		const { container } = await mount();
+		const pane = container.querySelector('#pane-preview') as HTMLElement;
+		const bar = pane.querySelector('[data-region="preview-bar"]') as HTMLElement;
+		const body = pane.querySelector('.preview') as HTMLElement;
+
+		// the pane is the card: one rounded, bordered surface around bar + body
+		expect(pane.className).toContain('@min-[43rem]/editor:rounded-lg');
+		expect(pane.className).toContain('@min-[43rem]/editor:border');
+		expect(pane.className).toContain('@min-[43rem]/editor:bg-card');
+		// both bands are direct children of that one card
+		expect(bar.parentElement).toBe(pane);
+		expect(body.parentElement).toBe(pane);
+		// the header keeps its bottom hairline; the body's top is square
+		expect(bar.className).toContain('border-b');
+		expect(body.className).not.toContain('rounded-lg');
+		expect(body.className).not.toContain('editor:border');
+	});
+
+	it('gives the settings rail the frame card treatment (owner QA 2026-12-03)', async () => {
+		const { container } = await mount();
+		const rail = container.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+		expect(rail.className).toContain('rounded-lg');
+		expect(rail.className).toContain('border border-border');
+		expect(rail.className).toContain('bg-card');
+	});
+
+	it('renders title and subtitle as inline text with a focus underline, not card boxes', async () => {
+		const { container } = await mount();
+		const title = container.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+		const subtitle = container.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
+		for (const field of [title, subtitle]) {
+			// single-line underline grammar: no rounded box, no full border
+			expect(field.className).toContain('border-0');
+			expect(field.className).toContain('border-b');
+			expect(field.className).toContain('rounded-none');
+			expect(field.className).not.toContain('rounded-md');
+			expect(field.className).not.toContain('border border-transparent');
+		}
+	});
+
+	it('keeps the title field and Draft badge on ONE non-wrapping row (owner QA 2026-12-03)', async () => {
+		const { container } = await mount();
+		const title = container.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+		const row = title.parentElement as HTMLElement;
+		const badge = within(row).getByText('Draft');
+		// the field flexes to the row's free space; the badge never shrinks.
+		// No estimate-based fixed width (the 390 wrap regression came from it).
+		expect(row.className).toContain('flex-nowrap');
+		expect(row.className).not.toContain('flex-wrap');
+		expect(title.className).toContain('flex-1');
+		expect(title.className).toContain('min-w-0');
+		expect(title.style.width).toBe('');
+		expect(badge.parentElement).toBe(row);
+		expect(badge.getAttribute('data-slot')).toBe('status-badge');
+		expect(badge.className).toContain('shrink-0');
+	});
+
+	it('keeps a 42-char title shrinkable and the badge in the row at 768/1440', async () => {
+		// owner QA round 2: `field-sizing: content` let a long title consume
+		// the row and push Draft into the action band (41px at 768, 52px at
+		// 1440). The class contract must keep BOTH the field shrinkable and
+		// the badge outside the actions. happy-dom computes no layout; the
+		// row/badge geometry is measured in Chromium (see the round report).
+		const { container } = await mount();
+		await retitle('On keeping a private ledger while it grows');
+		const title = container.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+		const row = title.parentElement as HTMLElement;
+		const badge = within(row).getByText('Draft');
+		const actions = container.querySelector('[data-region="compose-actions"]') as HTMLElement;
+
+		expect(title.value).toHaveLength(42);
+		// shrinkable at EVERY width: the flex-1 basis + min-w-0, and none of
+		// the content-sizing pair that made long titles unshrinkable
+		expect(title.className).toContain('flex-1');
+		expect(title.className).toContain('min-w-0');
+		expect(title.className).not.toContain('field-sizing');
+		expect(title.className).not.toContain('flex-none');
+		// the badge is in the title row, never inside the action band
+		expect(badge.parentElement).toBe(row);
+		expect(badge.className).toContain('shrink-0');
+		expect(actions.contains(badge)).toBe(false);
+		expect(row.className).toContain('flex-nowrap');
+	});
+
 	it('the Write / Split / Preview switch collapses a pane to 0fr without unmounting it', async () => {
 		const { container } = await mount();
 		const header = container.querySelector('[data-region="compose-header"]') as HTMLElement;

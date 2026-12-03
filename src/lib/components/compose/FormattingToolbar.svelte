@@ -15,9 +15,13 @@
 
 	interface Props {
 		onapply: (action: ToolbarAction) => void;
+		/** Fires on the FIRST contact with the bar (touch/pointer/mouse down),
+		 *  before the browser can move focus or collapse the editor selection.
+		 *  The host freezes the selection here and applies from that snapshot. */
+		oncapture?: () => void;
 	}
 
-	let { onapply }: Props = $props();
+	let { onapply, oncapture }: Props = $props();
 
 	const buttons: Array<{ kind: ToolbarAction; label: string; icon: typeof Bold }> = [
 		{ kind: 'bold', label: 'Bold', icon: Bold },
@@ -42,6 +46,8 @@
 	class="-mx-4 flex h-[52px] items-center justify-between border-t border-border bg-card px-1.5 sm:-mx-6"
 	role="group"
 	aria-label="Markdown formatting"
+	onpointerdown={() => oncapture?.()}
+	ontouchstart={() => oncapture?.()}
 >
 	{#each buttons as b (b.kind)}
 		<!-- mousedown is swallowed so the editor keeps focus: the template

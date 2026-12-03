@@ -30,6 +30,20 @@ describe('the formatting toolbar', () => {
 		expect(onapply).toHaveBeenCalledTimes(7);
 	});
 
+	it('captures the selection on first contact, before the click applies', () => {
+		const oncapture = vi.fn();
+		const onapply = vi.fn();
+		const { getByRole } = render(FormattingToolbar, { props: { onapply, oncapture } });
+		const btn = getByRole('button', { name: 'Bold' });
+		btn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(oncapture).toHaveBeenCalledTimes(1);
+		expect(onapply).not.toHaveBeenCalled(); // capture never applies
+		btn.dispatchEvent(new Event('touchstart', { bubbles: true }));
+		expect(oncapture).toHaveBeenCalledTimes(2);
+		btn.click();
+		expect(onapply).toHaveBeenCalledWith('bold');
+	});
+
 	it('swallows mousedown so the editor never blurs mid-typing', async () => {
 		const { getByRole } = render(FormattingToolbar, { props: { onapply: () => {} } });
 		const btn = getByRole('button', { name: 'Bold' });

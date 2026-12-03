@@ -88,6 +88,8 @@ export interface EditorReadyApi {
 	/** The current main selection: offsets into the whole document plus the
 	 *  selected text — the toolbar's read door for computing templates. */
 	readSelection: () => { from: number; to: number; text: string };
+	/** Re-seat a captured selection (the toolbar's tap snapshot), clamped. */
+	restoreSelection: (sel: { from: number; to: number }) => void;
 	/** Dispatch a template edit (markdown-templates.ts) and refocus. */
 	applyTemplate: (edit: TemplateEdit) => void;
 	/** Focus the CodeMirror content. */

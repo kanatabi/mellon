@@ -1,6 +1,6 @@
 // The recovered banner — the autosave recovery state (DESIGN-PORTAL
-// §5.4/§7): spec copy, stale clause, and the touch contract — Review 36
-// visible, Restore 40, Discard quiet, all carrying the 44px hit frame.
+// §5.4/§7): spec copy, stale clause, one row, equal 40px visible heights
+// (Discard quiet but height-matched), and the 44px hit frames.
 import { render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import RecoveredBanner from './RecoveredBanner.svelte';
@@ -50,25 +50,46 @@ describe('the recovered banner', () => {
 		await settle();
 	});
 
-	it('paints the §5.5 touch contract: Review 36, Restore 40, Discard quiet, 44px hit frames', async () => {
+	it('paints ONE equal visible height on all three verbs, with 44px hit frames', async () => {
 		const { getByRole } = mount();
 		const review = getByRole('button', { name: 'Review' });
 		const restore = getByRole('button', { name: 'Restore' });
 		const discard = getByRole('button', { name: 'Discard' });
-		// the visible boxes (§5.4): Review 36, Restore 40, Discard quiet
-		expect(review.className).toContain('h-9');
-		expect(restore.className).toContain('h-10');
-		// quiet = no fill, no box — text on the banner's surface
+		// owner QA: the 36-vs-40 pair read as a bug — all three carry the
+		// frame's primary height (40px). happy-dom computes no layout, so the
+		// ONE height token per button IS the rendered contract (a browser
+		// measurement of this mount is 40px for every verb).
+		const heightToken = (btn: HTMLElement) => /(?:^|\s)(h-\S+)/.exec(btn.className)?.[1] ?? '';
+		expect([review, restore, discard].map(heightToken)).toEqual(['h-10', 'h-10', 'h-10']);
+		// quiet = no fill, no box — text on the banner's surface, still 40 high
 		expect(discard.className).not.toContain('bg-brand');
 		expect(discard.className).not.toContain('border');
 		// the invisible 44px (48dp coarse) hit frame on every action
 		for (const btn of [review, restore, discard]) {
 			expect(btn.className).toContain('touch-target');
+			expect(btn.className).toContain('items-center');
 		}
-		// the banner's 84px anatomy: 10px padding + 16px line + 8px gap + 40px row
+		// the banner's compact anatomy: 10px padding, one 40px row
 		const banner = getByRole('status');
 		expect(banner.className).toContain('p-2.5');
 		expect(banner.className).toContain('gap-2');
+		await settle();
+	});
+
+	it('keeps the message and the three verbs on ONE row (owner QA 2026-12-03)', async () => {
+		const { getByRole } = mount();
+		const banner = getByRole('status');
+		// the row direction is the contract: the old `flex-col` stacked the
+		// actions under the message (two rows of chrome on the phone)
+		expect(banner.className).toContain('flex-row');
+		expect(banner.className).not.toContain('flex-col');
+		const message = banner.querySelector('p')!;
+		const actions = banner.querySelector(':scope > div')!;
+		expect(message.nextElementSibling).toBe(actions);
+		// the message yields; the actions never shrink or wrap
+		expect(message.className).toContain('min-w-0');
+		expect(actions.className).toContain('shrink-0');
+		expect(actions.querySelectorAll('button')).toHaveLength(3);
 		await settle();
 	});
 });

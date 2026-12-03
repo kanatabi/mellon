@@ -55,6 +55,16 @@ function boxAfter(pre: HTMLElement): HTMLElement | null {
 const svgCache = new Map<string, string>();
 const CACHE_CAP = 50;
 
+/**
+ * The RESOLVED mode lives on `data-mode` (`theme.ts`): `data-theme` is the
+ * palette FAMILY (`portal`, `custom-*`), so reading it as a mode meant a
+ * custom dark palette never got mermaid's dark theme (and a family literally
+ * named "dark" would). One seam, exported for the regression test.
+ */
+export function isDarkMode(root: { dataset: DOMStringMap } = document.documentElement): boolean {
+	return root.dataset.mode === 'dark';
+}
+
 function cacheKey(dark: boolean, src: string): string {
 	return `${dark ? 'dark' : 'light'} ${src}`;
 }
@@ -80,7 +90,7 @@ export async function renderMermaid(container: HTMLElement, force = false): Prom
 		console.warn('mermaid failed to load; fences remain as source', e);
 		return;
 	}
-	const dark = document.documentElement.dataset.theme === 'dark';
+	const dark = isDarkMode();
 	mermaid.initialize({
 		startOnLoad: false,
 		securityLevel: 'strict',
