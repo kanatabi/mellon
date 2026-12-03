@@ -941,6 +941,9 @@
 		left: auto;
 		top: auto;
 		width: 100% !important;
+		/* the rows are the content here: let the card hug them instead
+		   of reserving the desktop span's dead space */
+		height: auto !important;
 		margin-bottom: 16px;
 	}
 }

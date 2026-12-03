@@ -4,7 +4,15 @@
 // has no signal on lumen's §9 surface, so a clean estate renders NO
 // config row at all, never a synthesized version story.
 import { describe, expect, it } from 'vitest';
-import { configNeed, dueMeta, overdueNeed } from './rows.ts';
+import {
+	configNeed,
+	dueMeta,
+	NEED_BADGE_HEIGHT_PX,
+	NEED_ROW_HEIGHT_PX,
+	needsYouBodyHeightPx,
+	overdueNeed
+} from './rows.ts';
+import { cardBodyHeightPx } from '#lib/dashboard/layout.ts';
 import type { EstateRow, TaskItem, TaskStats } from '#lib/api/types.ts';
 
 function task(o: Partial<TaskItem> = {}): TaskItem {
@@ -161,5 +169,30 @@ describe('dueMeta — the overdue row’s right-hand date', () => {
 
 	it('hides when the wire has no due instant — never invents a date', () => {
 		expect(dueMeta(null)).toBe('');
+	});
+});
+
+describe('the card fit — the four-row span must hold the badge plus every 44px row', () => {
+	it('measures the body at the same 44px rows and 16px badge it renders', () => {
+		expect(NEED_ROW_HEIGHT_PX).toBe(44);
+		expect(NEED_BADGE_HEIGHT_PX).toBe(16);
+		expect(needsYouBodyHeightPx(0)).toBe(0); // empty state: no badge
+		expect(needsYouBodyHeightPx(1)).toBe(NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
+		expect(needsYouBodyHeightPx(3)).toBe(3 * NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
+	});
+
+	it('a full three-row body fits the default four-row card without scrolling', () => {
+		const body = needsYouBodyHeightPx(3);
+		const available = cardBodyHeightPx(4);
+		expect(body).toBe(148);
+		expect(available).toBe(158);
+		expect(body).toBeLessThanOrEqual(available); // no clipping / no scrollbar
+	});
+
+	it('the old three-row span could not hold 44px rows — hence the four-row default', () => {
+		const content = needsYouBodyHeightPx(3);
+		expect(cardBodyHeightPx(3)).toBe(98);
+		expect(content).toBeGreaterThan(cardBodyHeightPx(3)); // 148 > 98: clipped
+		expect(cardBodyHeightPx(4) - content).toBe(10); // four rows: 10px breathing room
 	});
 });

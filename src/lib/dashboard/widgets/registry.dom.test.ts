@@ -5,6 +5,8 @@
 // pinned here directly.
 import { describe, expect, it } from 'vitest';
 import { WIDGETS, widgetFor, widgetHeld } from './registry.ts';
+import { cardBodyHeightPx } from '../layout.ts';
+import { needsYouBodyHeightPx } from './needs-you/rows.ts';
 
 const tasks = widgetFor('tasks')!;
 const needsYou = widgetFor('needs-you')!;
@@ -89,5 +91,14 @@ describe('the Needs-you entry (the data probe round)', () => {
 		const desks = WIDGETS.filter((w) => w.id !== 'needs-you');
 		expect(desks.map((w) => w.defaultSpan.col)).toEqual([12, 12, 12, 12]);
 		expect(needsYou.defaultSpan.col).toBe(24);
+	});
+
+	it('the default span holds the badge plus three 44px rows without clipping', () => {
+		const span = needsYou.defaultSpan.row;
+		expect(span).toBe(4);
+		expect(needsYouBodyHeightPx(3)).toBeLessThanOrEqual(cardBodyHeightPx(span));
+		// the 3-row span cannot hold 44px rows — the four-row default is
+		// the shared-shell fit, not a fake layout
+		expect(needsYouBodyHeightPx(3)).toBeGreaterThan(cardBodyHeightPx(3));
 	});
 });

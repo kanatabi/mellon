@@ -7,7 +7,13 @@ import { render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
 import HomePage from './+page.svelte';
-import { columnLeftStyle, columnWidthStyle } from '#lib/dashboard/layout.ts';
+import {
+	cardBodyHeightPx,
+	columnLeftStyle,
+	columnWidthStyle,
+	spanHeightPx
+} from '#lib/dashboard/layout.ts';
+import { NEED_BADGE_HEIGHT_PX, NEED_ROW_HEIGHT_PX } from '#lib/dashboard/widgets/needs-you/rows.ts';
 
 const api = vi.hoisted(() => ({
 	listPosts: vi.fn(),
@@ -102,6 +108,10 @@ describe('the Home page', () => {
 		const needsYou = entry(c, 'needs-you');
 		expect(needsYou.style.left).toBe(columnLeftStyle(0));
 		expect(needsYou.style.width).toBe(columnWidthStyle(24));
+		// the default span is the four-row fit (224px): three 44px rows
+		// plus the badge line need 148px of body, which the 3-row span's
+		// 98px cannot hold under the shared card chrome
+		expect(needsYou.style.height).toBe(`${spanHeightPx(4)}px`);
 
 		// the desks land BELOW the summary, half width, side by side
 		const posts = entry(c, 'recent-posts');
@@ -134,6 +144,64 @@ describe('the Home page', () => {
 		expect(doors).toEqual(['/posts', '/tasks', '/configs']);
 	});
 
+	it('all three 44px rows plus the badge fit the four-row card body — no clipping, no scrollbar', async () => {
+		principal('home-fit-3', ['content:manage', 'tasks:update', 'secrets:admin']);
+		const c = render(HomePage);
+
+		const rows = await waitFor(() => {
+			const found = [...c.container.querySelectorAll<HTMLElement>('[data-slot="needs-you-row"]')];
+			expect(found).toHaveLength(3);
+			return found;
+		});
+		const badge = c.container.querySelector<HTMLElement>('[data-slot="needs-you-count"]')!;
+		expect(badge.textContent?.trim()).toBe('3 rows need attention');
+
+		// the card's footprint is the four-row span
+		const card = entry(c, 'needs-you');
+		expect(card.style.height).toBe(`${spanHeightPx(4)}px`);
+
+		// every interactive row renders at the 44px touch floor; the badge
+		// line is 16px. Their DOM-measured sum is the content the card
+		// body must accommodate.
+		const rowHeights = rows.map((r) => Number.parseFloat(r.style.height));
+		expect(rowHeights).toEqual([NEED_ROW_HEIGHT_PX, NEED_ROW_HEIGHT_PX, NEED_ROW_HEIGHT_PX]);
+		expect(Number.parseFloat(badge.style.height)).toBe(NEED_BADGE_HEIGHT_PX);
+		const content =
+			rowHeights.reduce((sum, h) => sum + h, 0) + Number.parseFloat(badge.style.height);
+		expect(content).toBe(3 * NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
+		expect(content).toBeLessThanOrEqual(cardBodyHeightPx(4));
+
+		// the links are present and not inert
+		for (const row of rows) {
+			expect(row.getAttribute('href')).toMatch(/^\/(posts|tasks|configs)$/);
+		}
+	});
+
+	it('a two-row card keeps the four-row footprint; the phone stack releases its height instead', async () => {
+		// only drafts + tasks are available (no config drift, no secrets)
+		principal('home-fit-2', ['content:manage', 'tasks:update']);
+		const c = render(HomePage);
+
+		const rows = await waitFor(() => {
+			const found = [...c.container.querySelectorAll<HTMLElement>('[data-slot="needs-you-row"]')];
+			expect(found).toHaveLength(2);
+			return found;
+		});
+		// desktop keeps the shared grid span (the card never resizes itself
+		// with the data); the stacked phone layout is height:auto (pinned
+		// in stacked-layout.test.ts) so it hugs the two rows there
+		const card = entry(c, 'needs-you');
+		expect(card.style.height).toBe(`${spanHeightPx(4)}px`);
+		const content =
+			rows.reduce((sum, r) => sum + Number.parseFloat(r.style.height), 0) +
+			Number.parseFloat(
+				c.container.querySelector<HTMLElement>('[data-slot="needs-you-count"]')!.style.height
+			);
+		expect(content).toBe(2 * NEED_ROW_HEIGHT_PX + NEED_BADGE_HEIGHT_PX);
+		expect(content).toBeLessThanOrEqual(cardBodyHeightPx(4));
+		expect(api.estateSummary).not.toHaveBeenCalled();
+	});
+
 	it('an existing STORED layout wins over the new defaults — nothing is re-seeded', () => {
 		principal('home-stored', ['content:manage', 'tasks:update', 'secrets:admin']);
 		localStorage.setItem(
@@ -148,5 +216,19 @@ describe('the Home page', () => {
 		const posts = entry(c, 'recent-posts');
 		expect(posts.style.width).toBe(columnWidthStyle(8));
 		expect(posts.style.left).toBe(columnLeftStyle(3));
+	});
+
+	it('a stored five-row Needs-you span is NOT rewritten by the four-row default', () => {
+		principal('home-stored-span', ['content:manage', 'tasks:update', 'secrets:admin']);
+		localStorage.setItem(
+			'mellon.dashboard.home-stored-span',
+			JSON.stringify({ version: 4, entries: [{ id: 'needs-you', x: 0, y: 0, w: 24, h: 5 }] })
+		);
+		const c = render(HomePage);
+
+		// stored-layout-wins: the new four-row default only seeds a first
+		// run and sizes a picker re-add — never an existing span
+		const card = entry(c, 'needs-you');
+		expect(card.style.height).toBe(`${spanHeightPx(5)}px`);
 	});
 });

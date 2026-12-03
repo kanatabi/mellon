@@ -703,7 +703,13 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
     The canvas grows with its deepest panel; **holes stay holes** — a
     pure engine (collision, vertical-gravity compaction, drop
     resolution) keeps the canvas sane without ever packing away a gap
-    someone placed deliberately. Below `md` the canvas stacks.
+    someone placed deliberately. Below `md` the canvas stacks, and the
+    stacked entries are `height: auto` — the card hugs its rows instead
+    of reserving the desktop span. Needs-you keeps a 24×4 default
+    because the shared chrome leaves 158px of body at four rows (the
+    3-row span gives 98) while its badge + three 44px rows need 148;
+    with only two signals on desktop that reserves one row of slack —
+    a deliberate LOW, never a reason to shrink the 44px touch rows.
   - **The plugin seam**: `src/lib/dashboard/widgets/registry.ts` is the
     ONLY thing the canvas/card/tray/store/persistence read. A `WidgetDef`
     is `{ id, title, description, href?, scope?, scopes?, defaultSpan,
