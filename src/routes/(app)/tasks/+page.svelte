@@ -3,41 +3,45 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
+		ArrowUpDown,
+		ChevronDown,
+		CircleDot,
+		Flag,
 		ListTodo,
-		PanelRightClose,
-		PanelRightOpen,
 		Plus,
 		Search,
 		SlidersHorizontal,
+		User,
 		X
 	} from 'lucide-svelte';
-	import { fade } from 'svelte/transition';
 	import { client, ApiError, errorText } from '#lib/api/client.ts';
 	import type { Principal, TaskInvite, TaskItem, TaskView, TaskWorkspace } from '#lib/api/types.ts';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import PageHeader from '#lib/components/content/page-header.svelte';
 	import InviteBanner from '#lib/components/tasks/InviteBanner.svelte';
-	import NewTaskDialog from '#lib/components/tasks/NewTaskDialog.svelte';
 	import ProjectSidebar from '#lib/components/tasks/ProjectSidebar.svelte';
+	import TaskComposer from '#lib/components/tasks/TaskComposer.svelte';
 	import TaskDrawer from '#lib/components/tasks/TaskDrawer.svelte';
-	import TaskRow from '#lib/components/tasks/TaskRow.svelte';
-	import TaskStatsRow from '#lib/components/tasks/TaskStatsRow.svelte';
 	import TaskFilters from '#lib/components/tasks/TaskFilters.svelte';
-	import { reorderable } from '#lib/drag-reorder.ts';
-	import { tasksRail } from '#lib/rails.svelte.ts';
-	import { tasksSections } from '#lib/sections.svelte.ts';
+	import TaskRow from '#lib/components/tasks/TaskRow.svelte';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import { taskCommands } from '#lib/tasks/commands.ts';
+	import { dueDayOffset } from '#lib/tasks/dates.ts';
+	import { tasksSections } from '#lib/sections.svelte.ts';
 	import { flash } from '#lib/flash.svelte.ts';
 	import {
 		DEFAULT_TASK_SORT,
+		TASK_SORTS,
 		assigneeOptions,
 		filterTasks,
-		groupTasksByProject,
+		groupTasksByDue,
 		sortTasks,
 		taskFilterActive,
 		type TaskAssigneeFilter,
@@ -93,9 +97,12 @@
 	let filtersSheet = $state(false);
 	let filtersTrigger = $state<HTMLElement | null>(null);
 
-	let composerOpen = $state(false);
 	let drawerId = $state<string | null>(null);
 	let listEl = $state<HTMLDivElement | null>(null);
+	// Collapsed bands (the frame's chevrons are real controls). A Set of band
+	// ids; a new view keeps the reader's choices, as a filter would.
+	const collapsedBands = new SvelteSet<string>();
+	const narrow = new MediaQuery('(max-width: 767px)');
 
 	const projects = $derived(workspace?.projects ?? []);
 	const tasks = $derived(workspace?.tasks ?? []);
@@ -115,7 +122,31 @@
 	const visibleTasks = $derived(
 		filterTasks(sortedTasks, { query: trimmedQuery, status, assignee, priority })
 	);
-	const groups = $derived(groupTasksByProject(visibleTasks, projects));
+	const bands = $derived(groupTasksByDue(visibleTasks));
+	const openLoaded = $derived(visibleTasks.filter((task) => !task.done).length);
+	const doneToday = $derived(
+		visibleTasks.filter((task) => task.done && dueDayOffset(task.doneAt) === 0).length
+	);
+	// A row in a mixed-project view names its project (the band header no
+	// longer does).
+	const mixedProjects = $derived(new Set(tasks.map((task) => task.projectId)).size > 1);
+
+	const viewLabel = $derived(VIEWS.find((option) => option.id === view)?.label ?? 'Tasks');
+	// The phone reference titles the page with the active view; desktop keeps
+	// the section name. 390 shows "My day", 1440 shows "Tasks".
+	const title = $derived(narrow.current ? viewLabel : 'Tasks');
+	const scopeName = $derived(selectedProject?.name ?? 'All projects');
+	const subtitle = $derived.by(() => {
+		if (loadError) return 'the workspace is unavailable';
+		if (!workspace) return 'reading the workspace…';
+		if (view === 'today')
+			return `${scopeName} · ${openLoaded} open · ${doneToday} done today · the project is the privacy boundary`;
+		if (view === 'upcoming')
+			return `${scopeName} · ${tasks.length} upcoming · grouped by when it's due`;
+		return `${scopeName} · ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} · ${
+			selectedProject ? 'everything in this project' : 'everything in your workspace'
+		}, grouped by when it's due`;
+	});
 
 	const emptyMessage = $derived.by(() => {
 		if (trimmedQuery) return `nothing matches “${trimmedQuery}”`;
@@ -199,7 +230,6 @@
 		}
 	}
 
-	$effect(() => tasksRail.init());
 	$effect(() => tasksSections.init());
 
 	$effect(() => {
@@ -268,7 +298,7 @@
 				setPriority: (next) => (priority = next),
 				clearFilters,
 				openTask: (id) => (drawerId = id),
-				newTask: () => (composerOpen = true),
+				newTask: () => focusComposer(),
 				newProject: () => (newProjectOpen = true),
 				reviewInvites: () =>
 					document
@@ -282,6 +312,10 @@
 	onMount(() => {
 		void loadInvites();
 	});
+
+	function focusComposer() {
+		document.querySelector<HTMLInputElement>('[aria-label="New task title"]')?.focus();
+	}
 
 	function clearFilters() {
 		query = '';
@@ -299,6 +333,11 @@
 			next.searchParams.delete('task');
 			void replaceState(next, page.state);
 		}
+	}
+
+	function toggleBand(band: string) {
+		if (collapsedBands.has(band)) collapsedBands.delete(band);
+		else collapsedBands.add(band);
 	}
 
 	async function toggleTask(task: TaskItem) {
@@ -362,15 +401,20 @@
 	}
 
 	function onTaskCreated(task: TaskItem) {
-		composerOpen = false;
 		flash({
 			kind: 'ok',
 			title: 'Task created',
 			description: `${task.title} — ${task.projectName}`
 		});
+		// The drawer handoff (the retired NewTaskDialog pattern): a task that
+		// falls outside the loaded view (My day + a due-less row) must still be
+		// inspectable the moment it is created.
 		drawerId = task.id;
 		void loadWorkspace(view, projectId, true);
 	}
+
+	const filterTrigger =
+		'h-7 w-auto shrink-0 gap-1.5 rounded-md border-border bg-card px-2 text-[11px] text-foreground hover:border-muted-foreground';
 </script>
 
 <svelte:head>
@@ -378,32 +422,7 @@
 </svelte:head>
 
 <section class="flex h-full min-h-0 flex-col gap-4">
-	<header class="flex shrink-0 items-start justify-between gap-3 md:items-end md:gap-4">
-		<div class="flex min-w-0 flex-col gap-1">
-			<h1 class="text-3xl font-semibold tracking-tight">Tasks</h1>
-			<p class="text-xs leading-relaxed text-muted-foreground">
-				{#if loadError}
-					the workspace is unavailable
-				{:else if workspace}
-					{projects.length}
-					{projects.length === 1 ? 'project' : 'projects'} · the day boundary is lumen's, in your timezone
-				{:else}
-					reading the workspace…
-				{/if}
-			</p>
-		</div>
-		{#if canCreate && projects.length > 0}
-			<Button
-				type="button"
-				variant="primary"
-				class="shrink-0 gap-2"
-				onclick={() => (composerOpen = true)}
-			>
-				<Plus class="size-4" aria-hidden="true" />
-				New task
-			</Button>
-		{/if}
-	</header>
+	<PageHeader {title} {subtitle} />
 
 	{#if !loadError && (invites.length > 0 || invitesLoadError || inviteActionError)}
 		<div id="task-invites">
@@ -449,9 +468,7 @@
 			</Button>
 		</div>
 	{:else}
-		<TaskStatsRow stats={workspace?.stats ?? null} loading={loading && workspace === null} />
-
-		<div class="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4">
+		<div class="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:items-stretch lg:gap-4">
 			<ProjectSidebar
 				{projects}
 				selectedId={projectId}
@@ -465,73 +482,165 @@
 				onDeleted={onProjectDeleted}
 			/>
 
-			<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-				<div class="flex shrink-0 flex-wrap items-center gap-2">
-					<div
-						class="flex rounded-lg border border-border bg-muted p-0.5"
-						role="group"
-						aria-label="Task view"
-					>
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+				{#if canCreate && projects.length > 0}
+					<TaskComposer {projects} {projectId} onCreated={onTaskCreated} />
+				{/if}
+
+				<div
+					class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border"
+				>
+					<div class="flex items-center gap-4" role="group" aria-label="Task view">
 						{#each VIEWS as option (option.id)}
 							<button
 								type="button"
 								onclick={() => (view = option.id)}
 								aria-pressed={view === option.id}
-								class="rounded-md px-3 py-1 text-xs transition-colors {view === option.id
-									? 'bg-card text-foreground ring-1 ring-border'
-									: 'text-muted-foreground hover:text-foreground'}"
+								class="-mb-px border-b-2 pt-1 pb-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none {view ===
+								option.id
+									? 'border-foreground font-medium text-foreground'
+									: 'border-transparent text-muted-foreground hover:text-foreground'}"
 							>
 								{option.label}
 							</button>
 						{/each}
 					</div>
 
-					<div class="relative min-w-40 flex-1">
-						<Search
-							class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/60"
-							aria-hidden="true"
-						/>
-						<Input
-							type="search"
-							bind:value={query}
-							aria-label="Filter the loaded tasks"
-							placeholder="filter the loaded tasks"
-							autocomplete="off"
-							class="w-full py-1.5 pr-8 pl-8 text-xs placeholder:text-muted-foreground/60"
-						/>
-						{#if query}
-							<Button
+					<!-- Desktop: the frame's compact filter row. -->
+					<div class="hidden items-center gap-1.5 pb-1 lg:flex">
+						<div class="relative w-36">
+							<Search
+								class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/60"
+								aria-hidden="true"
+							/>
+							<Input
+								type="search"
+								bind:value={query}
+								aria-label="Find a task"
+								placeholder="find a task"
+								autocomplete="off"
+								class="h-7 w-full py-1 pr-7 pl-7 text-[11px] placeholder:text-muted-foreground/60"
+							/>
+							{#if query}
+								<Button
+									type="button"
+									variant="soft"
+									class="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-full"
+									aria-label="Clear the task filter"
+									title="Clear filter"
+									onclick={() => (query = '')}
+								>
+									<X class="size-3" aria-hidden="true" />
+								</Button>
+							{/if}
+						</div>
+
+						<Select.Root
+							type="single"
+							items={[
+								{ value: 'all', label: 'anyone' },
+								{ value: 'unassigned', label: 'unassigned' },
+								...assignees.map((option) => ({ value: option.id, label: option.label }))
+							]}
+							value={assignee}
+							onValueChange={(next) => (assignee = next)}
+						>
+							<Select.Trigger aria-label="Filter by assignee" class="{filterTrigger} max-w-40">
+								<User class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								<span class="text-muted-foreground">Assignee</span>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all" label="anyone" />
+								<Select.Item value="unassigned" label="unassigned" />
+								{#each assignees as option (option.id)}
+									<Select.Item value={option.id} label={option.label} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+
+						<Select.Root
+							type="single"
+							items={[
+								{ value: 'all', label: 'any' },
+								{ value: 'high', label: 'high' },
+								{ value: 'medium', label: 'medium' },
+								{ value: 'low', label: 'low' },
+								{ value: 'none', label: 'none' }
+							]}
+							value={priority}
+							onValueChange={(next) => (priority = next as TaskPriorityFilter)}
+						>
+							<Select.Trigger aria-label="Filter by priority" class={filterTrigger}>
+								<Flag class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								<span class="text-muted-foreground">Priority</span>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all" label="any" />
+								<Select.Item value="high" label="high" />
+								<Select.Item value="medium" label="medium" />
+								<Select.Item value="low" label="low" />
+								<Select.Item value="none" label="none" />
+							</Select.Content>
+						</Select.Root>
+
+						<Select.Root
+							type="single"
+							items={[
+								{ value: 'all', label: 'any' },
+								{ value: 'open', label: 'open' },
+								{ value: 'done', label: 'done' }
+							]}
+							value={status}
+							onValueChange={(next) => (status = next as TaskStatusFilter)}
+						>
+							<Select.Trigger aria-label="Filter by status" class={filterTrigger}>
+								<CircleDot class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								<span class="text-muted-foreground">Status</span>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all" label="any" />
+								<Select.Item value="open" label="open" />
+								<Select.Item value="done" label="done" />
+							</Select.Content>
+						</Select.Root>
+
+						<Select.Root
+							type="single"
+							items={TASK_SORTS.map((option) => ({ value: option.value, label: option.label }))}
+							value={sort}
+							onValueChange={(next) => (sort = next as TaskSort)}
+						>
+							<Select.Trigger aria-label="Sort the tasks" class={filterTrigger}>
+								<ArrowUpDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								<span class="text-muted-foreground">Sort</span>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								{#each TASK_SORTS as option (option.value)}
+									<Select.Item value={option.value} label={option.label} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+
+						{#if filterActive}
+							<button
 								type="button"
-								variant="soft"
-								class="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-full"
-								aria-label="Clear the task filter"
-								title="Clear filter"
-								onclick={() => (query = '')}
+								class="px-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+								onclick={clearFilters}
 							>
-								<X class="size-3.5" aria-hidden="true" />
-							</Button>
+								Clear
+							</button>
 						{/if}
 					</div>
 
-					{#if filterActive && workspace}
-						<span class="font-mono text-[10px] text-muted-foreground">
-							{visibleTasks.length} of {tasks.length}
-						</span>
-					{/if}
-					{#if refreshing || (loading && workspace !== null)}
-						<span
-							class="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground"
-						>
-							<Spinner class="size-3" aria-label="Refreshing tasks" />
-							updating
-						</span>
-					{/if}
-
-					<!-- Below xl the filters arrive as the posts/photos bottom sheet. -->
+					<!-- Below lg the filters arrive as the posts/photos bottom sheet. -->
 					<Button
 						type="button"
 						variant="soft"
-						class="relative ml-auto h-9 w-11 shrink-0 rounded-md border bg-card transition-colors active:scale-[0.98] xl:hidden {filterCount
+						class="relative mb-1 h-9 w-11 shrink-0 rounded-md border bg-card transition-colors active:scale-[0.98] lg:hidden {filterCount
 							? 'border-brand bg-accent text-foreground'
 							: 'border-border text-muted-foreground hover:text-foreground'}"
 						bind:ref={filtersTrigger}
@@ -559,170 +668,142 @@
 				{#if actionError}
 					<p class="font-mono text-[11px] break-words text-danger" role="alert">{actionError}</p>
 				{/if}
-
-				<div bind:this={listEl} class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-					{#if loading && workspace === null}
-						<div
-							class="flex flex-col gap-3 py-1"
-							role="status"
-							aria-busy="true"
-							aria-label="Loading tasks"
-						>
-							{#each [0, 1, 2] as group (group)}
-								<div class="flex flex-col gap-2">
-									<Skeleton class="h-4 w-32" />
-									<Skeleton class="h-10 w-full" />
-									<Skeleton class="h-10 w-full" />
-								</div>
-							{/each}
-						</div>
-					{:else if projects.length === 0}
-						<div
-							class="flex min-h-52 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card p-8 text-center"
-						>
-							<ListTodo class="size-5 text-muted-foreground/60" aria-hidden="true" />
-							<div>
-								<p class="text-sm text-foreground">No projects yet.</p>
-								<p class="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-									{canCreate
-										? canManage
-											? 'create the first project — then invite the people who share the work.'
-											: 'create the first project — tasks live inside it.'
-										: 'nothing has been shared with you yet — ask a project admin for an invite.'}
-								</p>
-							</div>
-							{#if canCreate}
-								<Button
-									type="button"
-									variant="primary"
-									class="gap-1.5"
-									onclick={() => (newProjectOpen = true)}
-								>
-									<Plus class="size-3.5" aria-hidden="true" />
-									New project
-								</Button>
-							{/if}
-						</div>
-					{:else if groups.length === 0}
-						<div
-							class="flex min-h-40 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card p-8 text-center"
-						>
-							<p class="font-mono text-sm text-muted-foreground">{emptyMessage}</p>
-							{#if canCreate && !trimmedQuery}
-								<Button
-									type="button"
-									variant="quiet"
-									class="gap-1.5 px-3 py-1.5"
-									onclick={() => (composerOpen = true)}
-								>
-									<Plus class="size-3.5" aria-hidden="true" />
-									New task
-								</Button>
-							{/if}
-						</div>
-					{:else}
-						{#each groups as group (group.projectId)}
-							<section class="mb-4 last:mb-0" aria-label={group.projectName}>
-								<div
-									class="sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-background/95 px-2 py-1.5 backdrop-blur"
-								>
-									<h2 class="text-base font-semibold tracking-tight">
-										{group.projectName}
-									</h2>
-									{#if group.completed}
-										<span
-											class="rounded-sm border border-dashed border-muted-foreground/40 px-1.5 py-0 font-mono text-[9px] text-muted-foreground/70"
-										>
-											completed
-										</span>
-									{/if}
-									<span class="font-mono text-[10px] text-muted-foreground">
-										{group.tasks.filter((task) => !task.done).length} open · {group.tasks.length}
-									</span>
-								</div>
-								<div class="flex flex-col">
-									{#each group.tasks as task (task.id)}
-										<TaskRow
-											{task}
-											busy={toggling.has(task.id)}
-											canEdit={canUpdate}
-											onopen={() => (drawerId = task.id)}
-											ontoggle={() => void toggleTask(task)}
-										/>
-									{/each}
-								</div>
-							</section>
-						{/each}
-					{/if}
-				</div>
-			</div>
-
-			<!-- Right rail (xl+): the posts/photos filter architecture — same
-			     collapse, curtain, reorder and bottom-sheet body. Tasks also own
-			     a LEFT project sidebar, so the rail waits for xl to keep the list
-			     readable; below it the sheet trigger in the toolbar takes over. -->
-			<div
-				class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block {tasksRail.collapsed
-					? 'w-9'
-					: 'w-60'}"
-			>
-				{#if tasksRail.collapsed}
-					<button
-						type="button"
-						onclick={tasksRail.toggle}
-						aria-label="Open filters"
-						class="flex w-9 flex-col items-center gap-3 rounded-lg border border-border bg-card py-3 text-muted-foreground transition-colors hover:text-foreground"
+				{#if refreshing || (loading && workspace !== null)}
+					<span
+						class="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground"
 					>
-						<PanelRightOpen class="size-4" />
-						<span
-							class="font-mono text-[10px] tracking-widest uppercase [writing-mode:vertical-rl]"
-						>
-							filters{#if filterCount}· {filterCount}{/if}
-						</span>
-					</button>
-				{:else}
-					<aside
-						transition:fade={{ duration: 120 }}
-						use:reorderable={{ store: tasksSections }}
-						class="rail-scroll flex h-full w-60 flex-col gap-3 overflow-y-auto overscroll-contain"
-						aria-label="Task filters"
-					>
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div
-							style="order:-1"
-							class="flex items-center justify-between"
-							title="Double-click resets pane order"
-							ondblclick={tasksSections.reset}
-						>
-							<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">
-								filters
-							</p>
-							<Button
-								type="button"
-								variant="soft"
-								class="rounded-full p-1"
-								onclick={tasksRail.toggle}
-								aria-label="Collapse filters"
-							>
-								<PanelRightClose class="size-4" />
-							</Button>
-						</div>
-						<TaskFilters
-							movable={true}
-							{status}
-							{assignee}
-							{priority}
-							{sort}
-							{assignees}
-							active={filterActive}
-							onstatus={(next) => (status = next)}
-							onassignee={(next) => (assignee = next)}
-							onpriority={(next) => (priority = next)}
-							onsort={(next) => (sort = next)}
-							onclear={clearFilters}
-						/>
-					</aside>
+						<Spinner class="size-3" aria-label="Refreshing tasks" />
+						updating
+					</span>
 				{/if}
+
+				<div
+					class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card"
+				>
+					<div bind:this={listEl} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+						{#if loading && workspace === null}
+							<div
+								class="flex flex-col gap-3 p-3"
+								role="status"
+								aria-busy="true"
+								aria-label="Loading tasks"
+							>
+								{#each [0, 1, 2] as group (group)}
+									<div class="flex flex-col gap-2">
+										<Skeleton class="h-4 w-32" />
+										<Skeleton class="h-10 w-full" />
+										<Skeleton class="h-10 w-full" />
+									</div>
+								{/each}
+							</div>
+						{:else if projects.length === 0}
+							<div class="flex min-h-52 flex-col items-center justify-center gap-3 p-8 text-center">
+								<ListTodo class="size-5 text-muted-foreground/60" aria-hidden="true" />
+								<div>
+									<p class="text-sm text-foreground">No projects yet.</p>
+									<p class="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+										{canCreate
+											? canManage
+												? 'create the first project — then invite the people who share the work.'
+												: 'create the first project — tasks live inside it.'
+											: 'nothing has been shared with you yet — ask a project admin for an invite.'}
+									</p>
+								</div>
+								{#if canCreate}
+									<Button
+										type="button"
+										variant="primary"
+										class="gap-1.5"
+										onclick={() => (newProjectOpen = true)}
+									>
+										<Plus class="size-3.5" aria-hidden="true" />
+										New project
+									</Button>
+								{/if}
+							</div>
+						{:else if bands.length === 0}
+							<div class="flex min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
+								<p class="font-mono text-sm text-muted-foreground">{emptyMessage}</p>
+								{#if canCreate && !trimmedQuery}
+									<Button
+										type="button"
+										variant="quiet"
+										class="gap-1.5 px-3 py-1.5"
+										onclick={() => focusComposer()}
+									>
+										<Plus class="size-3.5" aria-hidden="true" />
+										New task
+									</Button>
+								{/if}
+							</div>
+						{:else}
+							{#each bands as band (band.band)}
+								<section aria-label={band.label}>
+									<h2 class="sticky top-0 z-10 bg-muted">
+										<button
+											type="button"
+											aria-expanded={!collapsedBands.has(band.band)}
+											onclick={() => toggleBand(band.band)}
+											class="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+										>
+											<ChevronDown
+												class="size-3.5 shrink-0 text-muted-foreground transition-transform {collapsedBands.has(
+													band.band
+												)
+													? '-rotate-90'
+													: ''}"
+												aria-hidden="true"
+											/>
+											<span
+												class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+											>
+												{band.label}
+											</span>
+											<span class="ml-auto font-mono text-[10px] text-muted-foreground/80">
+												{band.tasks.length}
+											</span>
+										</button>
+									</h2>
+									{#if !collapsedBands.has(band.band)}
+										<div class="flex flex-col">
+											{#each band.tasks as task (task.id)}
+												<TaskRow
+													{task}
+													busy={toggling.has(task.id)}
+													canEdit={canUpdate}
+													showProject={mixedProjects}
+													onopen={() => (drawerId = task.id)}
+													ontoggle={() => void toggleTask(task)}
+												/>
+											{/each}
+										</div>
+									{/if}
+								</section>
+							{/each}
+						{/if}
+					</div>
+
+					<div
+						class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 font-mono text-[10px] text-muted-foreground"
+					>
+						<span>
+							{#if view === 'today' && workspace}
+								{openLoaded} open · {doneToday} done today
+							{:else if workspace}
+								showing {visibleTasks.length} of {tasks.length}
+							{:else}
+								reading the workspace…
+							{/if}
+						</span>
+						<span>
+							{#if selectedProject}
+								{selectedProject.name} · project tasks
+							{:else}
+								all projects · filters narrow the loaded view
+							{/if}
+						</span>
+					</div>
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -745,15 +826,6 @@
 		onclear={clearFilters}
 	/>
 </RailDrawer>
-
-{#if composerOpen && projects.length > 0}
-	<NewTaskDialog
-		{projects}
-		initialProjectId={projectId}
-		onClose={() => (composerOpen = false)}
-		onCreated={onTaskCreated}
-	/>
-{/if}
 
 <TaskDrawer
 	taskId={drawerId}

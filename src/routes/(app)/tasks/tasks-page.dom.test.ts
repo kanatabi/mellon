@@ -1,0 +1,242 @@
+// The Tasks desk's shape at the two reference viewports: the page header and
+// subtitle, the project rail, the add-task row, the due-date bands and the
+// detail drawer. The client is mocked; the REAL page, row, composer, sidebar
+// and drawer mount.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { client } from '#lib/api/client.ts';
+import type { TaskDetail, TaskItem, TaskWorkspace } from '#lib/api/types.ts';
+import Fixture from './tasks-page-fixture.svelte';
+
+function dayIso(offset: number, hour = 9): string {
+	const d = new Date();
+	d.setDate(d.getDate() + offset);
+	d.setHours(hour, 0, 0, 0);
+	return d.toISOString();
+}
+
+function makeTask(over: Partial<TaskItem> & { id: string; title: string }): TaskItem {
+	return {
+		projectId: 'p-family',
+		projectName: 'Family',
+		creatorId: 'u-probe',
+		creatorName: 'Probe',
+		assignedTo: null,
+		assigneeName: null,
+		notes: '',
+		priority: 'none',
+		dueAt: null,
+		done: false,
+		doneAt: null,
+		createdAt: dayIso(-2),
+		updatedAt: dayIso(-1),
+		commentCount: 0,
+		subtaskCount: 0,
+		subtaskDone: 0,
+		...over
+	};
+}
+
+const project = {
+	id: 'p-family',
+	name: 'Family',
+	role: 'admin' as const,
+	creatorId: 'u-probe',
+	completedAt: null,
+	createdAt: dayIso(-30),
+	updatedAt: dayIso(-1),
+	taskCount: 3,
+	openCount: 2
+};
+
+const workspace: TaskWorkspace = {
+	projects: [project],
+	tasks: [
+		makeTask({
+			id: 't-over',
+			title: 'Invoice reconciliation',
+			dueAt: dayIso(-1),
+			priority: 'high'
+		}),
+		makeTask({ id: 't-today', title: 'Publish the November post', dueAt: dayIso(0) }),
+		makeTask({ id: 't-done', title: 'Clear the inbox', done: true, doneAt: dayIso(0) })
+	],
+	stats: { open: 2, dueToday: 1, completedWeek: 1, overdue: 1 }
+};
+
+const detail: TaskDetail = {
+	task: workspace.tasks[1],
+	subtasks: [],
+	comments: [],
+	activity: []
+};
+
+vi.mock('#lib/api/client.ts', () => {
+	class ApiError extends Error {
+		status = 0;
+	}
+	return {
+		ApiError,
+		errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+		client: {
+			tasksWorkspace: vi.fn(),
+			taskInvites: vi.fn(async () => []),
+			taskGet: vi.fn(),
+			taskMembers: vi.fn(async () => []),
+			taskToggle: vi.fn(),
+			taskCreate: vi.fn(),
+			taskProjectCreate: vi.fn(),
+			taskInviteAccept: vi.fn(),
+			taskInviteDecline: vi.fn(),
+			taskInviteRevoke: vi.fn()
+		}
+	};
+});
+
+const originalMatchMedia = window.matchMedia;
+
+/** happy-dom ignores CSS breakpoints; the JS-driven MediaQuery reads this. */
+function setViewport(width: number) {
+	window.matchMedia = ((query: string) => ({
+		matches: query.includes('max-width: 767px') ? width < 768 : false,
+		media: query,
+		onchange: null,
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		addListener: () => {},
+		removeListener: () => {},
+		dispatchEvent: () => false
+	})) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(() => {
+	vi.mocked(client.tasksWorkspace).mockResolvedValue(workspace);
+	vi.mocked(client.taskGet).mockResolvedValue(detail);
+	vi.mocked(client.taskCreate).mockResolvedValue(
+		makeTask({ id: 't-new', title: 'Book the chimney sweep' })
+	);
+});
+
+afterEach(() => {
+	window.matchMedia = originalMatchMedia;
+	vi.clearAllMocks();
+});
+
+describe('the Tasks desk', () => {
+	it('desktop 1440: header, add row, bands and the footer read as the frame', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		expect(await screen.findByRole('heading', { level: 1, name: 'Tasks' })).toBeTruthy();
+		expect(screen.getByText(/the project is the privacy boundary/)).toBeTruthy();
+
+		// add-task row (the frame's inline composer)
+		expect(screen.getByPlaceholderText('Add a task title…')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
+
+		// view switch
+		expect(screen.getByRole('button', { name: 'My day' }).getAttribute('aria-pressed')).toBe(
+			'true'
+		);
+
+		// project rail
+		expect(screen.getByRole('button', { name: /All projects/ })).toBeTruthy();
+		expect(screen.getAllByRole('button', { name: /^Family/ }).length).toBeGreaterThan(0);
+
+		// due-date bands, in frame order
+		const bands = await screen.findAllByRole('heading', { level: 2 });
+		expect(bands.map((band) => band.textContent?.trim())).toEqual([
+			expect.stringContaining('Overdue'),
+			expect.stringContaining('Today'),
+			expect.stringContaining('Completed')
+		]);
+
+		expect(screen.getByText('2 open · 1 done today')).toBeTruthy();
+		expect(screen.getByText('all projects · filters narrow the loaded view')).toBeTruthy();
+	});
+
+	it('phone 390: the title is the active view and Add stays reachable', async () => {
+		setViewport(390);
+		render(Fixture);
+
+		expect(await screen.findByRole('heading', { level: 1, name: 'My day' })).toBeTruthy();
+		expect(screen.getByPlaceholderText('Add a task title…')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
+		// the project filter is a chip strip, not the card
+		expect(screen.getByRole('button', { name: /All projects/ })).toBeTruthy();
+	});
+
+	it('hands a newly created task to the drawer (the My day gap)', async () => {
+		setViewport(390);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'My day' });
+		await fireEvent.input(screen.getByPlaceholderText('Add a task title…'), {
+			target: { value: 'Book the chimney sweep' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+		await waitFor(() =>
+			expect(client.taskCreate).toHaveBeenCalledWith(
+				expect.objectContaining({ title: 'Book the chimney sweep', projectId: 'p-family' })
+			)
+		);
+		// the task may sit outside My day's loaded rows; the drawer still opens
+		expect(await screen.findByRole('dialog')).toBeTruthy();
+		expect(client.taskGet).toHaveBeenCalledWith('t-new');
+	});
+
+	it('opens the task drawer with its tabs and footer', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Publish the November post' }));
+		const drawer = await screen.findByRole('dialog');
+		await waitFor(() =>
+			expect(within(drawer).getByRole('tab', { name: /Checklist/ })).toBeTruthy()
+		);
+		expect(within(drawer).getByRole('button', { name: /Delete task/ })).toBeTruthy();
+		expect(within(drawer).getByRole('button', { name: 'Save' })).toBeTruthy();
+		expect(client.taskGet).toHaveBeenCalledWith('t-today');
+	});
+
+	it('opens project settings and the create-project dialog', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Project settings for Family' }));
+		const settings = await screen.findByRole('dialog');
+		await waitFor(() =>
+			expect(within(settings).getByText('The shelf label; tasks are untouched.')).toBeTruthy()
+		);
+		expect(within(settings).getByText('members')).toBeTruthy();
+	});
+
+	it('opens the create-project dialog from the rail', async () => {
+		setViewport(1440);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'Tasks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'New' }));
+		const create = await screen.findByRole('dialog');
+		expect(
+			await within(create).findByText('A project is its own task set and its own privacy boundary.')
+		).toBeTruthy();
+		expect(within(create).getByRole('button', { name: 'Create project' })).toBeTruthy();
+	});
+
+	it('phone 390: the drawer stacks every section instead of tabs', async () => {
+		setViewport(390);
+		render(Fixture);
+
+		await screen.findByRole('heading', { level: 1, name: 'My day' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear the inbox' }));
+		const drawer = await screen.findByRole('dialog');
+		await waitFor(() => expect(within(drawer).getByText('checklist')).toBeTruthy());
+		expect(within(drawer).getByText('comments')).toBeTruthy();
+		expect(within(drawer).getByText('activity')).toBeTruthy();
+		expect(within(drawer).queryByRole('tablist')).toBeNull();
+	});
+});
