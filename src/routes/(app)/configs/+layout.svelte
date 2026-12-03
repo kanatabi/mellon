@@ -30,11 +30,12 @@
 			: pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 </script>
 
-<div class="flex min-w-0 flex-col gap-5">
-	<header class="flex min-w-0 flex-col gap-2">
-		<!-- The surface crumb. Each page keeps its own descriptive h1 below;
-		     this label is the one shared "Vault", never a second giant title. -->
-		<p class="text-[11px] font-medium tracking-widest text-muted-foreground uppercase">Vault</p>
+<div class="flex min-w-0 flex-col gap-4">
+	<header class="flex min-w-0 flex-col">
+		<!-- The surface label is for assistive tech only: the frames carry the
+		     context in the topbar and start with the tabs (DESIGN-PORTAL §1.4).
+		     It stays in the tree as the shared "Vault" landmark text. -->
+		<span class="sr-only">Vault</span>
 
 		<!-- Underline tabs (DESIGN-PORTAL §6.2): 40px visible, 44px hit via the
 		     pseudo-element slop, ink underline on the active label. The strip

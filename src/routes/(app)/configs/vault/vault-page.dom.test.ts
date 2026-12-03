@@ -83,9 +83,16 @@ describe('the vault page — restore replaces the form with the version exactly'
 		stubFetch();
 		const { getByRole, getByText, getByLabelText } = render(Fixture);
 
-		// open the history drawer (the meta fetch feeds the version rows)
+		// open the history panel (the meta fetch feeds the version rows), then
+		// select v2 — the footer verbs belong to the selected version.
 		await fireEvent.click(getByRole('button', { name: 'History' }));
-		await vi.waitFor(() => expect(getByRole('button', { name: 'Restore v2' })).toBeTruthy());
+		await vi.waitFor(() => expect(getByRole('button', { name: /v2/ })).toBeTruthy());
+		await fireEvent.click(getByRole('button', { name: /v2/ }));
+		await vi.waitFor(() =>
+			expect((getByRole('button', { name: 'Restore v2' }) as HTMLButtonElement).disabled).toBe(
+				false
+			)
+		);
 
 		await fireEvent.click(getByRole('button', { name: 'Restore v2' }));
 
@@ -112,12 +119,264 @@ describe('the vault page — restore replaces the form with the version exactly'
 		});
 
 		await fireEvent.click(getByRole('button', { name: 'History' }));
-		await vi.waitFor(() => expect(getByRole('button', { name: 'Restore v2' })).toBeTruthy());
+		await vi.waitFor(() => expect(getByRole('button', { name: /v2/ })).toBeTruthy());
+		await fireEvent.click(getByRole('button', { name: /v2/ }));
+		await vi.waitFor(() =>
+			expect((getByRole('button', { name: 'Restore v2' }) as HTMLButtonElement).disabled).toBe(
+				false
+			)
+		);
 		await fireEvent.click(getByRole('button', { name: 'Restore v2' }));
 
 		// the house confirm stands in front of the replacement
 		await vi.waitFor(() => expect(getByText('Replace the current edit with v2?')).toBeTruthy());
 		await fireEvent.click(getByRole('button', { name: 'Replace' }));
 		await vi.waitFor(() => expect(getByText(/form replaced with v2/)).toBeTruthy());
+	});
+});
+
+describe('the vault page — the frame states', () => {
+	it('opens history on head and names the change story vs the previous version', async () => {
+		stubFetch();
+		const { getByRole, getByText, getAllByText } = render(Fixture);
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		// head is v5 (meta.currentVersion), never a wire-order accident
+		await vi.waitFor(() => expect(getByText(/changes vs v2/)).toBeTruthy());
+		const detail = getByText(/changes vs v2/).parentElement;
+		await vi.waitFor(() =>
+			expect(detail?.textContent?.replace(/\s+/g, ' ')).toContain('2 added · 0 changed · 2 removed')
+		);
+		// the head marker rides both the row and the detail
+		expect(getAllByText('v5').length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('marks the current env in the env pill row', () => {
+		stubFetch();
+		const { getByRole } = render(Fixture);
+
+		expect(
+			getByRole('button', { name: 'Environment production' }).getAttribute('aria-pressed')
+		).toBe('true');
+		expect(getByRole('button', { name: 'Environment staging' }).getAttribute('aria-pressed')).toBe(
+			'false'
+		);
+	});
+
+	it('renders the key-set mirror squares with an honest per-env label', () => {
+		stubFetch();
+		const { getByRole } = render(Fixture);
+
+		const present = getByRole('img', { name: /Key set for ADMIN_URL/ });
+		expect(present.getAttribute('aria-label')).toContain('production: present');
+		expect(present.getAttribute('aria-label')).toContain('staging: present');
+
+		const missing = getByRole('img', { name: /Key set for Hello World/ });
+		expect(missing.getAttribute('aria-label')).toContain('production: present');
+		expect(missing.getAttribute('aria-label')).toContain('staging: missing');
+	});
+
+	it('counts unsaved changes and gates Save until the draft moves', async () => {
+		stubFetch();
+		const { getByRole, getByText, getByLabelText } = render(Fixture);
+
+		expect((getByRole('button', { name: 'Save as v6' }) as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.input(getByLabelText('value of ADMIN_URL'), {
+			target: { value: 'changed' }
+		});
+		await vi.waitFor(() => expect(getByText('1 unsaved change')).toBeTruthy());
+		expect((getByRole('button', { name: 'Save as v6' }) as HTMLButtonElement).disabled).toBe(false);
+	});
+});
+
+describe('the vault page — version history truth', () => {
+	type WireVersion = { version: number; createdTime: string; destroyed: boolean };
+	type WirePayload = {
+		data: Record<string, string>;
+		createdTime: string;
+		version: number;
+		destroyed: boolean;
+		deletionTime: null;
+	};
+
+	const live = (version: number, createdTime: string): WireVersion => ({
+		version,
+		createdTime,
+		destroyed: false
+	});
+	const dead = (version: number, createdTime: string): WireVersion => ({
+		version,
+		createdTime,
+		destroyed: true
+	});
+	const payload = (version: number, data: Record<string, string>): WirePayload => ({
+		data,
+		createdTime: '2026-11-29T21:02:00Z',
+		version,
+		destroyed: false,
+		deletionTime: null
+	});
+	const json = (body: unknown) =>
+		new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+
+	function stubHistory(opts: {
+		versions: WireVersion[];
+		currentVersion: number;
+		payloads?: Record<number, WirePayload>;
+		nulls?: number[];
+		fail?: Record<number, string>;
+		metaError?: string;
+	}) {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url.includes('?meta')) {
+				if (opts.metaError) throw new Error(opts.metaError);
+				return json({
+					currentVersion: opts.currentVersion,
+					versions: opts.versions,
+					pinnedVersion: null
+				});
+			}
+			const match = url.match(/version=(\d+)/);
+			if (!match) return json(null);
+			const version = Number(match[1]);
+			if (opts.fail?.[version]) throw new Error(opts.fail[version]);
+			if (opts.nulls?.includes(version)) return json(null);
+			return json(opts.payloads?.[version] ?? null);
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		return fetchMock;
+	}
+
+	it('skips a destroyed previous version and never reads it as an empty baseline', async () => {
+		const versions = [
+			live(14, '2026-11-29T21:02:00Z'),
+			dead(13, '2026-11-27T09:14:00Z'),
+			live(12, '2026-11-24T18:40:00Z')
+		];
+		const fetchMock = stubHistory({
+			versions,
+			currentVersion: 14,
+			payloads: {
+				14: payload(14, { ADMIN_URL: 'a', 'Hello World': 'b' }),
+				12: payload(12, { ADMIN_URL: 'a' })
+			}
+		});
+		const { getByRole, getByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByText(/changes vs v12/)).toBeTruthy());
+		const detail = getByText(/changes vs v12/).parentElement;
+		expect(detail?.textContent?.replace(/\s+/g, ' ')).toContain('1 added · 0 changed · 0 removed');
+		expect((getByRole('button', { name: /v13/ }) as HTMLButtonElement).disabled).toBe(true);
+		const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+		expect(urls.some((url) => url.includes('version=13'))).toBe(false);
+	});
+
+	it('does not select a destroyed head; it picks the newest live version', async () => {
+		const versions = [
+			dead(14, '2026-11-29T21:02:00Z'),
+			live(13, '2026-11-27T09:14:00Z'),
+			live(12, '2026-11-24T18:40:00Z')
+		];
+		const fetchMock = stubHistory({
+			versions,
+			currentVersion: 14,
+			payloads: {
+				13: payload(13, { ADMIN_URL: 'a' }),
+				12: payload(12, { ADMIN_URL: 'a' })
+			}
+		});
+		const { getByRole, getByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByText(/changes vs v12/)).toBeTruthy());
+		expect((getByRole('button', { name: /v14/ }) as HTMLButtonElement).disabled).toBe(true);
+		await vi.waitFor(() =>
+			expect((getByRole('button', { name: 'Restore v13' }) as HTMLButtonElement).disabled).toBe(
+				false
+			)
+		);
+		const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+		expect(urls.some((url) => url.includes('version=14'))).toBe(false);
+	});
+
+	it('suppresses counts when only destroyed versions precede the selection', async () => {
+		const versions = [live(14, '2026-11-29T21:02:00Z'), dead(13, '2026-11-27T09:14:00Z')];
+		stubHistory({
+			versions,
+			currentVersion: 14,
+			payloads: { 14: payload(14, { ADMIN_URL: 'a' }) }
+		});
+		const { getByRole, getByText, queryByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('alert')).toBeTruthy());
+		expect(getByText('changes unavailable')).toBeTruthy();
+		expect(getByRole('alert').textContent).toMatch(/only earlier versions are destroyed/);
+		expect(queryByText(/added ·/)).toBeNull();
+		expect(getByRole('button', { name: 'Retry' })).toBeTruthy();
+	});
+
+	it('shows an explicit retry when the previous version read fails', async () => {
+		const versions = [live(14, '2026-11-29T21:02:00Z'), live(13, '2026-11-27T09:14:00Z')];
+		stubHistory({
+			versions,
+			currentVersion: 14,
+			payloads: { 14: payload(14, { ADMIN_URL: 'a' }) },
+			fail: { 13: 'previous unavailable' }
+		});
+		const { getByRole, getByText, queryByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('alert')).toBeTruthy());
+		expect(getByRole('alert').textContent).toMatch(/previous unavailable/);
+		expect(getByText('changes unavailable')).toBeTruthy();
+		expect(queryByText(/added ·/)).toBeNull();
+		expect(getByRole('button', { name: 'Retry' })).toBeTruthy();
+	});
+
+	it('names an unreadable selected version and disables its verbs', async () => {
+		const versions = [live(14, '2026-11-29T21:02:00Z'), live(13, '2026-11-27T09:14:00Z')];
+		stubHistory({
+			versions,
+			currentVersion: 14,
+			payloads: { 13: payload(13, { ADMIN_URL: 'a' }) },
+			nulls: [14]
+		});
+		const { getByRole, getByText, queryByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('alert')).toBeTruthy());
+		expect(getByText(/this version is destroyed or outside policy scope/)).toBeTruthy();
+		expect((getByRole('button', { name: 'View v14' }) as HTMLButtonElement).disabled).toBe(true);
+		expect((getByRole('button', { name: 'Restore v14' }) as HTMLButtonElement).disabled).toBe(true);
+		expect(queryByText(/0 keys/)).toBeNull();
+		expect(getByRole('button', { name: 'Retry' })).toBeTruthy();
+	});
+
+	it('shows the version-list error with retry instead of a silent empty list', async () => {
+		const versions = [live(14, '2026-11-29T21:02:00Z')];
+		stubHistory({ versions, currentVersion: 14, metaError: 'meta unavailable' });
+		const { getByRole, getByText } = render(Fixture, {
+			props: { versions, currentVersion: 14 }
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('alert')).toBeTruthy());
+		expect(getByRole('alert').textContent).toMatch(/meta unavailable/);
+		expect(getByRole('button', { name: 'Retry' })).toBeTruthy();
+		// the false "no versions listed" stays out of the error state
+		expect(() => getByText('no versions listed')).toThrow();
 	});
 });

@@ -15,8 +15,26 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	const paths = await api.listSecretPaths();
 	const app = url.searchParams.get('app') ?? paths[0]?.app ?? '';
 	const env = url.searchParams.get('env') ?? paths.find((p) => p.app === app)?.env ?? '';
-	if (!app || !env) return { paths, app: '', env: '', secret: null, meta: null };
+	if (!app || !env) return { paths, app: '', env: '', secret: null, meta: null, keySets: {} };
 	const [secret, meta] = await Promise.all([api.readSecret(app, env), api.secretMeta(app, env)]);
 	if (!secret || !meta) error(404, 'secret path not in policy scope');
-	return { paths, app, env, secret, meta };
+
+	// The key-set mirror strip and the per-key squares: which sibling envs
+	// carry each key. Keys only leave this server boundary; a sibling the
+	// policy refuses is `null` (the square renders "not read", never a lie).
+	const siblingEnvs = paths.filter((p) => p.app === app && p.env !== env).map((p) => p.env);
+	const siblingKeys = await Promise.all(
+		siblingEnvs.map(async (sibling) => {
+			try {
+				const payload = await api.readSecret(app, sibling);
+				return [sibling, payload ? Object.keys(payload.data) : null] as const;
+			} catch {
+				return [sibling, null] as const;
+			}
+		})
+	);
+	const keySets: Record<string, string[] | null> = { [env]: Object.keys(secret.data) };
+	for (const [sibling, keys] of siblingKeys) keySets[sibling] = keys;
+
+	return { paths, app, env, secret, meta, keySets };
 };
