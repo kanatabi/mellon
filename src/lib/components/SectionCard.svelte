@@ -24,6 +24,7 @@
 		dirty = false,
 		order,
 		reorderable = true,
+		variant = 'card',
 		ontoggle,
 		onmove,
 		hint,
@@ -37,6 +38,10 @@
 		dirty?: boolean;
 		order?: number;
 		reorderable?: boolean;
+		/** `card` is the house panel (borders, padding). `plain` is the
+		 *  compose rail/sheet's flat form grammar: one hairline between
+		 *  sections, no nested card, no grip noise. */
+		variant?: 'card' | 'plain';
 		ontoggle: () => void;
 		onmove?: (dir: -1 | 1) => void;
 		/** The section-level explanation, in the affordance each input mode
@@ -68,20 +73,26 @@
 	tabindex={pinned || !reorderable ? undefined : 0}
 	onkeydown={keydown}
 	style={order == null ? undefined : `order:${order}`}
-	class="group flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+	class={variant === 'plain'
+		? 'group flex flex-col gap-2 border-b border-border py-3 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-brand/40'
+		: 'group flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand/40'}
 	aria-label="{label} section{pinned || !reorderable
 		? ''
 		: ' — Alt+arrows to move, drag to reorder'}"
 >
-	<header class="-mx-1 flex items-center justify-between">
+	<header
+		class={variant === 'card'
+			? '-mx-1 flex items-center justify-between'
+			: 'flex items-center justify-between'}
+	>
 		<div class="flex items-center gap-1.5">
-			{#if !pinned && reorderable}
+			{#if !pinned && reorderable && variant === 'card'}
 				<GripVertical
 					class="size-3.5 shrink-0 cursor-grab text-muted-foreground/30 transition-colors group-hover:text-muted-foreground"
 					aria-hidden="true"
 				/>
 			{/if}
-			{#if Icon}
+			{#if Icon && variant === 'card'}
 				<Icon class="size-3.5 text-muted-foreground/70" aria-hidden="true" />
 			{/if}
 			<p class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">{label}</p>

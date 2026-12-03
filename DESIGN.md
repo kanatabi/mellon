@@ -143,7 +143,9 @@ browser ──► mellon SSR (UI + session cookie) ──/admin-api/*──► l
 
 ## 5. Post editor (the heart of P0)
 
-The editor's chrome follows §11.4: split view, meta rail, two verbs.
+The editor's chrome follows §11.4: the full-width compose head, the split
+source/preview panes and the settings rail/sheet, carrying only the state
+machine's legal verbs.
 
 - **Content model**: raw Markdown, ` ```mermaid ` fences and `:::` grids **intact** (Route
   B — the lumen contract). The editor edits the artifact that gets stored; no
@@ -481,11 +483,12 @@ mid-rail.
 topbar's left zone is the brand mark's home below `lg` and empty at desktop — the
 ⌘K field stays dead-center via the three-zone grid. Only SUB-pages carry a crumb,
 rendered above the title block and naming only the PARENT (the title itself is
-the current crumb — showing it twice is noise): the post editor (`posts ›`, the
-shared `SubCrumb`), the photo detail (`photos › {id}`, the grammar's origin).
-PARENT pages show none. The Secrets page's kv-path line (`kv / <app> / <env> ·
-v<cas>` — a record identifier, not wayfinding) rides the same grammar: crumb line
-first, title under it.
+the current crumb — showing it twice is noise): the photo detail (`photos › {id}`,
+the grammar's origin) uses the shared `SubCrumb`; the post editor carries the
+same parent hop as its in-page **Back** control in the compose head (the inline
+title beside it is the current crumb). PARENT pages show none. The Secrets
+page's kv-path line (`kv / <app> / <env> · v<cas>` — a record identifier, not
+wayfinding) rides the same grammar: crumb line first, title under it.
 
 **The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
 contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
@@ -601,11 +604,11 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   amber dot, unpublished/neutral quiet ink on `--muted` — and that badge is the
   only place green is allowed. The dots use the shipped `--diff-add` and
   `--accent-amber`, not the design's unshipped `positive #166534` /
-  `attention #AD4E08` cores (delta in `DESIGN-PORTAL.md` §3.1). The legacy
-  `StatusPill` keeps its original voice (published violet / draft amber /
-  unpublished dashed-neutral) on the editor and dashboard until those surfaces
-  are redesigned in their own slices; do not recolor one side without the
-  other.
+  `attention #AD4E08` cores (delta in `DESIGN-PORTAL.md` §3.1). The post editor
+  now uses the same `StatusBadge` in its compose head and settings sections; the
+  legacy `StatusPill` remains only on the dashboard's recent-posts widget (its
+  published violet / draft amber / unpublished dashed-neutral voice) until that
+  widget moves to the kit. Do not recolor one side without the other.
 - **Global finish (2026-11-28):** `::selection` takes the brand at 30%,
   scrollbars are thin/neutral in every theme, and `color-scheme` follows the
   mode (native controls + browser UI). The users table carries the 40px row
@@ -932,31 +935,40 @@ project`, the privacy-boundary footnote); below `lg` it is one
 - **Lists** (posts/photos/tags): table + status tags; row actions revealed on hover **and
   on row focus** — the AGENTS §10.5 lesson, restated for keyboards: _"no mouse-only
   affordance in the admin either."_ Filter/tool rows use the `Pill` chip language.
-- **Post editor**: split view — CodeMirror left, true-to-prod preview right (**toggle
-  button + palette command**, owner call 2026-11-08); a collapsible **settings rail**
-  (title/subtitle, slug — auto from title until authored, date, tags as a
-  search-and-create combobox over the vocabulary, media — cover preview + set/change/
-  clear and insert-image via the shared ImagePicker, export block, timeline of
-  created/published/updated) at the content's right —
-  Ghost's shape, not Notion's sprawl. The meta bar above the editor holds ONLY the
-  preview toggle; the rail is headed **post** and its first labeled section,
-  **actions**, carries the verbs — quiet `save draft`
-  (outlined; ⌘Enter/⌘S), the one violet verb the state machine allows (`publish` /
-  `unpublish`), and a quiet `delete`. (Owner call 2026-11-08: actions live with
-  settings, like Ghost's publish box — but labeled as their own section; publish
-  verbs are not "settings".)
-  The **source pane renders the artifact in the article's own colors**: links wear
-  the preview's underline, fence-language words and destinations step down to
-  `--muted-foreground`, marks stay quiet (§11.3 token palette) — you edit what
-  publishes, down to the contrast.
-  `/posts/new` opens the editor directly — no intermediate form. Below `lg`, a
-  **thumb band** under the panes carries the pane controls — `[write] [preview]`
-  tabs left (roving tabindex), `[wrap] [post]` right (the post chip summons the
-  settings sheet) — instead of stacking or stretch-height rows; reading the
-  render of a long post must never cost a scroll or a grip shift. Both panes
-  stay mounted, so switching is instant and the hidden preview keeps
-  rendering ahead of the visit. On `lg+` wrap lives in the meta band beside the
-  eye toggle — same snippet, two bands. (Owner call 2026-11-08.)
+- **Post editor**: one compose head spans the content box — the in-page **Back**
+  control, the inline title (the article's serif) and dek, the status badge, the
+  `slug · N min · rev N` readout, and the wide action band (Sync, Wrap, Image,
+  the Write/Split/Preview switch, Publish at tablet width). The source is
+  CodeMirror left and the true-to-prod preview right from the 43rem split; both
+  panes stay mounted and the switch collapses a track to 0fr, so selection,
+  scroll and history survive the round trip. From `lg` a 336px **settings rail**
+  (status + save/publish, preview excerpt, slug — auto from title until
+  authored, date, tags as a search-and-create combobox over the vocabulary,
+  media — cover preview + set/change/clear and insert-image via the shared
+  ImagePicker, export block, timeline of created/published/updated) rides the
+  content's right — Ghost's shape, not Notion's sprawl. The rail is headed
+  **post** and its first section, **actions**, carries the verbs — quiet
+  `save draft` (outlined; ⌘Enter/⌘S), the one violet verb the state machine
+  allows (`publish` / `unpublish`), and a quiet `delete`. (Owner call
+  2026-11-08: actions live with settings, like Ghost's publish box — but labeled
+  as their own section; publish verbs are not "settings".) Below `lg` the same
+  body is the **Post settings** sheet, opened by the head's kebab (the tablet
+  frame) or the phone bar's settings control.
+  The pane bars name the artifact (`<slug>.md · Markdown · N words`,
+  `preview · gofar.id · N min read`); the preview reads as the article — date
+  eyebrow, headline, dek and tags above the compiled body, never a duplicate
+  title. The **source pane renders the artifact in the article's own colors**:
+  links wear the preview's underline, fence-language words and destinations step
+  down to `--muted-foreground`, marks stay quiet (§11.3 token palette) — you
+  edit what publishes, down to the contrast.
+  `/posts/new` opens the editor directly — no intermediate form. Below 43rem the
+  **56px compose bar** carries `[write] [preview]` tabs (roving tabindex), the
+  word count, settings and the state machine's primary verb; while the body is
+  being edited the 52px formatting toolbar replaces it above the OS keyboard
+  (bold, italic, H2, list, quote, link sheet, image). The OS keyboard is never
+  drawn. The tablet keeps the head's Publish + kebab and hides the pane switch;
+  Sync/Wrap/Image sit in the head band (labels from 55rem, icon-only at tablet)
+  and the persisted Sync toggle keeps the source-line mapping honest.
   **The whole rail is palette-reachable** (control-center parity, §7): title/subtitle/
   date as `✎` edit buffers, slug only pre-creation, tags as a live toggle submenu with
   eager create, cover as the upload-then-set / pick-as-cover task, export as three
@@ -978,8 +990,8 @@ project`, the privacy-boundary footnote); below `lg` it is one
   blog); the editor's fold maps to the preview's offset through the
   anchors (binary search + interpolation inside a block's range; hidden
   mermaid fences donate their box's geometry) — two-way, rAF-throttled,
-  suppression-latched, the **Sync** toggle in the meta bar (lg+ only,
-  persisted `mellon.syncscroll`, default ON).
+  suppression-latched, the **Sync** toggle in the compose head's action band
+  (persisted `mellon.syncscroll`, default ON).
   **Autosave + the save-confirm gate (owner round 2026-11-21):** every draft
   mutation feeds a **pending-edit buffer** through the `PostEditStore` port
   (`pending-edit.ts` — localStorage today, a future lumen working-copy by
@@ -990,10 +1002,10 @@ project`, the privacy-boundary footnote); below `lg` it is one
   vault-fed, `kv/mellon/shared`, default 60). On mount, a buffer that
   differs from the clean editor banners "Recovered unsaved changes" —
   Review (the diff page) / Restore / Discard. Every save/publish verb with
-  pending changes (rail, ⌘S/⌘Enter, palette) first opens the save-confirm
-  dialog: changed attribute NAMES only; `Check diff` walks to
-  `/posts/[slug]/diff`, `Save directly` proceeds. A 409 conflict message
-  carries the same `review diff` door.
+  pending changes (compose bar, head, rail, ⌘S/⌘Enter, palette) first opens
+  the save-confirm dialog: changed attribute NAMES plus the body pointer;
+  `Check diff` walks to `/posts/[slug]/diff`, the verb proceeds. A 409
+  conflict message carries the same `review diff` door.
 - **Photos (the darkroom)**: presented as a working library, not a moodboard.
   Two views — tiles (the default; phones only ever see tiles) and a sortable
   table (`photo · alt · collection · gallery · size · created`, headers linking

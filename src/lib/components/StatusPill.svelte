@@ -12,10 +12,11 @@
      (warm = unfinished), unpublished = dashed neutral ("took it off the
      shelf"). Three states, three voices — no green/blue soup, red stays
      reserved for destructive: retirement is neither. LEGACY (2026-12-03):
-     the editor and dashboard still wear this violet published voice; the
-     redesigned content tables use content/status-badge (green published).
-     Do not recolor either side without redesigning its surface — the split
-     is the doctrine in DESIGN.md §11.3. -->
+     the DASHBOARD's recent-posts widget still wears this violet published
+     voice; the post editor and the redesigned content tables use
+     content/status-badge (green published). Do not recolor either side
+     without redesigning its surface — the split is the doctrine in
+     DESIGN.md §11.3. -->
 <span
 	class="inline-flex w-fit items-center rounded-sm px-2.5 py-0.5 font-mono text-[10px] tracking-wider uppercase {status ===
 	'published'

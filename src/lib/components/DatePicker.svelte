@@ -13,9 +13,13 @@
 	interface Props {
 		value: string;
 		onchange: (iso: string) => void;
+		/** Trigger readout: the wire ISO (the contract, default) or the
+		 *  portal's `29 Nov 2026` editorial grammar. The emitted value is
+		 *  always ISO. */
+		display?: 'iso' | 'long';
 	}
 
-	let { value, onchange }: Props = $props();
+	let { value, onchange, display = 'iso' }: Props = $props();
 
 	// SHADCN-PLAN 4.4: the hand-built grid (SvelteDate cursor, manual
 	// Monday-first lead, manual flip/Esc/outside-click) died — the block's
@@ -44,6 +48,19 @@
 	function pickToday() {
 		commit(intlToday(getLocalTimeZone()));
 	}
+
+	const longDate = new Intl.DateTimeFormat('en-GB', {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric'
+	});
+	const label = $derived(
+		value
+			? display === 'long'
+				? longDate.format(new Date(`${value}T00:00:00`))
+				: value
+			: 'pick a date'
+	);
 </script>
 
 <div class="relative">
@@ -58,7 +75,7 @@
 					? 'text-foreground'
 					: 'text-muted-foreground'}"
 			>
-				{value || 'pick a date'}
+				{label}
 			</span>
 			<ChevronRight
 				class="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90"
