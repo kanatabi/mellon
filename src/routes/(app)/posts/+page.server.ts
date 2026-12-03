@@ -4,6 +4,16 @@ import type { PageServerLoad } from './$types';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The public blog origin, for the share card (the Posts · share state).
+ *  SERVER-SIDE ONLY: the browser must not learn the estate's other origins
+ *  from env; it receives the one absolute URL the share card needs. Unset
+ *  (dev, or a console with no public site wired) = share stays hidden — a
+ *  URL the console cannot know is never invented. */
+function publicSiteUrl(): string | null {
+	const raw = (process.env['PUBLIC_SITE_URL'] ?? '').trim().replace(/\/+$/, '');
+	return raw === '' ? null : raw;
+}
+
 // Filtering/sorting is RELAYED to the API (doctrine #1: the UI never sorts or
 // filters payloads itself) — these params map 1:1 onto PostListOpts.
 export const load: PageServerLoad = async ({ url, cookies }) => {
@@ -44,9 +54,11 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	return {
 		posts: paged.items,
 		total: paged.total,
+		pageSize: paged.pageSize,
 		totalPages: Math.ceil(paged.total / paged.pageSize),
 		page: paged.page,
 		tags,
+		publicSiteUrl: publicSiteUrl(),
 		...opts,
 		statusFilter: opts.status ?? null
 	};
