@@ -164,7 +164,7 @@
 		{#if withChevron}
 			<button
 				type="button"
-				class="shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground"
+				class="touch-target shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground"
 				aria-expanded={mdOpen}
 				aria-label={mdOpen ? 'Collapse diff' : 'Expand diff'}
 				onclick={() => (mdOpen = !mdOpen)}

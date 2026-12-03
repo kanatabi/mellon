@@ -152,6 +152,26 @@ describe('the diff page shell — header and markdown tab', () => {
 	});
 });
 
+describe('the diff page shell — the collapse chevron hit frame (DESIGN-PORTAL §5.5)', () => {
+	it('gives the split pane-head chevron the 44px frame without growing the glyph', async () => {
+		const { getByRole } = await renderPending();
+		const chevron = getByRole('button', { name: 'Collapse diff' });
+		expect(chevron.classList.contains('touch-target')).toBe(true);
+		// the visible glyph keeps its designed 14px box — the frame is the
+		// utility's invisible ::after, not the button's size
+		expect(chevron.querySelector('svg')?.getAttribute('class')).toContain('size-3.5');
+	});
+
+	it('gives the inline file-header chevron the same frame', async () => {
+		localStorage.setItem('mellon.diff-view', 'inline');
+		const { getByRole } = await renderPending();
+		expect(getByRole('heading', { name: 'pending' })).toBeTruthy();
+		const chevron = getByRole('button', { name: 'Collapse diff' });
+		expect(chevron.classList.contains('touch-target')).toBe(true);
+		expect(chevron.querySelector('svg')?.getAttribute('class')).toContain('size-3.5');
+	});
+});
+
 describe('the diff page shell — metadata tab', () => {
 	it('renders the per-key table AND the stacked field cards over the same fields', async () => {
 		const { getByRole, getByText, getAllByText } = await renderPending();
