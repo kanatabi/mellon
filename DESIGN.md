@@ -440,28 +440,24 @@ predates the portal redesign, DESIGN-PORTAL wins.
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│ left nav      topbar (56px): ⌘K field · ⓘ            │   one chrome mass —
-│ 240px        ┌──────────────────────────────────┐   no border between them;
-│              │ ╭──────────────────────────────╮ │   the box is the only
-│  content     │ │  content: tables/forms/editor │ │   surface that draws
-│  groups      │ ╰──────────────────────────────╯ │   an edge (rounded;
-│              │        (scrolls internally)      │   flush top/left at lg,
-│ collapse ⌄   └──────────────────────────────────┘   ring right/bottom)
+│ left nav      topbar (56px): search · ⓘ             │   one chrome mass —
+│ 240px                                               │   no border between
+│                                                     │   the chrome and the
+│  content groups   content: tables/forms/editor      │   flat canvas; the
+│                   (scrolls internally)              │   content sits ON it
+│ collapse ⌄                                          │
 └─────────────────────────────────────────────────────┘
         ⓘ = the account avatar (identity · settings · theme · sign out)
 ```
 
-**The surface model (owner amendment 2026-11-16, the GitLab grammar):** the chrome —
-left nav + topbar + the margin ring around content — is ONE continuous `--chrome`
-mass; the shell never draws a line inside itself (the nav's `border-r` and the
-topbar's `border-b` are gone). The **content box** is the only surface that draws an
-edge: `rounded-2xl`, `border-border`, `bg-background` (the content color is
-unchanged — the box is geometry, not a new tone), and it REMAINS the scroll
-container (sticky children keep working). **Flush top/left, ring right/bottom**
-(owner call 2026-11-17, third iteration of the inset: at `lg` the box touches the
-topbar above and the nav beside it — the true GitLab shape — with the 12px ring
-(`mx-3 mb-3 lg:ml-0`) reading on the viewport edges only; below `lg` the ring
-covers the x-axis and the bottom, the top stays flush under the topbar).
+**The surface model (owner amendment 2026-12-03, flat content):** the chrome —
+left nav + topbar — is ONE continuous `--chrome` mass; the shell never draws a line
+inside itself (the nav's `border-r` and the topbar's `border-b` are gone). The
+**content area is flat on the canvas**: `bg-background`, with **no margin, radius,
+border, shadow or inset ring** — it stays flush to the nav, the topbar and every
+viewport edge, and it REMAINS the scroll container (sticky children keep working).
+This supersedes the 2026-11-16/17 GitLab box (`rounded-2xl` + `border-border` + the
+12px ring): the redesign frames show flat content, not a card.
 
 **Overlay anatomy (2026-11-28):** bottom sheets wear the shadcn Drawer look —
 rounded top, a presentational grab handle, header → scroll body → sticky
@@ -530,8 +526,8 @@ checkbox fieldset now, 2026-11-24.)
   in-place `ThemeSegmented`), and Sign out. Esc / click-outside close, focus returns
   to the trigger, every row a real button or link. On phones the trigger is the
   avatar alone; sm+ shows the display name and chevron.
-- **Content area**: the rounded box of the surface model; forms constrained to
-  their measure (max ~72ch), lists allowed the width.
+- **Content area**: flat on the canvas (§11.1) — no box, no inset; forms constrained
+  to their measure (max ~72ch), lists allowed the width.
 
 ### 11.2 Type & voice
 
@@ -627,8 +623,9 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   selects and segmented TRACKS (`rounded-lg`); **6px** filter chips,
   segmented CELLS and inline action chips (`rounded-md`); **4px** tags
   (`rounded-sm`: statuses, priorities, keycaps); 8px surfaces (cards,
-  dialogs, menus); 16px furniture (the content box only). **Full radius is
-  a meaning, not a default**: search fields (the ⌘K field + the tag
+  menus, the topbar search field), up to 16px on the named furniture (the
+  dock, sheets and drawers, dialogs, the auth shell). **Full radius is
+  a meaning, not a default**: search fields (the tag
   vocabulary search), icon-only controls (bell, theme toggle, close X,
   clear/remove icons, hint), avatars, count badges, status/unread dots,
   color swatches and switch tracks — a shape-guard test enforces the exact
