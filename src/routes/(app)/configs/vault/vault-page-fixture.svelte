@@ -4,9 +4,16 @@
 	import VaultPage from './+page.svelte';
 
 	const data = {
-		paths: [{ app: 'mellon', env: 'production' }],
+		paths: [
+			{ app: 'mellon', env: 'staging' },
+			{ app: 'mellon', env: 'production' }
+		],
 		app: 'mellon',
 		env: 'production',
+		keySets: {
+			production: ['ADMIN_URL', 'Hello World'],
+			staging: ['ADMIN_URL']
+		},
 		secret: {
 			data: { ADMIN_URL: 'http://lumen-admin.lumen.svc.cluster.local', 'Hello World': 'Test' },
 			createdTime: '2026-11-21T09:00:00Z',

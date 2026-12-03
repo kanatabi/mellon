@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ArrowLeftRight, Eye, EyeOff, GitCompareArrows, WrapText } from 'lucide-svelte';
+	import { ArrowLeftRight, Eye, EyeOff, GitCompareArrows } from 'lucide-svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import EmptyState from '#lib/components/content/empty-state.svelte';
+	import PathPicker from '#lib/components/vault/path-picker.svelte';
 	import { stateToggle } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import type { Command } from '#lib/commands.ts';
@@ -26,9 +28,8 @@
 
 	// as const: the segmented loops hand TYPED values to the state setters
 	const PRESENTATIONS = ['table', 'split', 'inline'] as const;
-	const CONTENTS = ['parsed', 'raw'] as const;
 
-	let presentation = $state<'table' | 'split' | 'inline'>('split');
+	let presentation = $state<'table' | 'split' | 'inline'>('table');
 	let content = $state<CompareContent>('parsed');
 	let revealAll = $state(false); // display-only, never persisted (masked is the safe default)
 	// wrap: long secret lines wrap instead of hiding behind a horizontal
@@ -99,7 +100,12 @@
 		if (from) params.push(['from', from]);
 		if (to) params.push(['to', to]);
 		const qs = params.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
-		void goto(`/secrets/compare?${qs}`);
+		void goto(`/configs/compare?${qs}`);
+	};
+	// A path change must not carry the old pair's version numbers: the load
+	// clamps them, but asking with no pair lets the server pick head/prev.
+	const goPath = (app: string, env: string) => {
+		void goto(`/configs/compare?app=${encodeURIComponent(app)}&env=${encodeURIComponent(env)}`);
 	};
 	const swap = () => go({ from: data.toV, to: data.fromV });
 
@@ -109,14 +115,44 @@
 	const ops = $derived(ready ? diffSecrets(fromData, toData, content, revealAll) : []);
 	const splitRows = $derived(alignDiff(ops));
 	const table = $derived(tableDiff(fromData, toData));
-	const changed = $derived(table.filter((r) => r.status !== 'same').length);
+	const counts = $derived.by(() => {
+		const out = { added: 0, changed: 0, removed: 0 };
+		for (const r of table) if (r.status !== 'same') out[r.status]++;
+		return out;
+	});
 	const shownTable = $derived(hideSame ? table.filter((r) => r.status !== 'same') : table);
+
+	// The Vault diff frame carries the status in the row fill, not a chip:
+	// a whole added/removed key row is solid, a changed key row is amber.
+	const rowTone = (row: (typeof table)[number]) =>
+		row.status === 'added'
+			? 'bg-diff-add text-white dark:bg-diff-add/15 dark:text-diff-add'
+			: row.status === 'removed'
+				? 'bg-diff-del text-white dark:bg-diff-del/15 dark:text-diff-del'
+				: row.status === 'changed'
+					? 'bg-accent-amber/10'
+					: '';
+	const keyTone = (row: (typeof table)[number]) => (row.status === 'same' ? '' : 'font-medium');
+	const valueTone = (row: (typeof table)[number]) =>
+		row.status === 'added'
+			? 'text-white/90 dark:text-diff-add'
+			: row.status === 'removed'
+				? 'text-white/90 dark:text-diff-del'
+				: row.status === 'changed'
+					? 'text-foreground'
+					: 'text-muted-foreground';
+	const sideTone = (row: (typeof table)[number]) =>
+		row.status === 'added'
+			? 'text-white/70 dark:text-diff-add/80'
+			: row.status === 'removed'
+				? 'text-white/70 dark:text-diff-del/80'
+				: 'text-muted-foreground';
 
 	// palette verbs for THIS page — same contract as the editor page
 	$effect(() => {
 		const cycle = () =>
 			(presentation =
-				presentation === 'split' ? 'inline' : presentation === 'inline' ? 'table' : 'split');
+				presentation === 'table' ? 'split' : presentation === 'split' ? 'inline' : 'table');
 		const cmds: Command[] = [
 			{
 				id: 'compare.presentation',
@@ -142,6 +178,14 @@
 				run: () => (wrap = !wrap)
 			}),
 			stateToggle({
+				id: 'compare.hide-same',
+				title: hideSame ? 'Show unchanged keys' : 'Hide unchanged keys',
+				on: hideSame,
+				onHint: 'hidden',
+				offHint: 'shown',
+				run: () => (hideSame = !hideSame)
+			}),
+			stateToggle({
 				id: 'compare.reveal',
 				title: revealAll ? 'Hide all values' : 'Show all values',
 				on: revealAll,
@@ -152,9 +196,9 @@
 			{ id: 'compare.swap', title: 'Swap versions', group: 'actions', run: swap },
 			{
 				id: 'compare.back',
-				title: 'Back to editor',
+				title: 'Back to Values',
 				group: 'actions',
-				run: () => void goto(`/secrets?app=${data.app}&env=${data.env}`)
+				run: () => void goto(`/configs/vault?app=${data.app}&env=${data.env}`)
 			}
 		];
 		setPageCommands(cmds);
@@ -167,76 +211,34 @@
 </svelte:head>
 
 <section class="flex flex-col gap-4">
-	<div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
-		<div class="flex flex-col gap-1">
-			<h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight">
-				<GitCompareArrows class="size-5 text-muted-foreground" aria-hidden="true" />
-				Compare versions
-			</h1>
-			<p class="font-mono text-xs text-muted-foreground">
-				kv / {data.app} / {data.env} · v{data.fromV} → v{data.toV}
-			</p>
-		</div>
-		<a
-			href="/configs/vault?app={data.app}&env={data.env}"
-			class="self-start rounded-md border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground md:self-auto"
+	<PathPicker
+		{apps}
+		app={data.app}
+		env={data.env}
+		{envs}
+		pinnedVersion={pinned}
+		cas={data.meta?.currentVersion ?? 0}
+		onApp={(app) => {
+			const first = apps.find((a) => a.app === app)?.envs[0] ?? 'dev';
+			goPath(app, first);
+		}}
+		onEnv={(env) => goPath(data.app, env)}
+	/>
+
+	<div class="flex items-end justify-between gap-2">
+		<h1
+			class="flex items-center gap-2 text-2xl leading-[34px] font-semibold tracking-tight lg:sr-only"
 		>
-			← Values
-		</a>
+			<GitCompareArrows class="size-5 text-muted-foreground lg:hidden" aria-hidden="true" />
+			Compare versions
+		</h1>
 	</div>
 
-	<!-- pickers: app/env, then from ⇄ to; every change re-runs the SSR load.
-	     Visible micro-labels keep the mobile stack legible. -->
-	<div class="flex flex-col gap-3">
-		<div class="grid grid-cols-2 gap-2">
-			<label class="flex min-w-0 flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-					>app</span
-				>
-				<Select.Root
-					type="single"
-					items={apps.map((a) => ({ value: a.app, label: a.app }))}
-					value={data.app}
-					onValueChange={(app) =>
-						go({
-							app,
-							env: undefined,
-							from: undefined,
-							to: undefined
-						})}
-				>
-					<Select.Trigger size="sm" aria-label="App namespace" class="w-full justify-between">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each apps as a (a.app)}
-							<Select.Item value={a.app} label={a.app} />
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</label>
-			<label class="flex min-w-0 flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-					>env</span
-				>
-				<Select.Root
-					type="single"
-					items={envs.map((env) => ({ value: env, label: env }))}
-					value={String(data.env)}
-					onValueChange={(env) => go({ env, from: undefined, to: undefined })}
-				>
-					<Select.Trigger size="sm" aria-label="Environment" class="w-full justify-between">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each envs as env (env)}
-							<Select.Item value={env} label={env} />
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</label>
-		</div>
-		<div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+	<!-- The frame's control row: from ⇄ to, then the view segment, then the
+	     display toggle. Raw/parsed, wrap and hide-unchanged stay palette verbs
+	     (the frame does not print them; the palette keeps them reachable). -->
+	<div class="flex flex-wrap items-end gap-2">
+		<div class="flex flex-wrap items-end gap-2">
 			<label class="flex min-w-0 flex-col gap-1">
 				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
 					>from</span
@@ -250,7 +252,7 @@
 					value={String(data.fromV)}
 					onValueChange={(from) => go({ from: Number(from) })}
 				>
-					<Select.Trigger size="sm" aria-label="From version" class="w-full justify-between">
+					<Select.Trigger size="sm" aria-label="From version" class="w-28 justify-between">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content class="min-w-[340px]">
@@ -267,8 +269,8 @@
 				type="button"
 				onclick={swap}
 				aria-label="Swap versions"
-				variant="soft"
-				class="mb-0.5 border-border p-1.5"
+				variant="quiet"
+				class="mb-0.5 px-2 py-1.5"
 			>
 				<ArrowLeftRight class="size-3.5" />
 			</Button>
@@ -284,7 +286,7 @@
 					value={String(data.toV)}
 					onValueChange={(to) => go({ to: Number(to) })}
 				>
-					<Select.Trigger size="sm" aria-label="To version" class="w-full justify-between">
+					<Select.Trigger size="sm" aria-label="To version" class="w-28 justify-between">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content class="min-w-[340px]">
@@ -298,140 +300,144 @@
 				</Select.Root>
 			</label>
 		</div>
-	</div>
 
-	<!-- presentation + content + the display toggles, one row; the toggles
-	     ride the right edge (they wrap under it on narrow screens). -->
-	<div class="flex flex-wrap items-end gap-3">
-		<div class="flex flex-col gap-1">
-			<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">view</span
-			>
-			<div
-				class="flex rounded-lg border border-border bg-muted p-0.5"
-				role="group"
-				aria-label="Presentation"
-			>
-				{#each PRESENTATIONS as p (p)}
-					<button
-						type="button"
-						onclick={() => (presentation = p)}
-						aria-pressed={presentation === p}
-						class="rounded-md px-3 py-1 text-xs capitalize transition-colors {presentation === p
-							? 'bg-card text-foreground ring-1 ring-border'
-							: 'text-muted-foreground hover:text-foreground'}"
-					>
-						{p}
-					</button>
-				{/each}
+		<div class="flex flex-wrap items-end gap-2 sm:ml-auto">
+			<div class="flex flex-col gap-1">
+				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
+					>view</span
+				>
+				<div
+					class="flex rounded-lg border border-border bg-muted p-0.5"
+					role="group"
+					aria-label="Presentation"
+				>
+					{#each PRESENTATIONS as p (p)}
+						<button
+							type="button"
+							onclick={() => (presentation = p)}
+							aria-pressed={presentation === p}
+							class="h-8 rounded-md px-3 text-xs capitalize transition-colors {presentation === p
+								? 'bg-card text-foreground ring-1 ring-border'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							{p}
+						</button>
+					{/each}
+				</div>
 			</div>
-		</div>
-		<div class="flex flex-col gap-1">
-			<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-				>content</span
-			>
-			<div
-				class="flex rounded-lg border border-border bg-muted p-0.5"
-				role="group"
-				aria-label="Content form"
-				title="Raw JSON diffs the serialized bytes; parsed diffs sorted KEY=value lines"
-			>
-				{#each CONTENTS as c (c)}
-					<button
-						type="button"
-						onclick={() => (content = c)}
-						aria-pressed={content === c}
-						disabled={presentation === 'table' && c === 'raw'}
-						class="rounded-md px-3 py-1 text-xs transition-colors disabled:opacity-40 {content === c
-							? 'bg-card text-foreground ring-1 ring-border'
-							: 'text-muted-foreground hover:text-foreground'}"
-					>
-						{c === 'raw' ? 'Raw JSON' : 'Parsed'}
-					</button>
-				{/each}
-			</div>
-		</div>
-		<div class="ml-auto flex flex-wrap items-center gap-2">
-			<Button
-				type="button"
-				onclick={() => (wrap = !wrap)}
-				aria-pressed={wrap}
-				aria-label="Wrap long lines"
-				title={presentation === 'table'
-					? 'Table cells wrap on their own — wrap applies to split/inline'
-					: 'Wrap long diff lines instead of scrolling'}
-				disabled={presentation === 'table'}
-				variant="quiet"
-				class="gap-1.5 disabled:opacity-40 {wrap ? 'text-foreground' : 'hover:text-foreground'}"
-			>
-				<WrapText class="size-3.5" />
-				Wrap</Button
-			>
 			<Button
 				type="button"
 				onclick={() => (revealAll = !revealAll)}
 				aria-pressed={revealAll}
-				aria-label={revealAll ? 'Hide all values' : 'Show all values'}
+				aria-label={revealAll ? 'Hide values' : 'Show values'}
 				variant="quiet"
 				class="gap-1.5 {revealAll
 					? 'border-accent-amber bg-accent-amber/10 text-accent-amber'
 					: 'hover:text-foreground'}"
 			>
 				{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
-				{revealAll ? 'Hide values' : 'Show values'}</Button
-			>
-			{#if presentation === 'table'}
-				<label class="flex items-center gap-1.5 text-xs text-muted-foreground">
-					<input type="checkbox" bind:checked={hideSame} class="accent-[var(--brand)]" />
-					Hide unchanged
-				</label>
-			{/if}
+				{revealAll ? 'Hide values' : 'Show values'}
+			</Button>
 		</div>
 	</div>
 
 	{#if !ready}
-		<p
-			class="rounded-lg border border-border bg-card px-4 py-8 text-center text-xs leading-relaxed text-muted-foreground"
-		>
-			{data.meta && data.meta.versions.length <= 1
-				? 'this path has a single version — nothing to compare yet'
-				: 'the selected versions are unreadable (destroyed, or outside policy scope)'}
-		</p>
+		<div class="rounded-lg border border-border bg-card">
+			<EmptyState
+				title="Nothing to compare"
+				description={data.meta && data.meta.versions.length <= 1
+					? 'This path has a single version. Save another version to open a comparison.'
+					: 'The selected versions are unreadable (destroyed, or outside policy scope).'}
+			/>
+		</div>
 	{:else if presentation === 'table'}
-		<DiffTable
-			rows={shownTable}
-			keyHeading="key"
-			fromHeading={`v${data.fromV}`}
-			toHeading={`v${data.toV}`}
-			cell={configCell}
-			foot={configFoot}
-		/>
-		<!-- the configs' cell grammar, verbatim: the mask + the truncate +
-		     the title (the redaction's hover leak-guard) + the tints -->
-		{#snippet configCell(row: (typeof table)[number], side: 'from' | 'to')}
-			{@const val = side === 'from' ? row.from : row.to}
-			<td
-				class="max-w-40 truncate px-4 py-2 {side === 'from'
-					? row.status === 'removed' || row.status === 'changed'
-						? `${DIFF_BLOCK.del} text-diff-del`
-						: ''
-					: row.status === 'added' || row.status === 'changed'
-						? `${DIFF_BLOCK.add} text-diff-add`
-						: ''}"
-				title={val === null ? '' : displayValue(val, revealAll)}
-			>
-				{val === null ? '—' : displayValue(val, revealAll)}
-			</td>
-		{/snippet}
-		{#snippet configFoot()}
-			{changed} of {table.length} keys changed between v{data.fromV} and v{data.toV}
-		{/snippet}
+		<div class="hidden lg:block">
+			<DiffTable
+				rows={shownTable}
+				keyHeading="Key"
+				fromHeading={`v${data.fromV}`}
+				toHeading={`v${data.toV}`}
+				showStatus={false}
+				dimSame={false}
+				cell={configCell}
+				rowClass={rowTone}
+				keyClass={keyTone}
+				keyLeading={keyMark}
+				foot={configFoot}
+			/>
+			{#snippet configCell(row: (typeof table)[number], side: 'from' | 'to')}
+				{@const val = side === 'from' ? row.from : row.to}
+				{@const tone = valueTone(row)}
+				<td
+					class="max-w-40 truncate px-4 py-2 {tone}"
+					title={val === null ? '' : displayValue(val, revealAll)}
+				>
+					{val === null ? 'absent' : displayValue(val, revealAll)}
+				</td>
+			{/snippet}
+			{#snippet keyMark(row: (typeof table)[number])}
+				{#if row.status === 'changed'}
+					<span class="size-1.5 rounded-full bg-accent-amber" aria-hidden="true"></span>
+				{/if}
+			{/snippet}
+			{#snippet configFoot()}
+				{counts.added} added · {counts.changed} changed · {counts.removed} removed · v{data.fromV} → v{data.toV}
+			{/snippet}
+		</div>
+
+		<!-- Phones: one content column, one card per key, both sides named. -->
+		<ul class="flex flex-col gap-2 lg:hidden">
+			{#each shownTable as row (row.key)}
+				<li class="rounded-lg border border-border p-3 {rowTone(row)}">
+					<div class="flex items-center justify-between gap-2">
+						<span class="flex items-center gap-1.5 font-mono text-xs {keyTone(row)}">
+							{#if row.status === 'changed'}
+								<span class="size-1.5 rounded-full bg-accent-amber" aria-hidden="true"></span>
+							{/if}
+							{row.key}
+						</span>
+						<span
+							class="font-mono text-[10px] tracking-widest uppercase {row.status === 'added'
+								? 'text-white/80 dark:text-diff-add/80'
+								: row.status === 'removed'
+									? 'text-white/80 dark:text-diff-del/80'
+									: 'text-muted-foreground'}"
+						>
+							{row.status}
+						</span>
+					</div>
+					<div class="mt-2 flex flex-col gap-0.5 font-mono text-[11px]">
+						<div class="flex gap-2">
+							<span class="w-9 shrink-0 {sideTone(row)}">v{data.fromV}</span>
+							<span class="min-w-0 break-words {valueTone(row)}">
+								{row.from === null ? 'absent' : displayValue(row.from, revealAll)}
+							</span>
+						</div>
+						<div class="flex gap-2">
+							<span class="w-9 shrink-0 {sideTone(row)}">v{data.toV}</span>
+							<span class="min-w-0 break-words {valueTone(row)}">
+								{row.to === null ? 'absent' : displayValue(row.to, revealAll)}
+							</span>
+						</div>
+					</div>
+				</li>
+			{:else}
+				<li class="rounded-lg border border-border bg-card">
+					<EmptyState title="No changed keys" description="Every key is unchanged in this pair." />
+				</li>
+			{/each}
+		</ul>
+
+		<p class="px-1 font-mono text-[10px] text-muted-foreground/70 lg:hidden">
+			{counts.added} added · {counts.changed} changed · {counts.removed} removed
+		</p>
 	{:else if presentation === 'split'}
 		<div class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
 			<div class="min-w-0 overflow-x-auto rounded-lg border border-border bg-card">
 				<p
 					class="border-b border-border px-3 py-1.5 font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
 				>
-					v{data.fromV} — from
+					v{data.fromV} · from
 				</p>
 				<div class="px-3 py-2 font-mono text-[11px] leading-relaxed">
 					{#each splitRows as r, i (i)}
@@ -450,7 +456,7 @@
 				<p
 					class="border-b border-border px-3 py-1.5 font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
 				>
-					v{data.toV} — to
+					v{data.toV} · to
 				</p>
 				<div class="px-3 py-2 font-mono text-[11px] leading-relaxed">
 					{#each splitRows as r, i (i)}

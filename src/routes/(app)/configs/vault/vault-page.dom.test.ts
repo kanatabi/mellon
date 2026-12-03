@@ -83,8 +83,11 @@ describe('the vault page — restore replaces the form with the version exactly'
 		stubFetch();
 		const { getByRole, getByText, getByLabelText } = render(Fixture);
 
-		// open the history drawer (the meta fetch feeds the version rows)
+		// open the history panel (the meta fetch feeds the version rows), then
+		// select v2 — the footer verbs belong to the selected version.
 		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('button', { name: /v2/ })).toBeTruthy());
+		await fireEvent.click(getByRole('button', { name: /v2/ }));
 		await vi.waitFor(() => expect(getByRole('button', { name: 'Restore v2' })).toBeTruthy());
 
 		await fireEvent.click(getByRole('button', { name: 'Restore v2' }));
@@ -112,6 +115,8 @@ describe('the vault page — restore replaces the form with the version exactly'
 		});
 
 		await fireEvent.click(getByRole('button', { name: 'History' }));
+		await vi.waitFor(() => expect(getByRole('button', { name: /v2/ })).toBeTruthy());
+		await fireEvent.click(getByRole('button', { name: /v2/ }));
 		await vi.waitFor(() => expect(getByRole('button', { name: 'Restore v2' })).toBeTruthy());
 		await fireEvent.click(getByRole('button', { name: 'Restore v2' }));
 
@@ -119,5 +124,59 @@ describe('the vault page — restore replaces the form with the version exactly'
 		await vi.waitFor(() => expect(getByText('Replace the current edit with v2?')).toBeTruthy());
 		await fireEvent.click(getByRole('button', { name: 'Replace' }));
 		await vi.waitFor(() => expect(getByText(/form replaced with v2/)).toBeTruthy());
+	});
+});
+
+describe('the vault page — the frame states', () => {
+	it('opens history on head and names the change story vs the previous version', async () => {
+		stubFetch();
+		const { getByRole, getByText, getAllByText } = render(Fixture);
+
+		await fireEvent.click(getByRole('button', { name: 'History' }));
+		// head is v5 (meta.currentVersion), never a wire-order accident
+		await vi.waitFor(() => expect(getByRole('button', { name: 'Restore v5' })).toBeTruthy());
+		const detail = getByText(/changes vs v2/).parentElement;
+		await vi.waitFor(() =>
+			expect(detail?.textContent?.replace(/\s+/g, ' ')).toContain('2 added · 0 changed · 2 removed')
+		);
+		// the head marker rides both the row and the detail
+		expect(getAllByText('v5').length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('marks the current env in the env pill row', () => {
+		stubFetch();
+		const { getByRole } = render(Fixture);
+
+		expect(
+			getByRole('button', { name: 'Environment production' }).getAttribute('aria-pressed')
+		).toBe('true');
+		expect(getByRole('button', { name: 'Environment staging' }).getAttribute('aria-pressed')).toBe(
+			'false'
+		);
+	});
+
+	it('renders the key-set mirror squares with an honest per-env label', () => {
+		stubFetch();
+		const { getByRole } = render(Fixture);
+
+		const present = getByRole('img', { name: /Key set for ADMIN_URL/ });
+		expect(present.getAttribute('aria-label')).toContain('production: present');
+		expect(present.getAttribute('aria-label')).toContain('staging: present');
+
+		const missing = getByRole('img', { name: /Key set for Hello World/ });
+		expect(missing.getAttribute('aria-label')).toContain('production: present');
+		expect(missing.getAttribute('aria-label')).toContain('staging: missing');
+	});
+
+	it('counts unsaved changes and gates Save until the draft moves', async () => {
+		stubFetch();
+		const { getByRole, getByText, getByLabelText } = render(Fixture);
+
+		expect((getByRole('button', { name: 'Save as v6' }) as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.input(getByLabelText('value of ADMIN_URL'), {
+			target: { value: 'changed' }
+		});
+		await vi.waitFor(() => expect(getByText('1 unsaved change')).toBeTruthy());
+		expect((getByRole('button', { name: 'Save as v6' }) as HTMLButtonElement).disabled).toBe(false);
 	});
 });
