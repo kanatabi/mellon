@@ -1034,9 +1034,10 @@ project`, the privacy-boundary footnote); below `lg` it is one
   inset (`#0b0b0f`, deliberately un-themed; a white photo must still read; lightbox
   backdrop, not a surface), the image **contained/letterboxed** in a scrollable viewport
   (never covered — the full frame and its watermark stay visible) with the frame's
-  floating viewer toolbar (zoom out/percent/zoom in — a centred scale of the fitted box,
-  never a wider box growing from the flex start — Fit ↔ 1:1, copy link, open image).
-  Right: the **hideable metadata pane** — the
+  floating viewer toolbar (zoom out/percent/zoom in — the fitted box is SIZED to
+  fit×zoom, layout not transform, centred while it fits and scroll-reachable to both
+  edges once it overflows — Fit ↔ 1:1, copy link, open image). Right: the
+  **hideable metadata pane** — the
   established curtain (356px ↔ `w-9` vertical-label strip, persisted; the collapsed
   label shows `· edit` while the form is dirty), and below `lg` the same snippet rides a
   **RailDrawer sheet** behind an Info key. The rail fills the body row: METADATA heading,

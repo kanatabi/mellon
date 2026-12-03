@@ -327,16 +327,49 @@
 	let sheetTrigger = $state<HTMLElement | null>(null);
 
 	/* ── Preview zoom: Fit is the default (the whole image, letterboxed);
-	   1:1 is the stored pixel size inside a scrollable viewport. Fit zoom is
-	   a CENTRED scale of the fitted box (never a wider box growing from the
-	   flex start), so an enlarged portrait/panorama stays on the canvas
-	   centre. Both modes are real — no decorative percentage. */
+	   1:1 is the stored pixel size inside a scrollable viewport. Fit zoom
+	   sizes the fitted box to fit×zoom (layout, no transform), so both
+	   leading and trailing edges live in the scroll range. Both modes are
+	   real — no decorative percentage. */
 	const ZOOM_MIN = 0.5;
 	const ZOOM_MAX = 2;
 	let zoom = $state(1);
 	let pixelPerfect = $state(false);
 	let previewViewport = $state<HTMLElement | null>(null);
+	let previewFrame = $state<HTMLElement | null>(null);
+	let fitW = $state(0);
+	let fitH = $state(0);
 	const zoomSteps = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+	// The zoom box is LAYOUT, not transform: stage = fitted-content box × zoom.
+	// `m-auto` centres it while it fits and resolves to 0 once it overflows,
+	// so scroll 0 is the true leading edge and max scroll reaches the tail.
+	const stageWidth = $derived(
+		pixelPerfect ? data.photo.width * zoom : fitW > 0 ? fitW * zoom : undefined
+	);
+	const stageHeight = $derived(
+		pixelPerfect ? data.photo.height * zoom : fitH > 0 ? fitH * zoom : undefined
+	);
+
+	// The fitted-content box: the largest W×H with the photo's aspect that
+	// fits the padded canvas. Measured (and re-measured on rail/window resize).
+	$effect(() => {
+		const el = previewFrame;
+		const pw = data.photo.width;
+		const ph = data.photo.height;
+		if (!el || typeof ResizeObserver === 'undefined' || !pw || !ph) return;
+		const ro = new ResizeObserver(([entry]) => {
+			if (!entry) return;
+			const { width, height } = entry.contentRect;
+			const scale = Math.min(width / pw, height / ph);
+			if (!(scale > 0) || !Number.isFinite(scale)) return;
+			fitW = pw * scale;
+			fitH = ph * scale;
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
 	function stepZoom(dir: 1 | -1) {
 		const above = zoomSteps.find((z) => z > zoom + 0.001);
 		const below = [...zoomSteps].reverse().find((z) => z < zoom - 0.001);
@@ -462,19 +495,18 @@
 					bind:this={previewViewport}
 				>
 					<div
-						class="flex min-h-full min-w-full p-4 pb-16"
-						class:h-full={!pixelPerfect}
-						class:w-full={!pixelPerfect}
+						data-slot="photo-frame"
+						class="flex h-full w-full p-4 pb-16"
+						bind:this={previewFrame}
 					>
-						<!-- The stage is the FITTED box; zoom is a centred transform
-						     on it, so the scaled image cannot grow out of the flex
-						     start and clip asymmetrically. -->
+						<!-- The stage is the fitted-content box × zoom. Layout, not
+						     transform: `m-auto` centres while it fits and resolves
+						     to 0 once it overflows, so every edge is scrollable. -->
 						<div
 							data-slot="photo-stage"
-							class="shrink-0 origin-center transition-transform duration-150 {pixelPerfect
-								? 'm-auto'
-								: 'h-full w-full'}"
-							style:transform={!pixelPerfect && zoom !== 1 ? `scale(${zoom})` : undefined}
+							class="m-auto shrink-0 transition-[width,height] duration-150"
+							style:width={stageWidth ? `${stageWidth}px` : undefined}
+							style:height={stageHeight ? `${stageHeight}px` : undefined}
 						>
 							<img
 								src={data.photo.src}
@@ -483,11 +515,9 @@
 								height={data.photo.height}
 								data-slot="photo-preview-image"
 								data-fit={!pixelPerfect}
-								class={pixelPerfect
-									? 'block max-h-none max-w-none'
-									: 'block h-full w-full object-contain'}
-								style:width={pixelPerfect ? `${data.photo.width * zoom}px` : undefined}
-								style:height={pixelPerfect ? `${data.photo.height * zoom}px` : undefined}
+								class="block object-contain {stageWidth
+									? 'h-full w-full'
+									: 'max-h-full max-w-full'}"
 							/>
 						</div>
 					</div>
@@ -566,7 +596,10 @@
 						</button>
 					</div>
 					<span aria-hidden="true" class="hidden h-5 w-px bg-white/15 sm:block"></span>
-					<div class="flex items-center gap-6">
+					<!-- Under 385px the canvas is narrower than the full toolbar;
+					     copy/open also live in the page header, so the secondary
+					     pair yields rather than overflowing the frame. -->
+					<div class="flex items-center gap-6 max-[384px]:hidden">
 						<button
 							type="button"
 							class="touch-target grid size-7 place-items-center rounded-md transition-colors hover:bg-white/10"
