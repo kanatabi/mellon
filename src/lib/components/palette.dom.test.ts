@@ -151,9 +151,25 @@ describe('the palette anatomy (all state)', () => {
 			expect(label?.className).toContain('text-[9px]');
 		}
 
-		// the selected row's group label speaks in brand ink
-		const selected = rows()[0].querySelector<HTMLElement>('[data-group-label]');
-		expect(selected?.className).toContain('text-brand');
+		// No brand accent in the all state (the oracle has zero brand-violet
+		// pixels): the selected label sits on ink/2, the rest on ink/3-ish,
+		// and the emphasis is the accent wash plus the semibold title.
+		const selected = rows()[0];
+		const selectedLabel = selected.querySelector<HTMLElement>('[data-group-label]');
+		expect(selectedLabel?.className).toContain('text-muted-foreground');
+		expect(selectedLabel?.className).not.toContain('text-brand');
+		expect(selectedLabel?.className).not.toContain('text-muted-foreground/60');
+
+		const selectedButton = selected.querySelector('button') as HTMLElement;
+		expect(selectedButton.className).toContain('bg-accent');
+		const selectedTitle = selected.querySelector('[data-group-label] + span');
+		expect(selectedTitle?.className).toContain('font-semibold');
+
+		for (const row of rows().slice(1)) {
+			expect(row.querySelector<HTMLElement>('[data-group-label]')?.className).toContain(
+				'text-muted-foreground/60'
+			);
+		}
 	});
 
 	it('shows the sigil legend with each key, only while the palette is idle', async () => {

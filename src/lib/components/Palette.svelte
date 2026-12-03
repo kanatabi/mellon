@@ -514,8 +514,8 @@
 								data-group-label
 								class="w-20 shrink-0 truncate font-mono text-[9px] leading-none tracking-widest uppercase {i ===
 								active
-									? 'text-brand'
-									: 'text-muted-foreground'}"
+									? 'text-muted-foreground'
+									: 'text-muted-foreground/60'}"
 							>
 								{cmd.group}
 							</span>
