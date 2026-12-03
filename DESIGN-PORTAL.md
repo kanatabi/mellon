@@ -475,7 +475,11 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 ### 5.4 Mobile compose and diff
 
 - Compose is a focus screen. The dock is hidden.
-- Title and subtitle are inline.
+- Title and subtitle are inline and read as text (a hairline underline on focus), not
+  card fields.
+- The preview header and body are one card: the header keeps a bottom hairline and the
+  body's top corners stay square. The settings rail is a card on the page surface; the
+  phone sheet is its equivalent.
 - The typing state shows the formatting toolbar above the OS keyboard. The keyboard is
   owned by the OS; the app does not draw a fake keyboard.
 - Markdown toolbar templates:
@@ -487,7 +491,8 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 - The link sheet sits above the software keyboard.
 - The publish confirm lists the changed metadata fields (Title, Subtitle, Tags, Cover) and
   points to the body diff.
-- The recovered banner is 84px: Review 36 visible, Restore 40, Discard quiet; hit frames 44.
+- The recovered banner is one row: message + Review, Restore and Discard all at the
+  40px primary visible height (Discard quiet); hit frames 44.
 - Diff is a focus screen. The mobile body is unified: two line-number bars, one content
   column, − / + rows, tinted regions and gap bands. Desktop keeps the split table.
 
@@ -707,7 +712,7 @@ conflict. Do not silently invent a workaround.
 | Touch                       | 40 visible primary, 36 chips, 44 hit, 48dp Android slop                                                  |
 | Platform                    | Neutral: labels, safe areas, no fake OS chrome                                                           |
 | Plus                        | 12px below the wordmark and above Home                                                                   |
-| Recovered banner            | 84px; Review 36, Restore 40, Discard text; 44 hit                                                        |
+| Recovered banner            | One row; all 40 visible (Discard quiet); 44 hit                                                          |
 | Status / gesture / keyboard | Mock chrome only; not app code                                                                           |
 
 Known limits in the current `.fig`:
@@ -865,8 +870,8 @@ Compose:
 - Formatting toolbar templates only: bold, italic, H2, list, quote, link, image.
 - Link opens a small sheet above the OS keyboard.
 - Publish confirm lists changed metadata and points to the body diff.
-- Recovered banner is 84px: Review 36 visible, Restore 40, Discard quiet; 44px
-  hit frames.
+- Recovered banner is one row: message + Review, Restore and Discard all at the
+  40px primary visible height (Discard quiet); 44px hit frames.
 - The OS keyboard is never drawn.
 
 Diff:

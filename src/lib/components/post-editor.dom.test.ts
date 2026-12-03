@@ -6,6 +6,7 @@
 // CodeMirror instance. The API client is mocked at the module seam; no
 // network, no fake data beyond the one seed post.
 import { render, waitFor } from '@testing-library/svelte';
+import { EditorView } from '@codemirror/view';
 import { tick } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import PostEditor from './PostEditor.svelte';
@@ -93,8 +94,16 @@ beforeEach(() => {
 	api.deletePost.mockImplementation(async () => {});
 });
 
+const ORIGINAL_INNER_WIDTH = window.innerWidth;
+
 afterEach(() => {
 	vi.useRealTimers();
+	// the 390 caret test defines a viewport for its own body; restore the
+	// file-level width so later tests never inherit it
+	Object.defineProperty(window, 'innerWidth', {
+		value: ORIGINAL_INNER_WIDTH,
+		configurable: true
+	});
 });
 
 // The editor's Svelte JS transitions (the dirty pill, the recovery banner)
@@ -352,6 +361,41 @@ describe('the typing state — formatting toolbar and link sheet', () => {
 		const e = new Event('beforeunload', { cancelable: true });
 		window.dispatchEvent(e);
 		expect(e.defaultPrevented).toBe(true);
+	});
+
+	it('a phone toolbar tap keeps the caret MID-document (owner QA 2026-12-03)', async () => {
+		// the reported posture: 390 phone, caret in the body, tap Bold. Some
+		// mobile browsers collapse the contenteditable selection to offset 0
+		// during the tap-to-click handoff; the capture must win.
+		Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+		await mount();
+		await enterTypingState();
+		const view = EditorView.findFromDOM(document.querySelector('#pane-write') as HTMLElement)!;
+		expect(view).toBeTruthy();
+		// "body" in `# A post\n\nbody` is the whole-document range [10, 14)
+		view.dispatch({ selection: { anchor: 10, head: 14 } });
+		await tick();
+		expect(view.state.selection.main.from).toBe(10);
+		expect(view.state.selection.main.to).toBe(14);
+
+		const bold = [...document.querySelectorAll('button')].find(
+			(b) => b.getAttribute('aria-label') === 'Bold'
+		)!;
+		bold.dispatchEvent(new Event('pointerdown', { bubbles: true })); // the snapshot
+		// the blur handoff: the live selection collapses to the document head
+		view.dispatch({ selection: { anchor: 0 } });
+		await tick();
+		bold.click();
+		await tick();
+
+		const text = view.state.doc.toString();
+		expect(text).toBe('# A post\n\n**body**');
+		expect(text.startsWith('**')).toBe(false); // NOT the first line
+		// the template's own selection is restored over the wrapped word
+		const sel = view.state.selection.main;
+		expect(sel.from).toBe(12);
+		expect(sel.to).toBe(16);
+		expect(text.slice(sel.from, sel.to)).toBe('body');
 	});
 
 	it('H2 prefixes the touched line — the prefixes share one wiring path', async () => {
