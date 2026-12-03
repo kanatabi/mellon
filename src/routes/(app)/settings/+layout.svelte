@@ -57,7 +57,7 @@
 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
 	{#if !plain}
 		<nav
-			class="hidden shrink-0 flex-col gap-0.5 rounded-lg border border-border bg-card p-2 lg:sticky lg:top-4 lg:flex lg:w-56"
+			class="hidden shrink-0 flex-col gap-0.5 rounded-lg border border-border bg-card p-2 lg:sticky lg:top-4 lg:flex lg:w-52"
 			aria-label="Settings sections"
 		>
 			{#each grouped as group (group.group)}
@@ -98,7 +98,14 @@
 			{/if}
 		</nav>
 	{/if}
-	<div class="flex min-w-0 flex-1 flex-col gap-4">
+	<!-- 13rem nav + 24px gap leave 1104px of content at 1440/56-rail
+	     (the frames' 1100px measure). Cap the measure so wider desktops
+	     grow the margins, never the forms. Plain routes (the index and the
+	     theme editor) keep their own canvas widths. -->
+	<div
+		data-slot="settings-content"
+		class="flex min-w-0 flex-1 flex-col gap-4 {plain ? '' : 'lg:max-w-[69rem]'}"
+	>
 		{@render children()}
 	</div>
 </div>

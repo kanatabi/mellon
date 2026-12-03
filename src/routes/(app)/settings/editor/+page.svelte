@@ -46,7 +46,11 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+	<!-- Frame split 760:320 at 1440 (70.4/29.6); proportional at 1024. -->
+	<div
+		data-slot="settings-columns"
+		class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2.375fr)_minmax(0,1fr)] lg:items-start"
+	>
 		<div class="flex min-w-0 flex-col gap-4">
 			<form
 				method="POST"

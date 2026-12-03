@@ -100,36 +100,44 @@
 					href={`/settings/themes/edit/${custom.id}`}
 					aria-label="Edit {custom.name} in the theme editor"
 					title="Edit"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					onclick={(e) => e.stopPropagation()}
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Palette class="size-3" />
 				</a>
 				<button
 					type="button"
-					onclick={() => {
+					onclick={(e) => {
+						e.stopPropagation();
 						void copyJson(custom);
 					}}
 					aria-label="Copy {custom.name}'s JSON"
 					title="Copy JSON"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Copy class="size-3" />
 				</button>
 				<button
 					type="button"
-					onclick={() => (renameTarget = custom)}
+					onclick={(e) => {
+						e.stopPropagation();
+						renameTarget = custom;
+					}}
 					aria-label="Rename {custom.name}"
 					title="Rename"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Pencil class="size-3" />
 				</button>
 				<button
 					type="button"
-					onclick={() => (deleteTarget = custom)}
+					onclick={(e) => {
+						e.stopPropagation();
+						deleteTarget = custom;
+					}}
 					aria-label="Delete {custom.name}"
 					title="Delete"
-					class="rounded-full p-0.5 text-danger transition-colors hover:text-danger"
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-danger transition-colors hover:text-danger"
 				>
 					<Trash2 class="size-3" />
 				</button>
@@ -138,7 +146,8 @@
 					href="/settings/themes/edit/new?fork={t.id}"
 					aria-label="Fork {t.name} into a new theme"
 					title="Fork this theme"
-					class="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+					onclick={(e) => e.stopPropagation()}
+					class="touch-target grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<Palette class="size-3" />
 				</a>
@@ -161,7 +170,14 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="grid grid-cols-1 gap-4 xl:grid-cols-[22rem_minmax(0,1fr)] xl:items-start">
+	<!-- The frame's 380:716 split (35/65) from xl up; below xl the specimen
+	     stacks above the library (at 1024 a sticky 796px specimen would trap
+	     the New theme/Import doors at the end of a 5k library). Fractional
+	     tracks keep the frame ratio without freezing a rem width. -->
+	<div
+		data-slot="settings-columns"
+		class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.53fr)_minmax(0,1fr)] xl:items-start"
+	>
 		<SectionCard class="overflow-hidden xl:sticky xl:top-4">
 			<div
 				class="-mx-4 -mt-4 mb-0 flex items-center justify-between gap-3 border-b border-border px-4 py-2"
@@ -225,17 +241,28 @@
 				<p class="border-t border-border pt-2.5 text-[11px] leading-4 text-muted-foreground">
 					custom themes live in this browser; export the JSON to move them.
 				</p>
-				<div class="flex gap-2">
+				<!-- Both doors share ONE frame height: 36px desktop, 40px below
+				     lg (the size="mobile" pair adds the touch hit area without
+				     growing the painted box). The primary's h-auto/py-2 and the
+				     outline's h-8 are overridden by the call-site pair. -->
+				<div class="flex flex-wrap gap-2">
 					<Button
 						type="button"
 						variant="primary"
-						class="flex-1"
+						size="mobile"
+						class="h-9 flex-1 py-0"
 						onclick={() => goto('/settings/themes/edit/new')}
 					>
 						<Palette class="size-3.5" />
 						New theme
 					</Button>
-					<Button type="button" variant="outline" onclick={() => (importOpen = true)}>
+					<Button
+						type="button"
+						variant="outline"
+						size="mobile"
+						class="h-9 py-0"
+						onclick={() => (importOpen = true)}
+					>
 						<Plus class="size-3.5" />
 						Import
 					</Button>
@@ -270,7 +297,12 @@
 							No custom themes yet. Use New theme on the left.
 						</p>
 					{:else}
-						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+						<!-- 1 phone / 2 tablet / 3 at 1440. The tracks are
+						     minmax(0,1fr): cards share the pane, no fixed max. -->
+						<div
+							data-slot="theme-grid"
+							class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+						>
 							{#each customDefs as t (t.id)}
 								{@render themeCard(t)}
 							{/each}
@@ -291,7 +323,10 @@
 									<p class="text-[11px] leading-4 text-muted-foreground">{f.hint}</p>
 								{/if}
 							</div>
-							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							<div
+								data-slot="theme-grid"
+								class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+							>
 								{#each group as t (t.id)}
 									{@render themeCard(t)}
 								{/each}
