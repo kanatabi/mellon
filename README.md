@@ -68,7 +68,11 @@ falls back to `http://localhost:8080`;
 `src/lib/api/fetch-adapter.ts` maps every `AdminApi` method 1:1 onto the
 §8/§9 wire, the browser never sees lumen or the token, and the fixture
 twin lives on ONLY in test scope (`api.test.ts` imports it directly — the
-runtime graph never does). Start the backend first: `cd ../lumen && make dev`
+runtime graph never does). `PUBLIC_SITE_URL` is OPTIONAL and server-side only:
+the public blog origin the share card composes an absolute post URL from; unset
+(dev, or a console with no public site) means the share door stays closed, and a
+URL the console cannot know is never invented. Start the backend first:
+`cd ../lumen && make dev`
 (portal login: `gofar` / `mellon-dev-password`, the dev placeholder).
 
 Makefile included: `make help` lists the verbs — `make dev` (readyz-gated

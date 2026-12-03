@@ -33,7 +33,7 @@
 	const SORT_OPTIONS = [
 		{ id: 'most', label: 'most used' },
 		{ id: 'newest', label: 'newest' },
-		{ id: 'name', label: 'a–z' }
+		{ id: 'name', label: 'a-z' }
 	] as const;
 	const sortItems = SORT_OPTIONS.map((option) => ({ value: option.id, label: option.label }));
 	const sortLabel = $derived(
@@ -91,7 +91,7 @@
 	});
 	const stamp = (iso: string) => {
 		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? '—' : dateFmt.format(d);
+		return Number.isNaN(d.getTime()) ? 'No date' : dateFmt.format(d);
 	};
 	const postsLabel = (tag: TagCount) => `${tag.posts} ${tag.posts === 1 ? 'post' : 'posts'}`;
 
@@ -102,13 +102,17 @@
 	async function create() {
 		const name = createName.trim();
 		if (!name || busy) return;
+		// No client maxlength: lumen is the authority. It slugifies the name
+		// (lowercased, non-alphanumerics collapsed) and silently caps the slug
+		// at 80 chars; an empty slug is refused verbatim. A client-only cap
+		// would pre-empt a rule the wire does not carry.
 		busy = true;
 		createError = '';
 		try {
 			const t = await client.createTag(name);
 			createOpen = false;
 			createName = '';
-			message = { kind: 'ok', text: `created ${t.name} — feature it when it earns the widget` };
+			message = { kind: 'ok', text: `created ${t.name} · feature it when it earns the widget` };
 			await invalidateAll();
 		} catch (e) {
 			// lumen's refusal (duplicate, empty, invalid) renders verbatim in
@@ -181,7 +185,7 @@
 			const t = await client.updateTag(current.name, patch);
 			dialogTag = t.name;
 			draftName = t.name;
-			return patch.name ? `renamed → ${t.name} — every referencing post followed` : 'Saved';
+			return patch.name ? `renamed → ${t.name} · every referencing post followed` : 'Saved';
 		});
 	}
 
@@ -191,7 +195,7 @@
 			await client.updateTag(current.name, { featured: !current.featured });
 			return current.featured
 				? `unfeatured ${current.name}`
-				: `featured ${current.name} — earendil lists it once a post uses it`;
+				: `featured ${current.name} · earendil lists it once a post uses it`;
 		});
 	}
 
@@ -284,7 +288,7 @@
 		>
 			{#snippet actions()}
 				<Dialog.Trigger
-					class="flex h-8 shrink-0 items-center gap-2 rounded-md bg-foreground px-3.5 text-[13px] font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
+					class="touch-target flex h-8 shrink-0 items-center gap-2 rounded-md bg-foreground px-3.5 text-[13px] font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
 				>
 					New tag
 				</Dialog.Trigger>
@@ -315,7 +319,6 @@
 						<Input
 							bind:value={createName}
 							required
-							maxlength={32}
 							autofocus
 							placeholder="new-tag-name"
 							class="h-11 font-mono text-[13px]"
@@ -419,7 +422,7 @@
 
 	{#if data.q}
 		<p class="text-xs leading-relaxed text-muted-foreground" role="status">
-			engine results · {total} matching “{data.q}” — order is relevance
+			engine results · {total} matching “{data.q}” · order is relevance
 		</p>
 	{/if}
 
@@ -458,6 +461,7 @@
 			{:else if column.key === 'last'}
 				<time
 					datetime={tag.updatedAt}
+					title="Last touch in lumen (updatedAt), not a post's use"
 					class="font-mono text-[12px] text-muted-foreground tabular-nums"
 				>
 					{stamp(tag.updatedAt)}
@@ -482,7 +486,7 @@
 				<EmptyState
 					icon={SearchX}
 					title={`Nothing matches “${data.q}”`}
-					description="The engine searches the whole vocabulary — clear the query to browse it again."
+					description="The engine searches the whole vocabulary. Clear the query to browse it again."
 				>
 					{#snippet action()}
 						<Button
@@ -545,9 +549,10 @@
 	</DataTable>
 
 	<p class="text-xs leading-relaxed text-muted-foreground/70">
-		Manage opens the tag's settings — rename propagates to every post (id-keyed), feature decides
-		the widget (a featured tag shows up once a published post uses it), delete refuses while any
-		live post references the name.
+		Manage opens the tag's settings: rename propagates to every post (id-keyed), feature decides the
+		widget (a featured tag shows up once a published post uses it), delete refuses while any live
+		post references the name. Last used is the tag's last touch in lumen (updatedAt), the only
+		recency stamp the wire carries; posts do not stamp their own use.
 	</p>
 </section>
 
@@ -624,7 +629,7 @@
 								</a>
 							{:else}
 								<p class="px-2 text-xs text-muted-foreground/60">
-									Lives in the vocabulary only — free to delete.
+									Lives in the vocabulary only, free to delete.
 								</p>
 							{/each}
 						</div>

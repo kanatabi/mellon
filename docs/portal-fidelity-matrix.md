@@ -63,6 +63,10 @@ Viewports: 67 desktop (1440×900), 25 phone (390×844), 1 tablet (768×1024),
   disk is reported, not applied. `--force` is the explicit override — it replaces
   the ref through the same atomic rename and re-crops it, so a forced run leaves
   no temp files behind and works the same on an empty refs directory.
+- **Routes.** The Post detail frames (desktop and phone) stand for
+  `/posts/[slug]/view`, the read-only article surface; `/posts/[slug]` stays the
+  editor and `/posts/[slug]/diff` the pending-change review. The share sheet frame
+  rides the same view route (the share card also lives on the Posts desk).
 - **`route: null`.** Kit sheets and component families (dialog, snackbar,
   palette) are not routes; the matrix marks them with an em dash instead of
   inventing a path. Owner still applies.

@@ -756,7 +756,7 @@ flowchart LR
 		status = res.status;
 		rev = res.rev;
 		updatedAt = res.updatedAt;
-		flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf — draft again' });
+		flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf, back to draft' });
 	}
 
 	// Deletion is intentional (item #5): GitHub's name-retype pattern via a real

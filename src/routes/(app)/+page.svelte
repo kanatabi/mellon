@@ -47,7 +47,7 @@
 				onclick={() => (pickerOpen = true)}
 				class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
 			>
-				<SquarePlus class="size-4" /> Add Widget
+				<SquarePlus class="size-4" /> Add widget
 			</button>
 		{/snippet}
 	</PageHeader>
@@ -58,7 +58,7 @@
 		<div class="rounded-lg border border-border bg-card p-6 text-center">
 			<p class="text-sm text-foreground">Your dashboard is waiting on widgets.</p>
 			<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-				your account has no app access yet — ask an administrator to grant you scopes, and your
+				your account has no app access yet. Ask an administrator to grant you scopes, and your
 				widgets will appear here.
 			</p>
 		</div>
@@ -68,14 +68,14 @@
 		<div class="rounded-lg border border-border bg-card p-6 text-center">
 			<p class="text-sm text-foreground">Your canvas is empty.</p>
 			<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-				add widgets from the panel — they land at the first free slot
+				add widgets from the panel; they land at the first free slot
 			</p>
 			<button
 				type="button"
 				onclick={() => (pickerOpen = true)}
 				class="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90"
 			>
-				Add Widget
+				Add widget
 			</button>
 		</div>
 	{:else}

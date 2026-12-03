@@ -579,7 +579,7 @@
 		     and the order it picked. Sort controls below rest while q lives. -->
 		{#if data.q}
 			<p class="text-xs leading-relaxed text-muted-foreground" role="status">
-				engine results · {data.total} matching “{data.q}” — order is relevance
+				engine results · {data.total} matching “{data.q}” · order is relevance
 			</p>
 		{/if}
 	</div>

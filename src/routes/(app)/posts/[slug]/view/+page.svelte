@@ -48,7 +48,7 @@
 	// every offset (same reading as the editor's preview).
 	const fmtCalendarDate = (iso: string) => {
 		const [y, m, d] = iso.split('-').map(Number);
-		return y && m && d ? fmtDate.format(new Date(y, m - 1, d, 12)) : '—';
+		return y && m && d ? fmtDate.format(new Date(y, m - 1, d, 12)) : 'No date';
 	};
 	const fmtDay = (iso: string | null) => (iso ? fmtDate.format(new Date(iso)) : 'Not published');
 	const fmtTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -128,7 +128,7 @@
 		actionError = '';
 		try {
 			post = await client.unpublishPost(post.slug);
-			flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf — draft again' });
+			flash({ kind: 'ok', title: 'Unpublished', description: 'off the shelf, back to draft' });
 		} catch (e) {
 			// relay honesty: lumen's copy renders verbatim
 			actionError = errorText(e);
