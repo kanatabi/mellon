@@ -97,18 +97,9 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<div class="flex flex-wrap gap-1.5">
-		{#each presets as days (days)}
-			<Pill
-				active={presetActive(days)}
-				onclick={() => setPreset(days)}
-				class="!px-2.5 !py-0.5 !text-[11px]"
-			>
-				{days}d
-			</Pill>
-		{/each}
-		<Pill active={!from && !to} onclick={clearAll} class="!px-2.5 !py-0.5 !text-[11px]">All</Pill>
-	</div>
+	{#if !label}
+		{@render presetsRow()}
+	{/if}
 
 	<Popover.Root bind:open>
 		<Popover.Trigger
@@ -143,6 +134,12 @@
 			sideOffset={8}
 			class="w-auto rounded-lg border border-border bg-card shadow-xl"
 		>
+			<!-- Compact trigger: the presets live INSIDE the popover so the
+			     toolbar stays one row (and the only “All” on it is the gallery
+			     axis). The rail keeps them above the field. -->
+			{#if label}
+				{@render presetsRow()}
+			{/if}
 			<RangeCalendar
 				bind:value={range as never}
 				onValueChange={commit}
@@ -152,3 +149,18 @@
 		</Popover.Content>
 	</Popover.Root>
 </div>
+
+{#snippet presetsRow()}
+	<div class="flex flex-wrap gap-1.5">
+		{#each presets as days (days)}
+			<Pill
+				active={presetActive(days)}
+				onclick={() => setPreset(days)}
+				class="!px-2.5 !py-0.5 !text-[11px]"
+			>
+				{days}d
+			</Pill>
+		{/each}
+		<Pill active={!from && !to} onclick={clearAll} class="!px-2.5 !py-0.5 !text-[11px]">All</Pill>
+	</div>
+{/snippet}

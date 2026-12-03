@@ -55,7 +55,7 @@
 	 *  rounded icon: green check, brand spinner, muted clock, danger alert). */
 	const toneOf = (q: QueueItem) =>
 		q.status === 'done'
-			? 'bg-[#E7F7EF] text-[#15803D]'
+			? 'bg-diff-add/15 text-diff-add'
 			: q.status === 'error'
 				? 'bg-danger/10 text-danger'
 				: q.status === 'preparing' || q.status === 'uploading'

@@ -611,13 +611,22 @@
 							</Popover.Content>
 						</Popover.Root>
 
-						<DateRange
-							from={data.from}
-							to={data.to}
-							label="Created"
-							emptyLabel="Any time"
-							onchange={(f, t) => void goto(buildUrl({ from: f ?? null, to: t ?? null }))}
-						/>
+						<!-- PhotoDoc carries no date attribute: the engine cannot honor
+						     a window while q lives, so the desktop control PAUSES with
+						     the same inert/opacity contract as the sheet. -->
+						<div
+							class={searching ? 'opacity-40' : ''}
+							inert={searching || undefined}
+							title={searching ? 'date windows pause during engine search' : undefined}
+						>
+							<DateRange
+								from={data.from}
+								to={data.to}
+								label="Created"
+								emptyLabel="Any time"
+								onchange={(f, t) => void goto(buildUrl({ from: f ?? null, to: t ?? null }))}
+							/>
+						</div>
 
 						<Select.Root
 							type="single"
@@ -927,6 +936,7 @@
 	{#snippet filtersBody()}
 		<SectionCard
 			id="sort"
+			reorderable={false}
 			label="sort"
 			icon={ArrowUpDown}
 			open={photosSections.isOpen('sort')}
@@ -957,6 +967,7 @@
 
 		<SectionCard
 			id="dates"
+			reorderable={false}
 			label="dates"
 			icon={CalendarDays}
 			open={photosSections.isOpen('dates')}
@@ -980,6 +991,7 @@
 
 		<SectionCard
 			id="collections"
+			reorderable={false}
 			label="collections"
 			icon={Folder}
 			open={photosSections.isOpen('collections')}

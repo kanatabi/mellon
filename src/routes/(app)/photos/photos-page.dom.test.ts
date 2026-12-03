@@ -109,11 +109,50 @@ describe('the photos desk toolbar (§14.4)', () => {
 		expect(screen.getByRole('link', { name: /Uncategorized/ })).toBeTruthy();
 	});
 
-	it('opens the Created calendar on the first click (no nested popover)', async () => {
+	it('drops the drag/keyboard reorder affordance from the phone filter sheet', async () => {
+		renderPage();
+		await fireEvent.click(screen.getByRole('button', { name: 'Open filters' }));
+		const sheet = await screen.findByRole('dialog', { name: 'Photo filters' });
+		const panes = sheet.querySelectorAll<HTMLElement>('article[data-pane]');
+		expect(panes).toHaveLength(3);
+		for (const pane of panes) {
+			expect(pane.getAttribute('aria-label')).not.toContain('Alt+arrows');
+			expect(pane.hasAttribute('tabindex')).toBe(false);
+			expect(pane.getAttribute('draggable')).toBe('false');
+		}
+	});
+
+	it('pauses the desktop Created window and Sort while engine search owns the order', () => {
+		renderPage({ q: 'dusk' });
+		const created = screen.getByRole('button', { name: 'Created: Any time' });
+		const paused = created.closest<HTMLElement>('[inert]');
+		expect(paused, `inert ancestor missing for ${created.outerHTML}`).toBeTruthy();
+		expect(paused!.getAttribute('class'), 'opacity').toContain('opacity-40');
+		const sort = screen.getByRole('combobox', { name: 'Sort photos' });
+		expect(
+			sort.hasAttribute('disabled') ||
+				sort.hasAttribute('data-disabled') ||
+				sort.getAttribute('aria-disabled') === 'true',
+			`sort: ${sort.outerHTML}`
+		).toBe(true);
+	});
+
+	it('keeps the date presets off the closed toolbar row (one All, one line)', () => {
+		renderPage();
+		expect(screen.queryByRole('button', { name: '7d' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
+		// the gallery axis is the only "All" on the row
+		expect(screen.getByRole('link', { name: 'All' })).toBeTruthy();
+	});
+
+	it('opens the Created popover on the first click and keeps its presets inside it', async () => {
 		renderPage();
 		await fireEvent.click(screen.getByRole('button', { name: 'Created: Any time' }));
-		expect(await screen.findByRole('button', { name: '7d' })).toBeTruthy();
-		expect(screen.getAllByRole('grid').length).toBeGreaterThan(0);
+		const week = await screen.findByRole('button', { name: '7d' });
+		const panel = week.closest<HTMLElement>('[data-slot="popover-content"]');
+		// H1: the presets must live INSIDE the popover, not above the trigger
+		expect(panel).toBeTruthy();
+		expect(within(panel!).getAllByRole('grid').length).toBeGreaterThan(0);
 	});
 
 	it('renders one tile per photo with its metadata line', () => {

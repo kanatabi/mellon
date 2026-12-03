@@ -988,10 +988,11 @@ project`, the privacy-boundary footnote); below `lg` it is one
 - **Photos (the darkroom)**: presented as a working library, not a moodboard.
   Two views — tiles (the default; phones only ever see tiles) and a sortable
   table (`photo · alt · collection · gallery · size · created`, headers linking
-  `?sort=&dir=` through the API). A right sidebar (inline at `lg+`, bottom sheet
-  below, same curtain/collapse/snippet architecture as posts) holds **sort,
-  date range, and collections (OR toggles)**; the always-visible strip keeps
-  only the gallery axes + select-all, with a badge-counted filters key. Every tile and row carries the same two
+  `?sort=&dir=` through the API). One compact filter row under the search
+  (inline at `lg+`, the same controls in a bottom sheet below) carries the
+  gallery axes, **Collection**, the **Created** date window, **Sort** and
+  select-all, with the result count pinned at the row's end; sort and the date
+  window pause while engine search owns the order. Every tile and row carries the same two
   controls: an **eye key** toggling the `gallery` flag (uploads default OFF —
   publishing to the blog's Gallery is a deliberate act; the public list serves
   only gallery=true photos, collection-agnostic), and a single-select
