@@ -185,7 +185,7 @@ Every route lives inside the §11 shell (left nav + topbar + ⌘K); per-view ana
 | `/photos/[id]`       | the image's own page — dark preview canvas + hideable metadata pane; explicit-save curation form (alt/collection/gallery), used-in references, download, delete-warned (owner call 2026-11-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `/secrets`           | the **secrets control plane** (§6.1): app picker → env tabs, values masked by default (click/keyboard reveal), version history + diff + CAS save, pin-lock badge (saves refused while pinned), restore-as-snapshot + re-pin offer (a restore replaces the FORM with the chosen version exactly — keys and values; save promotes it)                                                                                                                                                                                                                                                                                                                                                    |
 | `/secrets/summary`   | the **estate matrix** (C1): every app × env — head version, pin lock state (amber when ≠ head), key counts with empty-key signals (○n = onboarded-unfilled), shape-drift marker; cells deep-link the cockpit. Counts only — values never leave Bao                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `/tags`              | the **tag desk** — lean rows (checkbox · name · posts · featured tag), row click opens the **settings dialog** (rename → propagates via id-keyed FKs, feature toggle, used-by roster, timestamps, guarded delete naming the COUNT), engine typo search across the whole vocabulary, bulk feature for the multi-select, pager — all filters ride the URL; `?tag=` deep-links the dialog (palette tag rows + dashboard chips land here)                                                                                                                                                                                                                                                  |
+| `/tags`              | the **tag desk** — the frame's PageHeader (Tags + “N tags · the vocabulary lumen curates.”), ink New tag dialog, engine typo search across the whole vocabulary, and Sort · most used/newest/a–z; a four-column DataTable (Tag · Posts · Last used · Manage) with 44px desktop rows and the stacked phone read (posts + date fold under the name); the row's Manage dialog owns rename (propagates via id-keyed FKs), the feature toggle, the used-by roster, timestamps and the guarded delete naming the COUNT; `?q=`/`?sort=`/`?page=` ride the URL, and `?tag=` deep-links the dialog (palette tag rows + dashboard chips land here)                                               |
 | `/settings`          | profile (display name + private email), appearance (theme segment), vim toggle, session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### 6.1 Secrets control plane ([secrets-control-plane.md](https://github.com/kanatabi/omicron/blob/main/context-knowledge/decisions/secrets-control-plane.md), ratified D1-D5)
@@ -552,12 +552,13 @@ checkbox fieldset now, 2026-11-24.)
 
 **Page-title scale (2026-12-03, the content-kit round):** the redesigned top-level
 pages carry `text-2xl` (24px, Inter semibold) — Dashboard, Posts, Photos, Tags,
-Tasks, Vault/Secrets, Configs, Compare and Users; the `.fig` and
+Tasks, Vault/Secrets, Configs, Compare, Users and Finance; the `.fig` and
 `DESIGN-PORTAL` §3.2 are the source. Settings sub-pages and entity headers share the
 same 24px; only the login/setup brand moment keeps `text-4xl`. The pre-redesign
-`text-3xl` (30px) title survives only on surfaces whose slice has not moved to the
-content kit (the Finance header keeps its 30px desktop title until that slice
-lands). The action cluster sits on the title's baseline on desktop; on mobile the
+`text-3xl` (30px) title is gone — Finance, its last survivor, moved to the Inter
+page-title scale (20px phone / 24px desktop; Fraunces stays reserved for the
+wordmark and login/setup headings). The action cluster sits on the title's
+baseline on desktop; on mobile the
 title and its primary verb share ONE row (top-aligned) — the verb never stacks
 under the subtitle and never lands on the crumb row (the crumb is a separate line
 above the title row).
@@ -874,8 +875,8 @@ project`, the privacy-boundary footnote); below `lg` it is one
   (DESIGN-PORTAL §5.1/§5.3). The old Finance-only bottom dock is gone: Settings
   is a Finance view inside the strip, the page-owned FAB carries Add expense
   when readable+writable, and the strip scrolls instead of squeezing the action.
-  The finance header keeps its 24px view title on mobile; desktop shows the
-  30px Finance title.
+  The finance header carries its view title at 20px on mobile and the 24px
+  Inter page title on desktop (the Fraunces/30px exception is retired).
   Cards stack and the section reserves dock space. **M11 visuals:** Overview
   and Analysis use custom SVG rings and 4px bars (no chart library) — the
   plan budget ring with pace, cash-vs-debt, the plan funding target with
