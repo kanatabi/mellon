@@ -75,6 +75,42 @@ describe('the users roster', () => {
 		expect(within(faiz).getByText('faiz@family.local')).toBeTruthy();
 	});
 
+	it('rounds the card corners and gives every roster row the same two-line height', () => {
+		render(Fixture);
+		const table = usersTable();
+		const card = table.closest('[data-slot="data-table"]') as HTMLElement;
+		const clip = card.parentElement as HTMLElement;
+
+		// the local wrapper clips the shared header band to the card radius
+		expect(classes(clip)).toContain('overflow-hidden');
+		expect(classes(clip)).toContain('rounded-lg');
+
+		const rows = within(table)
+			.getAllByRole('row')
+			.filter((row) => !row.querySelector('[role="columnheader"]'));
+		expect(rows).toHaveLength(4);
+		expect(rows.every((row) => classes(row).includes('lg:h-14'))).toBe(true);
+
+		// the username cell is exactly two lines: the handle plus ONE secondary
+		// (name · email), so no row outgrows its neighbours
+		for (const name of ['gofar', 'faiz', 'nadia', 'rifqi']) {
+			const cell = within(rowOf(name)).getAllByRole('cell')[0]!;
+			const stack = cell.querySelector('.flex-col') as HTMLElement;
+			expect(stack.children).toHaveLength(2);
+		}
+		expect(within(rowOf('faiz')).getByText('faiz@family.local')).toBeTruthy();
+	});
+
+	it('keeps the selected row wash on top of the uniform height', async () => {
+		render(Fixture);
+		await fireEvent.click(screen.getByRole('button', { name: 'Manage faiz' }));
+		await screen.findByRole('dialog');
+
+		const faiz = rowOf('faiz');
+		expect(classes(faiz)).toContain('lg:h-14');
+		expect(classes(faiz)).toContain('bg-accent');
+	});
+
 	it('reads the real account states: active, temp password, disabled', () => {
 		const { unmount } = render(Fixture);
 		expect(within(rowOf('rifqi')).getByText('Temp password')).toBeTruthy();

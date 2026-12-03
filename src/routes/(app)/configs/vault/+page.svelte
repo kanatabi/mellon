@@ -741,8 +741,13 @@
 				{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
 			</Button>
 
+			<!-- The frame's env switcher: one white track holding the ranked env
+			     segments and the add-env glyph at its end. The ACTIVE segment is
+			     the darker inset (white track + `bg-muted` pill), not the inverse
+			     (muted track + white pill) the old group painted. -->
 			<div
-				class="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted p-0.5 lg:ml-auto"
+				data-slot="env-switcher"
+				class="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-0.5 lg:ml-auto"
 				role="group"
 				aria-label="Environment"
 			>
@@ -752,23 +757,23 @@
 						onclick={() => void selectPath(data.app, env)}
 						aria-pressed={env === data.env}
 						aria-label={`Environment ${env}`}
-						class="h-8 shrink-0 rounded-md px-3 font-mono text-xs whitespace-nowrap transition-colors {env ===
+						class="h-7 shrink-0 rounded-md px-3 font-mono text-xs whitespace-nowrap transition-colors {env ===
 						data.env
-							? 'bg-card text-foreground ring-1 ring-border'
+							? 'bg-muted font-medium text-foreground'
 							: 'text-muted-foreground hover:text-foreground'}"
 					>
 						{env}
 					</button>
 				{/each}
-				<Button
+				<button
 					type="button"
-					variant="quiet"
-					class="h-8 shrink-0 border-dashed px-2 font-mono text-xs"
+					class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
 					onclick={() => (addEnvOpen = true)}
 					aria-label="Add environment"
+					title="Add environment"
 				>
-					+ Env
-				</Button>
+					<Plus class="size-3.5" aria-hidden="true" />
+				</button>
 			</div>
 		</div>
 

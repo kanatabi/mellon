@@ -13,6 +13,8 @@ const table = () => {
 	return within(el as HTMLTableElement);
 };
 
+const classes = (element: Element) => (element.getAttribute('class') ?? '').split(/\s+/);
+
 describe('Compare — the key-status table', () => {
 	it('keeps one compact control row, not the old field grid', () => {
 		const { getByRole, queryByText } = render(Fixture);
@@ -34,26 +36,52 @@ describe('Compare — the key-status table', () => {
 		expect(document.querySelector('[data-slot="vault-path"]')).toBeNull();
 	});
 
-	it('heads the two version columns and names every key once', () => {
+	it('heads the two version columns, the status column and names every key once', () => {
 		const { getByRole } = render(Fixture);
 		expect(getByRole('heading', { level: 1, name: 'Compare versions' })).toBeTruthy();
 
 		const heads = [...document.querySelectorAll('th')].map((th) => th.textContent?.trim());
-		expect(heads).toEqual(['Key', 'v13', 'v14']);
+		expect(heads).toEqual(['Key', 'v13', 'v14', 'status']);
 		expect(table().getByText('SMTP_PORT')).toBeTruthy();
 		expect(table().getByText('LEGACY_TOKEN')).toBeTruthy();
 	});
 
-	it('prints absent for a missing side and fills added/removed rows', () => {
+	it('prints absent for a missing side and fills added/removed key and value cells', () => {
 		render(Fixture);
 		expect(table().getAllByText('absent')).toHaveLength(2);
 
 		const added = table().getByText('SMTP_PORT').closest('tr') as HTMLElement;
 		const removed = table().getByText('LEGACY_TOKEN').closest('tr') as HTMLElement;
 		const changed = table().getByText('JWT_SECRET').closest('tr') as HTMLElement;
-		expect(added.className).toContain('bg-diff-add');
-		expect(removed.className).toContain('bg-diff-del');
-		expect(changed.className).toContain('bg-accent-amber/10');
+
+		// the frame's solid fill lives on the data cells; the status column keeps
+		// its own surface so the chip stays readable
+		const addedCells = within(added).getAllByRole('cell');
+		expect(addedCells.slice(0, 3).every((cell) => classes(cell).includes('bg-diff-add'))).toBe(
+			true
+		);
+		expect(classes(addedCells[3]!)).not.toContain('bg-diff-add');
+
+		const removedCells = within(removed).getAllByRole('cell');
+		expect(removedCells.slice(0, 3).every((cell) => classes(cell).includes('bg-diff-del'))).toBe(
+			true
+		);
+		expect(classes(removedCells[3]!)).not.toContain('bg-diff-del');
+
+		expect(classes(changed)).toContain('bg-accent-amber/10');
+	});
+
+	it('states each key’s status in the status column', () => {
+		render(Fixture);
+		const rowStatus = (key: string) =>
+			within(table().getByText(key).closest('tr') as HTMLElement)
+				.getAllByRole('cell')[3]!
+				.textContent?.trim();
+
+		expect(rowStatus('SMTP_PORT')).toBe('added');
+		expect(rowStatus('LEGACY_TOKEN')).toBe('removed');
+		expect(rowStatus('JWT_SECRET')).toBe('changed');
+		expect(rowStatus('DATABASE_URL')).toBe('same');
 	});
 
 	it('counts the three states under the table', () => {

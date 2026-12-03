@@ -163,6 +163,31 @@ describe('the vault page — the frame states', () => {
 		);
 	});
 
+	it('paints the frame switcher: a white track, the active inset segment, the add-env glyph', () => {
+		stubFetch();
+		const { getByRole } = render(Fixture);
+		const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/);
+
+		const group = getByRole('group', { name: 'Environment' });
+		// the frame's track is the card surface with the border; the ACTIVE
+		// segment is the darker inset — not the old muted track/white pill pair
+		expect(classes(group)).toContain('bg-card');
+		expect(classes(group)).toContain('border-border');
+		expect(classes(group)).not.toContain('bg-muted');
+
+		const active = getByRole('button', { name: 'Environment production' });
+		expect(classes(active)).toContain('bg-muted');
+		expect(classes(active)).toContain('font-medium');
+		expect(classes(getByRole('button', { name: 'Environment staging' }))).not.toContain('bg-muted');
+
+		// the add-env verb is the frame's trailing glyph, named for AT, not a
+		// dashed bordered chip
+		const add = getByRole('button', { name: 'Add environment' });
+		expect(add.textContent?.trim()).toBe('');
+		expect(add.querySelector('svg')).toBeTruthy();
+		expect(classes(add)).not.toContain('border-dashed');
+	});
+
 	it('renders the key-set mirror squares with an honest per-env label', () => {
 		stubFetch();
 		const { getByRole } = render(Fixture);

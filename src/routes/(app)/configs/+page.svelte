@@ -67,10 +67,15 @@
 <section class="flex flex-col gap-4">
 	<h1 class="sr-only">Secrets summary</h1>
 
-	<!-- Toolbar (the frame keeps the tabs as the title): app filter left,
-	     the onboard verb right. -->
-	<div class="flex flex-wrap items-center gap-2">
-		<div class="relative flex min-w-0 grow items-center sm:ml-auto sm:max-w-72">
+	<!-- Toolbar (the frame keeps the tabs as the title): the app filter and the
+	     onboard verb sit together at the right edge — the filter is NOT a
+	     centered island (a grow + ml-auto pair split the free space in half;
+	     the frame anchors the pair). -->
+	<div data-slot="browse-toolbar" class="flex flex-wrap items-center gap-2">
+		<div
+			data-slot="app-filter"
+			class="relative flex w-full min-w-0 items-center sm:ml-auto sm:w-72 sm:shrink-0"
+		>
 			<Input
 				type="search"
 				bind:value={filter}
@@ -94,7 +99,7 @@
 			type="button"
 			variant="primary"
 			size="mobile"
-			class="ml-auto gap-1.5"
+			class="ml-auto gap-1.5 sm:ml-0"
 			onclick={() => (onboardOpen = true)}
 		>
 			<Plus class="size-4" /> App

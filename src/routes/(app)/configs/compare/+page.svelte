@@ -121,17 +121,25 @@
 	});
 	const shownTable = $derived(hideSame ? table.filter((r) => r.status !== 'same') : table);
 
-	// The Vault diff frame carries the status in the row fill, not a chip:
-	// a whole added/removed key row is solid, a changed key row is amber.
-	const rowTone = (row: (typeof table)[number]) =>
+	// The Vault diff frame paints a whole added/removed key row solid. With the
+	// status column switched on, that solid fill now lives on the KEY + VALUE
+	// cells only, so the status chip keeps its own readable surface (the frame
+	// predates the column; a chip on a solid row would vanish). A changed row
+	// keeps the frame's pale amber wash across the row.
+	const cellTone = (row: (typeof table)[number]) =>
 		row.status === 'added'
 			? 'bg-diff-add text-white dark:bg-diff-add/15 dark:text-diff-add'
 			: row.status === 'removed'
 				? 'bg-diff-del text-white dark:bg-diff-del/15 dark:text-diff-del'
-				: row.status === 'changed'
-					? 'bg-accent-amber/10'
-					: '';
+				: '';
+	const rowTone = (row: (typeof table)[number]) =>
+		row.status === 'changed' ? 'bg-accent-amber/10' : '';
+	// the phone card keeps the whole-card solid fill the frame draws
+	const cardTone = (row: (typeof table)[number]) =>
+		`${cellTone(row)}${row.status === 'changed' ? ' bg-accent-amber/10' : ''}`;
 	const keyTone = (row: (typeof table)[number]) => (row.status === 'same' ? '' : 'font-medium');
+	// the key cell carries the frame's solid fill and keeps its weight/marker
+	const keyCellClass = (row: (typeof table)[number]) => `${keyTone(row)} ${cellTone(row)}`;
 	const valueTone = (row: (typeof table)[number]) =>
 		row.status === 'added'
 			? 'text-white/90 dark:text-diff-add'
@@ -327,11 +335,10 @@
 				keyHeading="Key"
 				fromHeading={`v${data.fromV}`}
 				toHeading={`v${data.toV}`}
-				showStatus={false}
 				dimSame={false}
 				cell={configCell}
 				rowClass={rowTone}
-				keyClass={keyTone}
+				keyClass={keyCellClass}
 				keyLeading={keyMark}
 				foot={configFoot}
 			/>
@@ -339,7 +346,7 @@
 				{@const val = side === 'from' ? row.from : row.to}
 				{@const tone = valueTone(row)}
 				<td
-					class="max-w-40 truncate px-4 py-2 {tone}"
+					class="max-w-40 truncate px-4 py-2 {tone} {cellTone(row)}"
 					title={val === null ? '' : displayValue(val, revealAll)}
 				>
 					{val === null ? 'absent' : displayValue(val, revealAll)}
@@ -358,7 +365,7 @@
 		<!-- Phones: one content column, one card per key, both sides named. -->
 		<ul class="flex flex-col gap-2 lg:hidden">
 			{#each shownTable as row (row.key)}
-				<li class="rounded-lg border border-border p-3 {rowTone(row)}">
+				<li class="rounded-lg border border-border p-3 {cardTone(row)}">
 					<div class="flex items-center justify-between gap-2">
 						<span class="flex items-center gap-1.5 font-mono text-xs {keyTone(row)}">
 							{#if row.status === 'changed'}

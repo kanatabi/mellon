@@ -61,6 +61,23 @@ describe('Browse — the estate matrix', () => {
 		expect(getAllByText('No app matches').length).toBeGreaterThan(0);
 	});
 
+	it('seats the filter in the toolbar, anchored beside the + App door (never centered)', () => {
+		const { container, getByLabelText, getByRole } = render(Fixture);
+		const filter = getByLabelText('Filter apps');
+		const seat = filter.closest('[data-slot="app-filter"]') as HTMLElement;
+		const toolbar = container.querySelector('[data-slot="browse-toolbar"]') as HTMLElement;
+
+		expect(toolbar).toBeTruthy();
+		expect(seat).toBeTruthy();
+		const seatClasses = (seat.getAttribute('class') ?? '').split(/\s+/);
+		// the frame anchors the filter + verb as a right-edge pair: no grow (the
+		// old grow+ml-auto split the free space and produced a centered island)
+		expect(seatClasses).toContain('sm:ml-auto');
+		expect(seatClasses).toContain('sm:w-72');
+		expect(seatClasses).not.toContain('grow');
+		expect(toolbar.lastElementChild).toBe(getByRole('button', { name: 'App' }));
+	});
+
 	it('keeps the + App door and opens the onboard dialog', async () => {
 		const { getByRole, getByLabelText } = render(Fixture);
 		await fireEvent.click(getByRole('button', { name: 'App' }));
