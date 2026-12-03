@@ -163,7 +163,7 @@
 		>
 			<header class="hidden items-center justify-between gap-4 lg:flex">
 				<span class="font-brand text-2xl leading-none font-semibold tracking-tight"> m; </span>
-				<ThemeToggle mode={themeState.mode} onToggle={toggleMode} />
+				<ThemeToggle mode={themeState.resolvedMode} onToggle={toggleMode} />
 			</header>
 
 			<div class="flex flex-1 flex-col lg:justify-center">
@@ -178,7 +178,7 @@
 					</p>
 					<div class="mt-6 lg:mt-7">{@render children()}</div>
 					<div class="mt-6 flex justify-center lg:hidden">
-						<ThemeToggle variant="pill" mode={themeState.mode} onToggle={toggleMode} />
+						<ThemeToggle variant="pill" mode={themeState.resolvedMode} onToggle={toggleMode} />
 					</div>
 				</div>
 			</div>

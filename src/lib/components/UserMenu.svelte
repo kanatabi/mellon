@@ -4,8 +4,9 @@
 	// User menu): an identity pill in the top bar opens the frame's menu —
 	// the identity head, the three account rows, the Appearance block that
 	// acts in place, and the destructive sign-out. No fake plan/billing/
-	// switch-account rows; no invented role chip (the wire has scopes, not
-	// a role). DropdownMenu keeps Esc, roving focus, typeahead and
+	// switch-account rows. The ADMIN chip is SCOPE-DERIVED (`users:manage`),
+	// never an invented role; the full scope list stays the identity
+	// tooltip. DropdownMenu keeps Esc, roving focus, typeahead and
 	// focus-return-to-trigger.
 	import { ChevronDown, LogOut, Settings, Shield, User } from 'lucide-svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -24,6 +25,9 @@
 	const displayName = $derived(principal.name || principal.username);
 	const initial = $derived(displayName.slice(0, 1).toUpperCase());
 	const scopeTitle = $derived(principal.scopes.join(' · '));
+	// The frame's ADMIN chip marks the admin DOOR the principal actually
+	// holds — lumen grants `users:manage`, not a role. No scope, no chip.
+	const isAdmin = $derived(principal.scopes.includes('users:manage'));
 	// The frame's "Portal" caption is the ACTIVE THEME's name — real state,
 	// the same summary the More sheet renders.
 	const currentThemeName = $derived(
@@ -72,7 +76,7 @@
 			>
 				{initial}
 			</span>
-			<span class="min-w-0" title={scopeTitle}>
+			<span class="min-w-0 flex-1" title={scopeTitle}>
 				<span class="block truncate text-[13px] leading-4 font-semibold text-foreground">
 					{displayName}
 				</span>
@@ -80,6 +84,16 @@
 					@{principal.username}
 				</span>
 			</span>
+			{#if isAdmin}
+				<!-- Frame 01: a fixed 40×20 mono chip, right-aligned flush with
+				     the identity content edge — not an inline name suffix. -->
+				<span
+					data-slot="admin-chip"
+					class="grid h-5 w-10 shrink-0 place-items-center rounded bg-muted font-mono text-[9px] font-medium text-muted-foreground"
+				>
+					ADMIN
+				</span>
+			{/if}
 		</div>
 
 		<DropdownMenu.Separator class="my-1 bg-border" />

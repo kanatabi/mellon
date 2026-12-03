@@ -40,7 +40,7 @@
 	const families = $derived(FAMILIES.filter((f) => f.family !== 'custom'));
 	const current = $derived(allThemes.find((t) => t.id === themeState.theme) ?? THEMES[0]);
 	const currentPreview = $derived(
-		current.preview[themeState.mode] ?? current.preview[current.modes[0]] ?? {}
+		current.preview[themeState.resolvedMode] ?? current.preview[current.modes[0]] ?? {}
 	);
 	const currentFamily = $derived(FAMILIES.find((f) => f.family === current.family));
 	const label = 'text-[10px] leading-4 font-medium tracking-widest text-muted-foreground uppercase';
@@ -91,7 +91,7 @@
 	<ThemeCard
 		theme={t}
 		selected={themeState.theme === t.id}
-		wornMode={themeState.mode}
+		wornMode={themeState.resolvedMode}
 		onSelect={() => setTheme(t.id)}
 	>
 		{#snippet actions()}
@@ -182,7 +182,11 @@
 				<div class="flex items-center justify-between gap-3 border-t border-border pt-2.5">
 					<span class="text-[11px] text-muted-foreground">previewing</span>
 					<span class="font-mono text-[10px] text-muted-foreground">
-						{themeState.mode === 'dark' ? '☾ Dark' : '☀ Light'}
+						{themeState.mode === 'system'
+							? 'System'
+							: themeState.resolvedMode === 'dark'
+								? '☾ Dark'
+								: '☀ Light'}
 					</span>
 				</div>
 				<div class="flex flex-col gap-1.5">

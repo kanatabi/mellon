@@ -56,7 +56,11 @@
 			getCustomTheme(themeState.theme)?.name ??
 			themeState.theme
 	);
-	const currentMode = $derived(themeState.mode === 'dark' ? 'Dark' : 'Light');
+	// The summary names the PREFERENCE: `System` is real state, not a
+	// disguised light/dark. The painted mode still follows the resolver.
+	const currentMode = $derived(
+		themeState.mode === 'system' ? 'System' : themeState.resolvedMode === 'dark' ? 'Dark' : 'Light'
+	);
 	const themeSummary = $derived(`${currentThemeName} · ${currentMode}`);
 
 	// 44px hit rows, icon tile, label, chevron (DESIGN-PORTAL §5.2/§6.5).
