@@ -40,8 +40,23 @@ describe('changedConfirmFields — the save/publish confirm (names only)', () =>
 	it('a null cover counts as a change', () => {
 		expect(changedConfirmFields(draft({ thumbnail: 'img' }), draft()).metadata).toEqual(['Cover']);
 	});
-	it('the confirm universe is exactly Title, Subtitle, Tags, Cover — preview and date stay diff-page truths', () => {
-		expect(CONFIRM_FIELDS.map((f) => f.label)).toEqual(['Title', 'Subtitle', 'Tags', 'Cover']);
+	it('a date-only edit names Publish date — never the "no changes" zero state', () => {
+		const shape = changedConfirmFields(draft({ date: '2026-12-02' }), draft());
+		expect(shape).toEqual({ metadata: ['Publish date'], body: false });
+	});
+	it('a preview-only edit names Social preview', () => {
+		const shape = changedConfirmFields(draft({ preview: 'a new dek' }), draft());
+		expect(shape).toEqual({ metadata: ['Social preview'], body: false });
+	});
+	it('the confirm universe is Title, Subtitle, Tags, Cover, Publish date, Social preview', () => {
+		expect(CONFIRM_FIELDS.map((f) => f.label)).toEqual([
+			'Title',
+			'Subtitle',
+			'Tags',
+			'Cover',
+			'Publish date',
+			'Social preview'
+		]);
 	});
 });
 

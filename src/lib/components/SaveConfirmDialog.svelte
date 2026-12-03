@@ -5,8 +5,9 @@
 
 	interface Props {
 		heading: string;
-		/** Changed METADATA names (Title/Subtitle/Tags/Cover) — the values
-		 *  live on the diff page; the dialog answers "what did this touch?". */
+		/** Changed METADATA names (Title/Subtitle/Tags/Cover/Publish date/
+		 *  Social preview) — the values live on the diff page; the dialog
+		 *  answers "what did this touch?". */
 		changed: string[];
 		/** Whether the body changed — the confirm points at the diff page
 		 *  for the exact lines instead of listing them. */

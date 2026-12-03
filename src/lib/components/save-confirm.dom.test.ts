@@ -49,6 +49,18 @@ describe('the save/publish confirm', () => {
 		expect(getByText(/or save now/)).toBeTruthy();
 	});
 
+	it('renders Publish date / Social preview rows and never the false zero state', () => {
+		const { getByRole } = mount({
+			changed: ['Publish date', 'Social preview'],
+			bodyChanged: false
+		});
+		const dialog = getByRole('alertdialog');
+		expect(dialog.textContent).toContain('Publish date');
+		expect(dialog.textContent).toContain('Social preview');
+		expect(dialog.textContent).toContain('2 fields changed since rev 7');
+		expect(dialog.textContent).not.toContain('no changes detected');
+	});
+
 	it('create mode names no rev and explains there is nothing to diff', () => {
 		const { getByText } = mount({
 			changed: ['Title', 'Subtitle', 'Tags', 'Cover'],

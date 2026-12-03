@@ -30,8 +30,16 @@
 	];
 </script>
 
+<!-- FULL-BLEED to the content box (same pattern as the diff footer):
+     `-mx-4 sm:-mx-6` cancels the shell's horizontal padding exactly, so the
+     row gains the 32/48px the column was missing without escaping the main's
+     scroll clip. Seven 44px doors are 308px: at 390 the band is 364 wide
+     (px-1.5 -> 352); at 360 it is 334 (322); at 350 and below the doors drop
+     to 40px visible (320 -> 282 >= 280), with the 44px hit kept by
+     touch-target. No inter-button minimum gap: justify-between owns the
+     leftover (6px gutters keep the first/last doors ~19px from the screen). -->
 <div
-	class="flex h-[52px] items-center justify-between gap-1 border-t border-border bg-card px-2"
+	class="-mx-4 flex h-[52px] items-center justify-between border-t border-border bg-card px-1.5 sm:-mx-6"
 	role="group"
 	aria-label="Markdown formatting"
 >
@@ -44,7 +52,7 @@
 			title={b.label}
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => onapply(b.kind)}
-			class="touch-target grid size-11 shrink-0 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:outline-none active:scale-[0.96]"
+			class="touch-target grid size-11 shrink-0 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:outline-none active:scale-[0.96] @max-[18.25rem]/editor:size-10"
 		>
 			<b.icon class="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
 		</button>

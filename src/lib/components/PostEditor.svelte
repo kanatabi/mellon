@@ -55,7 +55,7 @@
 		sameDraft,
 		type PendingEdit
 	} from '#lib/pending-edit.ts';
-	import { CONFIRM_FIELDS, changedConfirmFields } from '#lib/post-diff.ts';
+	import { CONFIRM_FIELDS, changedConfirmFields, toDraft } from '#lib/post-diff.ts';
 	import SaveConfirmDialog from '#lib/components/SaveConfirmDialog.svelte';
 	import RecoveredBanner from '#lib/components/compose/RecoveredBanner.svelte';
 	import FormattingToolbar, {
@@ -159,6 +159,11 @@ flowchart LR
 	);
 	let isNew = $derived(seed === undefined);
 	let rev = $state(seed?.rev ?? 0);
+	// The confirm's comparison baseline: the LAST SAVED draft (rev `rev`).
+	// It starts at mount and advances on every successful save, so the gate
+	// lists only unsaved changes ("since rev 8" must not also list a field
+	// saved in rev 8). Create mode has no head until the first save.
+	let head = $state<PostDraft | null>(seed ? toDraft(seed) : null);
 	let status = $state<PostStatus>(seed?.status ?? 'draft');
 	let updatedAt = $state(seed?.updatedAt ?? null);
 	let publishedAt = $state(seed?.publishedAt ?? null);
@@ -411,11 +416,16 @@ flowchart LR
 	// is the only focusable inside, and the toolbar's buttons swallow
 	// mousedown so a template tap never blurs the editor.
 	let editorFocused = $state(false);
-	// The OS keyboard's coverage of the layout viewport — the compose column
-	// pads by exactly this much, so the active bottom band sits ABOVE the
-	// keys instead of behind them. Zero on desktop (no keyboard to dodge).
+	// The OS keyboard's overlap with the compose column — the column pads by
+	// exactly its OWN overlap (its bottom is 36px above the layout viewport
+	// bottom inside the shell's margin/padding), so the bottom band's edge
+	// lands ON the keyboard, not 48–70px above it. Zero on desktop.
 	let keyboardInset = $state(0);
-	$effect(() => trackKeyboardInset((px) => (keyboardInset = px)));
+	let composeCol = $state<HTMLElement>();
+	$effect(() => {
+		const anchor = () => composeCol?.getBoundingClientRect().bottom ?? null;
+		return trackKeyboardInset((px) => (keyboardInset = px), anchor);
+	});
 
 	// The link sheet's frozen context: the selection captured at OPEN time.
 	// The sheet is modal, so the editor's selection cannot move while it is
@@ -582,21 +592,23 @@ flowchart LR
 
 	// ── The save-confirm gate (owner call 2026-11-21): every save/publish
 	// verb with pending changes first asks WHAT changed — the changed
-	// metadata by NAME (Title/Subtitle/Tags/Cover), the body as a pointer
-	// to the diff page. Clean saves skip the ceremony (nothing to
-	// review); the palette routes through the same gate (confirmation
-	// theater, §7). Unpublish takes no content — it never asks.
+	// metadata by NAME (Title/Subtitle/Tags/Cover plus the date and the
+	// preview excerpt), the body as a pointer to the diff page. Clean saves
+	// skip the ceremony (nothing to review); the palette routes through the
+	// same gate (confirmation theater, §7). Unpublish takes no content — it
+	// never asks. The comparison head advances with every save (above), so
+	// "since rev N" only ever names the unsaved changes.
 	let saveAsk = $state<null | 'save' | 'publish'>(null);
 	let confirmChanged = $state<string[]>([]);
 	let confirmBody = $state(false);
 	function armConfirm() {
-		if (isNew || !seed) {
+		if (!head) {
 			// first save: everything is new
 			confirmChanged = CONFIRM_FIELDS.map((f) => f.label);
 			confirmBody = true;
 			return;
 		}
-		const shape = changedConfirmFields(draft, seed);
+		const shape = changedConfirmFields(draft, head);
 		confirmChanged = shape.metadata;
 		confirmBody = shape.body;
 	}
@@ -649,6 +661,9 @@ flowchart LR
 			const res = await client.updatePost(draft.slug, draft, rev);
 			rev = res.rev;
 			updatedAt = res.updatedAt;
+			// the save succeeded ⇒ the confirm's baseline is what just
+			// landed: the next gate lists only edits made after this rev.
+			head = toDraft(draft);
 			dirty = false;
 			await editStore.clear(draft.slug); // saved = clean — the buffer retires
 			restorable = null;
@@ -1082,10 +1097,12 @@ flowchart LR
 <svelte:window onkeydown={onKey} />
 
 <section class="flex h-full min-h-0 flex-1 gap-4">
-	<!-- The OS keyboard rider: while typing, the column yields exactly the
-	     covered height so the active bottom band (toolbar, or the compose
-	     bar) sits ABOVE the keys — never behind them, never drawn. -->
+	<!-- The OS keyboard rider: while typing, the column yields exactly ITS
+	     overlap with the keyboard (measured from the column's own bottom, not
+	     the layout viewport) so the active bottom band (toolbar, or the
+	     compose bar) lands ON the keys — never behind them, never drawn. -->
 	<div
+		bind:this={composeCol}
 		class="@container/editor flex min-h-0 min-w-0 grow flex-col gap-4"
 		style:padding-bottom={keyboardInset ? `${keyboardInset}px` : undefined}
 	>
@@ -1263,10 +1280,15 @@ flowchart LR
 		<!-- Bottom band (phones & tablets, below the 48rem split): the compose
 		     bar — Write/Preview tabs, word count, settings, the primary action
 		     (§6.6) — or, in the typing state, the formatting toolbar that sits
-		     above the OS keyboard (§5.4). The keyboard itself is the OS's; this
-		     column pads by exactly what it covers. Roving tabindex on the tabs:
-		     Tab lands on the selected one, arrows walk. -->
-		<div class="pb-[max(0.75rem,env(safe-area-inset-bottom))] @min-[48rem]/editor:hidden">
+		     above the OS keyboard (§5.4). The keyboard itself is the OS's; the
+		     column pads by its own overlap, and the band drops its safe-area
+		     padding while the keys own the bottom. Roving tabindex on the
+		     tabs: Tab lands on the selected one, arrows walk. -->
+		<div
+			class="@min-[48rem]/editor:hidden {keyboardInset
+				? ''
+				: 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}"
+		>
 			{#if editorFocused || linkSheet}
 				<FormattingToolbar onapply={applyToolbar} />
 			{:else}
@@ -1321,7 +1343,7 @@ flowchart LR
 					</div>
 					<div class="flex items-center gap-1.5">
 						<span
-							class="font-mono text-[10px] text-muted-foreground/70 tabular-nums @max-[26rem]/editor:hidden"
+							class="font-mono text-[10px] text-muted-foreground/70 tabular-nums @max-[20rem]/editor:hidden"
 							aria-label="{words} words"
 						>
 							{words} words

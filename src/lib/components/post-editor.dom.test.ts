@@ -71,11 +71,12 @@ beforeEach(() => {
 	localStorage.clear();
 	for (const fn of Object.values(api)) fn.mockReset();
 	// the mock tells the truth the wire would: save/publish answer with the
-	// post shape the editor mirrors (rev, updatedAt, status)
+	// post shape the editor mirrors (rev, updatedAt, status); a save bumps
+	// the revision, so the confirm's baseline test can see rev 8.
 	api.updatePost.mockImplementation(async (_s: string, draft: PostDetailAdmin, rev: number) => ({
 		...seed(),
 		...draft,
-		rev
+		rev: rev + 1
 	}));
 	api.publishPost.mockImplementation(async () =>
 		seed({ status: 'published', rev: 8, publishedAt: '2026-12-03T10:00:00Z' })
@@ -126,6 +127,11 @@ describe('the compose head (inline title and subtitle)', () => {
 		expect(container.querySelector('[role="tablist"][aria-label="Editor pane"]')).toBeTruthy();
 		// the word count lands on the 300ms trailing edge
 		await waitFor(() => expect(container.textContent).toContain('words'));
+		// ...and it is NOT hidden at phone widths: 20rem (320px) container,
+		// while the 390 phone column is 332px (it used to hide at 26rem).
+		const count = container.querySelector('span[aria-label$="words"]') as HTMLElement;
+		expect(count.className).toContain('@max-[20rem]/editor:hidden');
+		expect(count.className).not.toContain('26rem');
 		// a draft's primary action is Publish — the state machine's verb
 		expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Publish')).toBe(
 			true
@@ -184,6 +190,45 @@ describe('publish and save — the confirm gate', () => {
 		await tick();
 		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 		expect(api.updatePost).not.toHaveBeenCalled();
+	});
+
+	it('a preview-only edit names Social preview — never "no changes detected"', async () => {
+		await mount();
+		const preview = document.querySelector('textarea[aria-label="Preview"]') as HTMLTextAreaElement;
+		preview.value = 'The new homepage excerpt.';
+		preview.dispatchEvent(new Event('input', { bubbles: true }));
+		await tick();
+		[...document.querySelectorAll('button')].find((b) => b.textContent === 'Publish')!.click();
+		await tick();
+		const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement;
+		expect(dialog.textContent).toContain('Social preview');
+		expect(dialog.textContent).toContain('1 field changed since rev 7');
+		expect(dialog.textContent).not.toContain('no changes detected');
+	});
+
+	it('after a save, the next confirm lists only the new change against the new rev', async () => {
+		await mount();
+		await retitle('A better post');
+		// the rail's Save draft (the dialog's own button has the same label)
+		[...document.querySelectorAll('button')].find((b) => b.textContent === 'Save draft')!.click();
+		await tick();
+		const first = document.querySelector('[role="alertdialog"]') as HTMLElement;
+		expect(first.textContent).toContain('Save changes?');
+		[...first.querySelectorAll('button')].find((b) => b.textContent === 'Save draft')!.click();
+		await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+
+		// only the subtitle moves after rev 8 — the title is already saved
+		const subtitle = document.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
+		subtitle.value = 'a new dek';
+		subtitle.dispatchEvent(new Event('input', { bubbles: true }));
+		await tick();
+		[...document.querySelectorAll('button')].find((b) => b.textContent === 'Publish')!.click();
+		await tick();
+		const second = document.querySelector('[role="alertdialog"]') as HTMLElement;
+		expect(second.textContent).toContain('1 field changed since rev 8');
+		expect(second.textContent).toContain('Subtitle');
+		expect(second.textContent).not.toContain('Title');
 	});
 });
 

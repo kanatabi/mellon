@@ -41,16 +41,18 @@ export function toDraft(detail: PostDraft): PostDraft {
 	};
 }
 
-/** The publish/save confirm's field universe (DESIGN-PORTAL §5.4): the
- *  METADATA names — Title, Subtitle, Tags, Cover — while the body's exact
- *  lines live on the diff page, which the confirm points at. Preview and
- *  date stay diff-page truths; the confirm names what its four fields
- *  changed, never the whole rail. */
+/** The publish/save confirm's field universe: the metadata names —
+ *  Title, Subtitle, Tags, Cover — plus the publish date and the preview
+ *  excerpt (the two rail fields whose changes used to fall through to the
+ *  dialog's "no changes detected" zero state). The body's exact lines live
+ *  on the diff page, which the confirm points at, so it rides as a flag. */
 export const CONFIRM_FIELDS: Array<{ key: keyof PostDraft; label: string }> = [
 	{ key: 'title', label: 'Title' },
 	{ key: 'subtitle', label: 'Subtitle' },
 	{ key: 'tags', label: 'Tags' },
-	{ key: 'thumbnail', label: 'Cover' }
+	{ key: 'thumbnail', label: 'Cover' },
+	{ key: 'date', label: 'Publish date' },
+	{ key: 'preview', label: 'Social preview' }
 ];
 
 export interface ConfirmShape {
@@ -73,8 +75,8 @@ export function changedConfirmFields(draft: PostDraft, head: PostDraft): Confirm
 
 /** The metadata tab's field universe: the rail fields MINUS the body — the
  *  body's home is the markdown tab (a body row here rendered the whole
- *  document twice — walked 2026-11-21). The DIALOG keeps the full list
- *  (FIELD_LABELS — its job is naming what a save touches, body included). */
+ *  document twice — walked 2026-11-21). The save/publish confirm uses
+ *  CONFIRM_FIELDS instead (date and preview included, body as a flag). */
 const METADATA_FIELDS = FIELD_LABELS.filter(({ key }) => key !== 'content');
 
 export type FieldRow = {

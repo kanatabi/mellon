@@ -2,7 +2,7 @@
 // never draws a keyboard; it only measures how much the OS's covers the
 // layout viewport, and only while a text surface holds focus.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keyboardInsetPx, trackKeyboardInset } from './keyboard-inset.ts';
+import { keyboardInsetPx, keyboardPadPx, trackKeyboardInset } from './keyboard-inset.ts';
 
 function stubViewport(innerHeight: number, height: number, offsetTop = 0) {
 	const listeners = { resize: new Set<() => void>(), scroll: new Set<() => void>() };
@@ -34,6 +34,23 @@ describe('keyboardInsetPx — the covered gap', () => {
 	it('never goes negative — desktop and full-height viewports read zero', () => {
 		expect(keyboardInsetPx(800, { height: 800, offsetTop: 0 })).toBe(0);
 		expect(keyboardInsetPx(800, { height: 900, offsetTop: 0 })).toBe(0);
+	});
+});
+
+describe('keyboardPadPx — the anchored overlap (flush band)', () => {
+	it('subtracts the shell offset: a column 36px above the layout bottom pads 264 for a 300px keyboard', () => {
+		// 800 layout, 300 keyboard (visible bottom 500), column bottom 764
+		expect(keyboardPadPx(764, { height: 500, offsetTop: 0 })).toBe(264);
+		// the band's bottom lands exactly on the keyboard's top edge
+		expect(764 - keyboardPadPx(764, { height: 500, offsetTop: 0 })).toBe(500);
+	});
+	it('reads zero when the column already sits above the keys, never negative', () => {
+		expect(keyboardPadPx(500, { height: 500, offsetTop: 0 })).toBe(0);
+		expect(keyboardPadPx(400, { height: 500, offsetTop: 0 })).toBe(0);
+		expect(keyboardPadPx(764, { height: 800, offsetTop: 0 })).toBe(0);
+	});
+	it('respects the visual offset (URL bar scrolled): 40px of offset removes 40px of pad', () => {
+		expect(keyboardPadPx(764, { height: 500, offsetTop: 40 })).toBe(224);
 	});
 });
 
@@ -78,6 +95,34 @@ describe('trackKeyboardInset — the rider', () => {
 		vv.height = 500;
 		fire('resize');
 		expect(seen.at(-1)).toBe(300);
+		stop();
+	});
+
+	it('with an anchor, reports the column overlap (flush band), not the raw coverage', async () => {
+		const { fire, vv } = stubViewport(800, 500);
+		const input = document.createElement('input');
+		document.body.append(input);
+		input.focus();
+		const bottom = 764; // the compose column, 36px above the layout bottom
+		const seen: number[] = [];
+		const stop = trackKeyboardInset(
+			(px) => seen.push(px),
+			() => bottom
+		);
+		expect(seen.at(-1)).toBe(264); // 300px keyboard − 36px shell offset
+
+		// no column measured yet ⇒ the old viewport-relative number
+		const stop2 = trackKeyboardInset(
+			(px) => seen.push(px),
+			() => null
+		);
+		expect(seen.at(-1)).toBe(300);
+		stop2();
+
+		// keyboard gone ⇒ zero regardless of the anchor
+		vv.height = 800;
+		fire('resize');
+		expect(seen.at(-1)).toBe(0);
 		stop();
 	});
 });
