@@ -14,8 +14,10 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => {
 	return {
 		...original,
 		client: api,
-		preview: vi.fn(async () => ({
-			html: '<h2>What the ledger holds</h2><p>Every purchase gets a line the same evening.</p>',
+		preview: vi.fn(async (md: string) => ({
+			html: md
+				? '<h2>What the ledger holds</h2><p>Every purchase gets a line the same evening.</p>'
+				: '',
 			toc: []
 		}))
 	};
@@ -67,6 +69,13 @@ describe('the post view — the article', () => {
 			await screen.findByRole('heading', { level: 2, name: 'What the ledger holds' })
 		).toBeTruthy();
 		expect(screen.getByText('Every purchase gets a line the same evening.')).toBeTruthy();
+	});
+
+	it('settles an empty-bodied post in the ready state, not the skeleton', async () => {
+		const { container } = render(Fixture, { props: { post: { content: '' } } });
+		await waitFor(() => expect(container.querySelector('[data-region="post-body"]')).toBeTruthy());
+		expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('keeps the back door and the editor door real', () => {

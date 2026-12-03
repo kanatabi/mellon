@@ -54,7 +54,7 @@
 	let proseEl = $state<HTMLDivElement>();
 	let bodyPending = $state(true);
 	let bodyError = $state('');
-	let renderedContent = '';
+	let renderedContent: string | null = null;
 	let unpublishing = $state(false);
 	let actionError = $state('');
 	let shareRailOpen = $state(false);
