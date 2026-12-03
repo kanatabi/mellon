@@ -505,8 +505,8 @@
 					<div class="flex items-center gap-4 self-end" role="group" aria-label="Task view">
 						{#each VIEWS as option (option.id)}
 							<!-- 40px visible underline inside a 44px hit button (DESIGN-PORTAL
-							     §6.1); the visible span owns the underline so the buttons
-							     still meet the section's bottom rule. -->
+							     §6.1); the 2px underline lives in the box and the pseudo
+							     frame supplies the hit. -->
 							<button
 								type="button"
 								onclick={() => (view = option.id)}
@@ -516,20 +516,14 @@
 									? 'border-foreground font-medium text-foreground'
 									: 'border-transparent text-muted-foreground hover:text-foreground'}"
 							>
-								<span
-									class="-mb-px flex h-10 items-center border-b-2 text-sm transition-colors {view ===
-									option.id
-										? 'border-foreground font-medium text-foreground'
-										: 'border-transparent text-muted-foreground hover:text-foreground'}"
-								>
-									{option.label}
-								</span>
+								{option.label}
 							</button>
 						{/each}
 					</div>
 
-					<!-- Desktop: the frame's compact filter row. -->
-					<div class="hidden items-center gap-1.5 pb-1 lg:flex">
+					<!-- Desktop: the frame's compact filter row; wraps at tablet so five
+					     controls never push the page sideways. -->
+					<div class="hidden flex-wrap items-center justify-end gap-1.5 gap-y-1 pb-1 lg:flex">
 						<div class="relative w-36">
 							<Search
 								class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/60"

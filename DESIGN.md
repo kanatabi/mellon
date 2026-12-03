@@ -484,7 +484,6 @@ edge near-white. Rail footers (clear + notes) own `order:999` — pane order
 starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
-======
 **Topbar page context + in-page path crumb** (owner QA call 2026-12-03,
 supersedes the empty-desktop-left-zone half of the 2026-11-17 call): the
 desktop left zone carries the frames' exact trail — `Content / Photos`,
@@ -511,6 +510,7 @@ the photo detail (`← Photos`) put their **Back** control INLINE with the title
 row. PARENT pages show none. The Secrets page's kv-path line
 (`kv / <app> / <env> · v<cas>` — a record identifier, not wayfinding) stays a
 muted micro-label above its title.
+
 **The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
 contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
 with a 44px hit — a 44px square carrying a 19px icon in the collapsed rail, a
