@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CircleHelp } from 'lucide-svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 
@@ -29,6 +30,10 @@
 	// pending changes asks WHAT changed first — names only — and offers the
 	// full diff page instead of a blind write. Same busy-aware dismissal as
 	// the house Confirm: a half-run confirm must not be stray-keyed away.
+	// Frame anatomy (07 Dialogs, the publish card): the quiet help tile +
+	// 15px question, the consequence at 13px, verbs right-aligned — Cancel is
+	// the card+border control, Check diff rides the same quiet surface, and
+	// the save verb is the INK fill.
 	let open = $state(true);
 	let busy = $state(false);
 
@@ -45,17 +50,24 @@
 		if (!o && !busy) onClose();
 	}}
 >
-	<AlertDialog.Content class="max-w-md rounded-lg border-0 bg-card p-5 shadow-2xl sm:max-w-md">
-		<AlertDialog.Title class="text-xl leading-snug font-semibold tracking-tight">
-			{heading}
-		</AlertDialog.Title>
+	<AlertDialog.Content
+		class="max-w-md gap-3 rounded-xl border border-border bg-card p-5 ring-0 sm:max-w-md"
+	>
+		<div class="flex items-center gap-2.5">
+			<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-muted">
+				<CircleHelp class="size-[15px] text-muted-foreground" aria-hidden="true" />
+			</span>
+			<AlertDialog.Title class="text-[15px] leading-5 font-semibold text-foreground">
+				{heading}
+			</AlertDialog.Title>
+		</div>
 		<!-- the changed list: ONE ATTRIBUTE PER LINE (owner feedback — the comma
 		     string read as noise); Description goes sr-only (a <ul> may not
 		     live inside the dialog's <p> description). -->
 		<AlertDialog.Description class="sr-only">
 			The attributes changed since the last save are listed below.
 		</AlertDialog.Description>
-		<div class="mt-3 text-sm leading-relaxed text-muted-foreground">
+		<div class="text-[13px] leading-[19px] text-muted-foreground">
 			{#if changed.length > 0}
 				<p>Changed:</p>
 				<ul class="mt-1.5 space-y-1">
@@ -71,11 +83,11 @@
 			{/if}
 		</div>
 		<!-- UNIFORM BUTTON ROW (owner feedback): same height/padding/type across
-		     all three — they differ only in fill (outlined / quiet-surface /
-		     violet). -->
-		<div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+		     all three — they differ only in fill (card+border / quiet surface /
+		     ink). -->
+		<div class="flex flex-wrap items-center justify-end gap-2">
 			<AlertDialog.Cancel
-				class="h-auto rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+				class="h-8 bg-card px-3.5 py-0 text-[13px] font-medium text-foreground"
 				onclick={(e) => {
 					if (busy) e.preventDefault();
 				}}
@@ -86,7 +98,7 @@
 				<Button
 					type="button"
 					variant="quiet"
-					class="h-auto rounded-lg px-4 py-2 font-sans text-sm"
+					class="h-8 rounded-lg bg-card px-3.5 py-0 text-[13px] font-medium text-foreground hover:text-foreground"
 					disabled={busy}
 					onclick={() => {
 						if (busy) return;
@@ -97,7 +109,13 @@
 					Check diff
 				</Button>
 			{/if}
-			<Button type="button" variant="primary" disabled={busy} onclick={() => void confirm()}>
+			<Button
+				type="button"
+				variant="primary"
+				class="h-8 rounded-lg bg-foreground px-3.5 py-0 text-[13px] font-medium text-card hover:bg-foreground/90"
+				disabled={busy}
+				onclick={() => void confirm()}
+			>
 				{confirmLabel}
 			</Button>
 		</div>
