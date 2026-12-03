@@ -3,6 +3,17 @@
 <script lang="ts">
 	import VaultPage from './+page.svelte';
 
+	let {
+		versions = [
+			{ version: 5, createdTime: '2026-11-21T09:00:00Z', destroyed: false },
+			{ version: 2, createdTime: '2026-11-14T10:00:00Z', destroyed: false }
+		],
+		currentVersion = 5
+	}: {
+		versions?: { version: number; createdTime: string; destroyed: boolean }[];
+		currentVersion?: number;
+	} = $props();
+
 	const data = {
 		paths: [
 			{ app: 'mellon', env: 'staging' },
@@ -22,11 +33,10 @@
 			deletionTime: null
 		},
 		meta: {
-			currentVersion: 5,
-			versions: [
-				{ version: 5, createdTime: '2026-11-21T09:00:00Z', destroyed: false },
-				{ version: 2, createdTime: '2026-11-14T10:00:00Z', destroyed: false }
-			],
+			// svelte-ignore state_referenced_locally
+			currentVersion,
+			// svelte-ignore state_referenced_locally
+			versions,
 			pinnedVersion: null
 		}
 	} as never;

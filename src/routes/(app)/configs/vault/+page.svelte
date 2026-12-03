@@ -45,7 +45,12 @@
 	let revealed = $state<Record<string, boolean>>({});
 	let dirty = $state(false);
 	let historyOpen = $state(false);
-	let historyVersions = $state<number[]>([]);
+	// the version list keeps the wire's destroyed flag: a destroyed version is
+	// marked, not selectable, and never becomes a comparison baseline.
+	type HistoryEntry = { version: number; createdTime: string; destroyed: boolean };
+	let historyEntries = $state<HistoryEntry[]>([]);
+	let historyLoading = $state(false);
+	let historyError = $state('');
 	let pinnedVersion = $state<number | null>(seed.meta?.pinnedVersion ?? null);
 	// `restoredSeed` marks a draft's origin (the version a Restore overlaid);
 	// `offerPin` holds a promoted version awaiting the re-pin offer. Set by
@@ -66,11 +71,19 @@
 	let viewing = $state<{ version: number; data: Record<string, string> } | null>(null);
 	// the history panel's selected version and its change story vs the one
 	// before it — the frame's right panel. Payloads stay in this page's
-	// memory; values render masked exactly like the editor.
+	// memory; values render masked exactly like the editor. The three states
+	// are explicit: loading is not "0 keys", a null read is unreadable (a
+	// destroyed/soft-deleted version), and a thrown read is an error.
+	type LoadState = 'idle' | 'loading' | 'ready' | 'unreadable' | 'error';
 	let selectedVersion = $state<number | null>(null);
 	let selectedData = $state<Record<string, string> | null>(null);
+	let selectedState = $state<LoadState>('idle');
+	let selectedError = $state('');
 	let selectedPrevData = $state<Record<string, string> | null>(null);
+	let prevState = $state<'idle' | 'none' | 'ready' | 'unreadable' | 'error'>('idle');
+	let prevError = $state('');
 	let selectToken = 0;
+	let historyToken = 0;
 	let searchEl: HTMLInputElement | null = $state(null);
 	// regex QUANTIFIERS must be EXPRESSIONS in attributes: a raw {0,31} in a
 	// static attr is eaten as a Svelte template interpolation.
@@ -203,10 +216,18 @@
 			offerPin = null;
 			// the history panel belongs to the path it was opened on
 			historyOpen = false;
-			historyVersions = [];
+			historyToken++;
+			selectToken++;
+			historyEntries = [];
+			historyLoading = false;
+			historyError = '';
 			selectedVersion = null;
 			selectedData = null;
+			selectedState = 'idle';
+			selectedError = '';
 			selectedPrevData = null;
+			prevState = 'idle';
+			prevError = '';
 		}
 		const nextRows = { ...(data.secret?.data ?? {}) };
 		rows = nextRows;
@@ -312,43 +333,172 @@
 	}
 	const isRevealed = (k: string) => revealAll || !!revealed[k];
 
+	type VersionRead =
+		{ ok: true; data: Record<string, string> | null } | { ok: false; error: string };
+
+	/** One version read, with the three outcomes kept apart: a payload, the
+	 *  wire's null (destroyed/soft-deleted/out of scope), or a transport
+	 *  failure. Never collapse all three into `null`. */
+	async function readVersion(version: number): Promise<VersionRead> {
+		try {
+			const payload = await client.readSecret(data.app, data.env, version);
+			return { ok: true, data: payload?.data ?? null };
+		} catch (e) {
+			return { ok: false, error: errorText(e) };
+		}
+	}
+
+	/** Load the version list and select an honest head: meta.currentVersion
+	 *  when it is live, otherwise the newest live version, otherwise nothing
+	 *  (every entry is destroyed). */
+	async function loadHistory() {
+		const token = ++historyToken;
+		historyLoading = true;
+		historyError = '';
+		selectedVersion = null;
+		selectedData = null;
+		selectedPrevData = null;
+		selectedState = 'idle';
+		selectedError = '';
+		prevState = 'idle';
+		prevError = '';
+		try {
+			const meta = await client.secretMeta(data.app, data.env);
+			if (token !== historyToken) return;
+			// newest first, independent of the wire's order: the panel's reading
+			// order and the "previous version" are both this sorted list.
+			historyEntries = [...(meta?.versions ?? [])].sort((a, b) => b.version - a.version);
+			pinnedVersion = meta?.pinnedVersion ?? null;
+			const headEntry = historyEntries.find(
+				(e) => e.version === data.meta?.currentVersion && !e.destroyed
+			);
+			const firstLive = historyEntries.find((e) => !e.destroyed);
+			const target = headEntry?.version ?? firstLive?.version ?? null;
+			if (target !== null) {
+				await selectHistory(target);
+			} else {
+				selectedVersion = null;
+				selectedData = null;
+				selectedPrevData = null;
+				selectedState = 'idle';
+				prevState = 'idle';
+			}
+		} catch (e) {
+			if (token !== historyToken) return;
+			historyError = errorText(e);
+			historyEntries = [];
+			selectedVersion = null;
+			selectedData = null;
+			selectedPrevData = null;
+			selectedState = 'idle';
+			selectedError = '';
+			prevState = 'idle';
+			prevError = '';
+		} finally {
+			if (token === historyToken) historyLoading = false;
+		}
+	}
+
+	function closeHistory() {
+		historyOpen = false;
+		historyToken++;
+		selectToken++;
+		historyLoading = false;
+	}
+
 	async function openHistory() {
 		historyOpen = !historyOpen;
 		viewing = null;
-		if (!historyOpen) return;
-		const meta = await client.secretMeta(data.app, data.env);
-		// newest first, independent of the wire's order: the panel's reading
-		// order and the "previous version" are both this sorted list.
-		historyVersions = (meta?.versions ?? []).map((v) => v.version).sort((a, b) => b - a);
-		pinnedVersion = meta?.pinnedVersion ?? null;
-		const head = data.meta?.currentVersion ?? historyVersions[0] ?? null;
-		if (head !== null) await selectHistory(head);
+		if (!historyOpen) {
+			closeHistory();
+			return;
+		}
+		await loadHistory();
 	}
 
 	// The selected version's story vs the version before it (the frame's
 	// CHANGES block). Payloads are fetched on demand; a fast second click
-	// never lets an older response overwrite the newer selection.
+	// never lets an older response overwrite the newer selection. Destroyed
+	// entries are skipped for the baseline, and an unreadable previous
+	// version suppresses the counts instead of pretending it was empty.
 	async function selectHistory(version: number) {
 		const token = ++selectToken;
 		selectedVersion = version;
 		selectedData = null;
 		selectedPrevData = null;
+		selectedState = 'loading';
+		selectedError = '';
+		prevState = 'idle';
+		prevError = '';
 		viewing = null;
-		const index = historyVersions.indexOf(version);
-		const prev = index >= 0 ? historyVersions[index + 1] : undefined;
+
+		const entry = historyEntries.find((e) => e.version === version);
+		if (!entry) {
+			selectedState = 'unreadable';
+			selectedError = 'this version is not in the history list';
+			return;
+		}
+		if (entry.destroyed) {
+			selectedState = 'unreadable';
+			selectedError = 'this version is destroyed; its keys cannot be read';
+			return;
+		}
+
+		const index = historyEntries.findIndex((e) => e.version === version);
+		const older = historyEntries.slice(index + 1);
+		const prevEntry = older.find((e) => !e.destroyed) ?? null;
+		const hasOlder = older.length > 0;
 		const [cur, before] = await Promise.all([
-			client.readSecret(data.app, data.env, version),
-			prev === undefined ? Promise.resolve(null) : client.readSecret(data.app, data.env, prev)
+			readVersion(version),
+			prevEntry ? readVersion(prevEntry.version) : Promise.resolve(null)
 		]);
 		if (token !== selectToken) return;
-		selectedData = cur?.data ?? null;
-		selectedPrevData = before?.data ?? null;
+
+		if (!cur.ok) {
+			selectedState = 'error';
+			selectedError = cur.error;
+			return;
+		}
+		if (cur.data === null) {
+			selectedState = 'unreadable';
+			selectedError = 'this version is destroyed or outside policy scope';
+			return;
+		}
+		selectedData = cur.data;
+		selectedState = 'ready';
+
+		if (!prevEntry) {
+			prevState = hasOlder ? 'unreadable' : 'none';
+			prevError = hasOlder
+				? 'the only earlier versions are destroyed, so there is no readable baseline'
+				: '';
+			return;
+		}
+		if (!before || !before.ok) {
+			prevState = 'error';
+			prevError = before && !before.ok ? before.error : 'the previous version could not be read';
+			return;
+		}
+		if (before.data === null) {
+			prevState = 'unreadable';
+			prevError = 'the previous version is destroyed or outside policy scope';
+			return;
+		}
+		selectedPrevData = before.data;
+		prevState = 'ready';
 	}
 
 	async function viewVersion(version: number) {
-		const past = await client.readSecret(data.app, data.env, version);
-		if (!past) return;
-		viewing = { version, data: past.data };
+		const res = await readVersion(version);
+		if (!res.ok) {
+			message = { kind: 'err', text: res.error };
+			return;
+		}
+		if (!res.data) {
+			message = { kind: 'err', text: `v${version} is destroyed or unreadable` };
+			return;
+		}
+		viewing = { version, data: res.data };
 	}
 
 	// RESTORE (owner ruling 2026-11-21, supersedes the D2 overlay): the form
@@ -371,14 +521,21 @@
 		return parts.join(' ');
 	}
 	async function restoreVersion(version: number) {
-		const past = await client.readSecret(data.app, data.env, version);
-		if (!past) return;
-		if (dirty) {
-			// the fetched payload rides the ask — one round-trip, no re-fetch on confirm
-			restoreAsk = { version, data: past.data };
+		const res = await readVersion(version);
+		if (!res.ok) {
+			message = { kind: 'err', text: res.error };
 			return;
 		}
-		applyRestore(version, past.data);
+		if (!res.data) {
+			message = { kind: 'err', text: `v${version} is destroyed or unreadable` };
+			return;
+		}
+		if (dirty) {
+			// the fetched payload rides the ask — one round-trip, no re-fetch on confirm
+			restoreAsk = { version, data: res.data };
+			return;
+		}
+		applyRestore(version, res.data);
 	}
 	function applyRestore(version: number, pastData: Record<string, string>) {
 		const delta = shapeNames(pastData); // computed BEFORE the replacement
@@ -466,11 +623,20 @@
 		return n;
 	});
 
+	const historyVersions = $derived(historyEntries.map((e) => e.version));
+	const olderEntries = $derived.by(() => {
+		if (selectedVersion === null) return [];
+		const index = historyEntries.findIndex((e) => e.version === selectedVersion);
+		return index < 0 ? [] : historyEntries.slice(index + 1);
+	});
+	const prevEntry = $derived(olderEntries.find((e) => !e.destroyed) ?? null);
+	const prevLabel = $derived(prevEntry ? `v${prevEntry.version}` : '');
+	const selectedEntry = $derived(historyEntries.find((e) => e.version === selectedVersion) ?? null);
+	// counts exist only on a READABLE baseline: a destroyed/soft-deleted
+	// previous version must never read as "everything was added".
 	const historyChanges = $derived(
-		selectedData
-			? tableDiff(selectedPrevData ?? {}, selectedData)
-					.filter((r) => r.status !== 'same')
-					.slice()
+		selectedData && selectedPrevData
+			? tableDiff(selectedPrevData, selectedData).filter((r) => r.status !== 'same')
 			: []
 	);
 	const changeCount = $derived.by(() => {
@@ -479,20 +645,23 @@
 		return out;
 	});
 	const selectedKeys = $derived(selectedData ? Object.keys(selectedData).length : 0);
-	const prevLabel = $derived.by(() => {
-		if (selectedVersion === null) return '';
-		const index = historyVersions.indexOf(selectedVersion);
-		const prev = index >= 0 ? historyVersions[index + 1] : undefined;
-		return prev === undefined ? '' : `v${prev}`;
-	});
 
-	// The panel's Diff verb opens the full comparison. Head compares against
-	// the version before it (the same pair the CHANGES block names); an older
-	// version compares against head.
+	// The panel's Diff verb opens the full comparison. The readable head is
+	// `currentVersion` when it survived; if the wire says head is destroyed,
+	// the newest live version is the honest target. Head compares against the
+	// version before it (the same pair the CHANGES block names, skipping
+	// destroyed entries); an older version compares against the readable head.
+	const diffTo = $derived(
+		historyEntries.find((e) => e.version === cas && !e.destroyed)?.version ??
+			historyEntries.find((e) => !e.destroyed)?.version ??
+			cas
+	);
 	function diffHref(version: number): string {
-		const index = historyVersions.indexOf(version);
-		const from = version === cas ? (historyVersions[index + 1] ?? version) : version;
-		return `/configs/compare?app=${encodeURIComponent(data.app)}&env=${encodeURIComponent(data.env)}&from=${from}&to=${cas}`;
+		const index = historyEntries.findIndex((e) => e.version === version);
+		const older = index < 0 ? [] : historyEntries.slice(index + 1);
+		const from =
+			version === diffTo ? (older.find((e) => !e.destroyed)?.version ?? version) : version;
+		return `/configs/compare?app=${encodeURIComponent(data.app)}&env=${encodeURIComponent(data.env)}&from=${from}&to=${diffTo}`;
 	}
 
 	const stamp = (iso: string) => {
@@ -844,7 +1013,7 @@
 				variant="soft"
 				class="p-1.5"
 				aria-label="Close history"
-				onclick={() => (historyOpen = false)}
+				onclick={closeHistory}
 			>
 				<X class="size-4" />
 			</Button>
@@ -852,44 +1021,77 @@
 
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			<div class="border-b border-border p-2">
-				{#each historyVersions as v (v)}
-					<button
-						type="button"
-						onclick={() => void selectHistory(v)}
-						aria-current={selectedVersion === v ? 'true' : undefined}
-						class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 font-mono text-xs transition-colors {selectedVersion ===
-						v
-							? 'bg-accent'
-							: 'hover:bg-accent/40'}"
-					>
-						<span class="w-8 shrink-0 text-foreground">v{v}</span>
-						<span class="min-w-0 truncate text-[10px] text-muted-foreground">
-							{stamp(data.meta?.versions.find((x) => x.version === v)?.createdTime ?? '')}
-						</span>
-						<span class="ml-auto flex shrink-0 items-center gap-1">
-							{#if v === data.meta?.currentVersion}
-								<span
-									class="rounded-sm bg-brand/10 px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-brand uppercase"
-									>head</span
-								>
-							{/if}
-							{#if envIsPinned(v)}
-								<span
-									class="rounded-sm bg-accent-amber/15 px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-accent-amber uppercase"
-									>pinned</span
-								>
-							{/if}
-							<ChevronRight class="size-3.5 text-muted-foreground/50" aria-hidden="true" />
-						</span>
-					</button>
+				{#if historyLoading}
+					<p class="px-2 py-4 text-xs text-muted-foreground">reading versions…</p>
+				{:else if historyError}
+					<div class="rounded-md border border-danger/30 bg-danger/5 p-2.5" role="alert">
+						<p class="text-[11px] leading-4 text-foreground">{historyError}</p>
+						<Button
+							type="button"
+							variant="quiet"
+							class="mt-2 px-2 py-1"
+							onclick={() => void loadHistory()}
+						>
+							Retry
+						</Button>
+					</div>
 				{:else}
-					<p class="px-2 py-4 text-xs text-muted-foreground">no versions listed</p>
-				{/each}
+					{#each historyEntries as entry (entry.version)}
+						<button
+							type="button"
+							disabled={entry.destroyed}
+							title={entry.destroyed ? 'destroyed versions cannot be read' : undefined}
+							onclick={() => void selectHistory(entry.version)}
+							aria-current={selectedVersion === entry.version ? 'true' : undefined}
+							class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 font-mono text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 {selectedVersion ===
+							entry.version
+								? 'bg-accent'
+								: entry.destroyed
+									? ''
+									: 'hover:bg-accent/40'}"
+						>
+							<span class="w-8 shrink-0 text-foreground">v{entry.version}</span>
+							<span class="min-w-0 truncate text-[10px] text-muted-foreground">
+								{stamp(entry.createdTime)}
+							</span>
+							<span class="ml-auto flex shrink-0 items-center gap-1">
+								{#if entry.version === data.meta?.currentVersion}
+									<span
+										class="rounded-sm bg-brand/10 px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-brand uppercase"
+										>head</span
+									>
+								{/if}
+								{#if envIsPinned(entry.version)}
+									<span
+										class="rounded-sm bg-accent-amber/15 px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-accent-amber uppercase"
+										>pinned</span
+									>
+								{/if}
+								{#if entry.destroyed}
+									<span
+										class="rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-muted-foreground uppercase"
+										>destroyed</span
+									>
+								{:else}
+									<ChevronRight class="size-3.5 text-muted-foreground/50" aria-hidden="true" />
+								{/if}
+							</span>
+						</button>
+					{:else}
+						<p class="px-2 py-4 text-xs text-muted-foreground">no versions listed</p>
+					{/each}
+				{/if}
 			</div>
 
 			<div class="flex flex-col gap-3 p-4">
 				{#if selectedVersion === null}
-					<p class="text-xs text-muted-foreground">Choose a version to see its changes.</p>
+					{#if !historyLoading && !historyError}
+						<p class="text-xs text-muted-foreground">
+							{historyEntries.length > 0
+								? 'Every listed version is destroyed; there is nothing readable to show.'
+								: 'Choose a version to see its changes.'}
+						</p>
+					{/if}
 				{:else}
 					<div class="flex items-start justify-between gap-2">
 						<div class="flex min-w-0 flex-col gap-0.5">
@@ -907,12 +1109,16 @@
 										>pinned</span
 									>
 								{/if}
+								{#if selectedEntry?.destroyed}
+									<span
+										class="rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-medium tracking-widest text-muted-foreground uppercase"
+										>destroyed</span
+									>
+								{/if}
 							</div>
 							<p class="font-mono text-[10px] text-muted-foreground">
-								{stamp(
-									data.meta?.versions.find((x) => x.version === selectedVersion)?.createdTime ?? ''
-								)}
-								· {selectedKeys} keys
+								{stamp(selectedEntry?.createdTime ?? '')}
+								{#if selectedState === 'ready'}· {selectedKeys} keys{/if}
 							</p>
 						</div>
 						<Button
@@ -932,64 +1138,110 @@
 						</Button>
 					</div>
 
-					<div>
-						<div
-							class="flex items-center justify-between gap-2 text-[10px] tracking-widest text-muted-foreground uppercase"
-						>
-							<span>{prevLabel ? `changes vs ${prevLabel}` : 'first version'}</span>
-							<span class="tracking-normal normal-case">
-								{#if selectedData}
-									{changeCount.added} added · {changeCount.changed} changed ·
-									{changeCount.removed} removed
-								{:else}
-									reading…
-								{/if}
-							</span>
-						</div>
-						<div class="mt-2 flex flex-col gap-0.5">
-							{#each historyChanges as change (change.key)}
-								<div
-									class="flex items-center gap-2 rounded-sm px-2 py-1 font-mono text-[11px] {change.status ===
-									'added'
-										? 'bg-diff-add/15 text-diff-add'
-										: change.status === 'removed'
-											? 'bg-diff-del/15 text-diff-del'
-											: 'bg-accent-amber/10 text-foreground'}"
-								>
-									<span class="w-3 shrink-0" aria-hidden="true">
-										{change.status === 'added' ? '+' : change.status === 'removed' ? '-' : '~'}
-									</span>
-									<span class="min-w-0 truncate">{change.key}</span>
-									<span class="ml-auto shrink-0 text-[10px]">
-										{change.status === 'removed'
-											? 'removed'
-											: displayValue(change.to ?? '', revealAll)}
-									</span>
-								</div>
-							{:else}
-								<p class="px-2 py-1 text-[11px] text-muted-foreground">
-									{selectedData ? 'no key changes in this version' : 'reading the version…'}
-								</p>
-							{/each}
-						</div>
-					</div>
-
-					{#if viewing}
-						<!-- read-only version payload (values masked — same rule as the
-						     editor and diffs; D1: viewing a version never changes head). -->
-						<div class="rounded-lg border border-border bg-muted/30 p-3">
-							<p class="mb-2 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-								viewing v{viewing.version} (read-only)
+					{#if selectedState === 'loading'}
+						<p class="text-[11px] text-muted-foreground">reading v{selectedVersion}…</p>
+					{:else if selectedState === 'unreadable' || selectedState === 'error'}
+						<div class="rounded-md border border-danger/30 bg-danger/5 p-2.5" role="alert">
+							<p class="text-[11px] leading-4 text-foreground">
+								{selectedError || 'the version could not be read'}
 							</p>
-							<div class="flex flex-col gap-1">
-								{#each Object.keys(viewing.data).sort() as k (k)}
-									<div class="flex justify-between gap-3 font-mono text-[11px]">
-										<span class="text-muted-foreground">{k}</span>
-										<span class="truncate">{displayValue(viewing.data[k], revealAll)}</span>
+							<Button
+								type="button"
+								variant="quiet"
+								class="mt-2 px-2 py-1"
+								onclick={() => void selectHistory(selectedVersion ?? 0)}
+							>
+								Retry
+							</Button>
+						</div>
+					{:else if selectedState === 'ready'}
+						<div>
+							<div
+								class="flex items-center justify-between gap-2 text-[10px] tracking-widest text-muted-foreground uppercase"
+							>
+								<span>
+									{prevState === 'ready'
+										? `changes vs ${prevLabel}`
+										: prevState === 'none'
+											? 'first version'
+											: 'changes unavailable'}
+								</span>
+								<span class="tracking-normal normal-case">
+									{#if prevState === 'ready'}
+										{changeCount.added} added · {changeCount.changed} changed ·
+										{changeCount.removed} removed
+									{/if}
+								</span>
+							</div>
+							<div class="mt-2 flex flex-col gap-0.5">
+								{#if prevState === 'ready'}
+									{#each historyChanges as change (change.key)}
+										<div
+											class="flex items-center gap-2 rounded-sm px-2 py-1 font-mono text-[11px] {change.status ===
+											'added'
+												? 'bg-diff-add/15 text-diff-add'
+												: change.status === 'removed'
+													? 'bg-diff-del/15 text-diff-del'
+													: 'bg-accent-amber/10 text-foreground'}"
+										>
+											<span class="w-3 shrink-0" aria-hidden="true">
+												{change.status === 'added' ? '+' : change.status === 'removed' ? '-' : '~'}
+											</span>
+											<span class="min-w-0 truncate">{change.key}</span>
+											<span class="ml-auto shrink-0 text-[10px]">
+												{change.status === 'removed'
+													? 'removed'
+													: displayValue(change.to ?? '', revealAll)}
+											</span>
+										</div>
+									{:else}
+										<p class="px-2 py-1 text-[11px] text-muted-foreground">
+											no key changes between {prevLabel} and v{selectedVersion}
+										</p>
+									{/each}
+								{:else if prevState === 'none'}
+									<p class="px-2 py-1 text-[11px] text-muted-foreground">
+										No earlier version to compare.
+									</p>
+								{:else if prevState === 'unreadable' || prevState === 'error'}
+									<div class="rounded-md border border-danger/30 bg-danger/5 p-2.5" role="alert">
+										<p class="text-[11px] leading-4 text-foreground">
+											{prevError || 'the previous version could not be read'}
+										</p>
+										<Button
+											type="button"
+											variant="quiet"
+											class="mt-2 px-2 py-1"
+											onclick={() => void selectHistory(selectedVersion ?? 0)}
+										>
+											Retry
+										</Button>
 									</div>
-								{/each}
+								{:else}
+									<p class="px-2 py-1 text-[11px] text-muted-foreground">reading…</p>
+								{/if}
 							</div>
 						</div>
+
+						{#if viewing}
+							<!-- read-only version payload (values masked — same rule as the
+							     editor and diffs; D1: viewing a version never changes head). -->
+							<div class="rounded-lg border border-border bg-muted/30 p-3">
+								<p
+									class="mb-2 font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
+								>
+									viewing v{viewing.version} (read-only)
+								</p>
+								<div class="flex flex-col gap-1">
+									{#each Object.keys(viewing.data).sort() as k (k)}
+										<div class="flex justify-between gap-3 font-mono text-[11px]">
+											<span class="text-muted-foreground">{k}</span>
+											<span class="truncate">{displayValue(viewing.data[k], revealAll)}</span>
+										</div>
+									{/each}
+								</div>
+							</div>
+						{/if}
 					{/if}
 
 					{#if pinnedVersion !== null}
@@ -1006,13 +1258,13 @@
 				{/if}
 			</div>
 		</div>
-
 		{#if selectedVersion !== null}
 			<footer class="border-t border-border p-3">
 				<div class="flex flex-wrap items-center justify-end gap-2">
 					<Button
 						type="button"
 						variant="quiet"
+						disabled={selectedState !== 'ready'}
 						onclick={() => void viewVersion(selectedVersion ?? 0)}
 						aria-label={`View v${selectedVersion}`}
 					>
@@ -1021,6 +1273,7 @@
 					<Button
 						type="button"
 						variant="quiet"
+						disabled={selectedState !== 'ready'}
 						onclick={() => void goto(diffHref(selectedVersion ?? cas))}
 						aria-label={`Diff v${selectedVersion}`}
 					>
@@ -1030,6 +1283,7 @@
 						type="button"
 						variant="quiet"
 						class="border-brand text-brand hover:text-brand"
+						disabled={selectedState !== 'ready'}
 						onclick={() => void restoreVersion(selectedVersion ?? 0)}
 						aria-label={`Restore v${selectedVersion}`}
 					>
