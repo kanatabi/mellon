@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowLeft, Image as ImageIcon, Share2, X } from 'lucide-svelte';
+	import { tick } from 'svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import SharePostCard from '#lib/components/SharePostCard.svelte';
@@ -7,7 +8,9 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { client, errorText, preview } from '#lib/api/client.ts';
 	import { flash } from '#lib/flash.svelte.ts';
+	import { renderMermaid } from '#lib/mermaid-preview.ts';
 	import { patchPreview } from '#lib/preview/preview-diff.ts';
+	import { themeState } from '#lib/theme-state.svelte.ts';
 	import type { PostDetailAdmin, PostStatus } from '#lib/api/types.ts';
 	import type { PageData } from './$types';
 
@@ -59,6 +62,7 @@
 	let actionError = $state('');
 	let shareRailOpen = $state(false);
 	let sharePhoneOpen = $state(false);
+	let mermaidTimer: ReturnType<typeof setTimeout>;
 
 	// One render per document: the client preview endpoint owns the markdown
 	// stack (the lazy chunk boundary), exactly as the editor's preview does.
@@ -94,6 +98,28 @@
 	// this surface honest without an {@html} sink.
 	$effect(() => {
 		if (proseEl) patchPreview(proseEl, html);
+	});
+
+	// Mermaid lifecycle, lifted from the editor: the fence source is the
+	// honest waiting state, and a successful render replaces it. The settle
+	// delay matches the editor's cadence; the read view has no typing burst,
+	// but the patcher and the theme effect can land in either order.
+	$effect(() => {
+		if (!proseEl || !html) return;
+		const el = proseEl;
+		clearTimeout(mermaidTimer);
+		mermaidTimer = setTimeout(() => void renderMermaid(el), 450);
+		return () => clearTimeout(mermaidTimer);
+	});
+	$effect(() => {
+		// the palette flip (mode, and the theme id once themes multiply) is
+		// what re-colors mermaid's output — re-diagram from the surviving sources
+		void themeState.mode;
+		void themeState.resolvedMode;
+		void themeState.theme;
+		if (!proseEl || !html) return;
+		const el = proseEl;
+		void tick().then(() => renderMermaid(el, true));
 	});
 
 	async function unpublish() {
@@ -402,8 +428,12 @@
 			<p class="font-mono text-[9px] leading-4 text-muted-foreground">
 				edited {fmtDay(post.updatedAt)}
 				{fmtTime.format(new Date(post.updatedAt))}
-				{#if isPublished && siteName}
-					· live on {siteName}
+				{#if isPublished}
+					{#if siteName}
+						· live on {siteName}
+					{:else}
+						· public URL not configured
+					{/if}
 				{:else}
 					· not on the public site
 				{/if}
