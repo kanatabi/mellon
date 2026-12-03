@@ -40,6 +40,24 @@ export function spanHeightPx(rowSpan: number): number {
 	return rowSpan * ROW_UNIT_PX + (rowSpan - 1) * GRID_GAP_PX;
 }
 
+/** The card shell's fixed vertical chrome (WidgetCard.svelte), mirrored
+ *  for the fit tests: 1px borders, `p-4`, the header row (the delete
+ *  button's `p-1` + 14px glyph = 22px is the tallest child), and the
+ *  `gap-2.5` between header and body. A body's usable height is the
+ *  span minus this chrome — the number a body's content must stay
+ *  under to render without scrolling. */
+export const CARD_BORDER_PX = 1;
+export const CARD_PAD_PX = 16;
+export const CARD_HEADER_PX = 22;
+export const CARD_GAP_PX = 10;
+
+/** The body viewport a card of this span gives its widget. */
+export function cardBodyHeightPx(rowSpan: number): number {
+	const height =
+		spanHeightPx(rowSpan) - 2 * (CARD_BORDER_PX + CARD_PAD_PX) - CARD_HEADER_PX - CARD_GAP_PX;
+	return Math.max(0, height);
+}
+
 /**
  * The column geometry with the GUTTER (the react-grid-layout margin
  * rule): the CELL pitch is (canvasWidth + gap) / 24 and each widget

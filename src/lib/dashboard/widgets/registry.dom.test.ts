@@ -5,6 +5,8 @@
 // pinned here directly.
 import { describe, expect, it } from 'vitest';
 import { WIDGETS, widgetFor, widgetHeld } from './registry.ts';
+import { cardBodyHeightPx } from '../layout.ts';
+import { needsYouBodyHeightPx } from './needs-you/rows.ts';
 
 const tasks = widgetFor('tasks')!;
 const needsYou = widgetFor('needs-you')!;
@@ -65,7 +67,7 @@ describe('the Needs-you entry (the data probe round)', () => {
 		expect(WIDGETS[0].id).toBe('needs-you');
 		expect(needsYou.title).toBe('Needs you');
 		expect(needsYou.href).toBeUndefined(); // the rows ARE the doors
-		expect(needsYou.defaultSpan).toEqual({ col: 24, row: 4 });
+		expect(needsYou.defaultSpan).toEqual({ col: 24, row: 3 });
 		expect(needsYou.minSpan).toEqual({ col: 12, row: 3 });
 		expect(needsYou.icon).toBeTruthy();
 	});
@@ -89,5 +91,14 @@ describe('the Needs-you entry (the data probe round)', () => {
 		const desks = WIDGETS.filter((w) => w.id !== 'needs-you');
 		expect(desks.map((w) => w.defaultSpan.col)).toEqual([12, 12, 12, 12]);
 		expect(needsYou.defaultSpan.col).toBe(24);
+	});
+
+	it('the default span hugs the three signals: badge + three rows fit, no stranded row', () => {
+		const span = needsYou.defaultSpan.row;
+		expect(span).toBe(3);
+		expect(needsYouBodyHeightPx(3)).toBeLessThanOrEqual(cardBodyHeightPx(span));
+		// a two-row body keeps the same footprint but no longer strands
+		// a second full row of dead air
+		expect(needsYouBodyHeightPx(2)).toBeLessThan(needsYouBodyHeightPx(3));
 	});
 });

@@ -4,7 +4,15 @@
 	import { page } from '$app/state';
 	import { client, ApiError } from '#lib/api/client.ts';
 	import type { TaskWorkspace } from '#lib/api/types.ts';
-	import { configNeed, dueMeta, overdueNeed, type ConfigNeed, type OverdueNeed } from './rows.ts';
+	import {
+		configNeed,
+		dueMeta,
+		overdueNeed,
+		NEED_BADGE_HEIGHT_PX,
+		NEED_ROW_HEIGHT_PX,
+		type ConfigNeed,
+		type OverdueNeed
+	} from './rows.ts';
 
 	/**
 	 * The Needs-you widget body (the Home frame's full-width summary, the
@@ -135,7 +143,11 @@
 	<!-- the REAL structure (dot + copy + mono meta rows), placeholders, no fetch -->
 	<div data-slot="needs-you-preview" class="flex flex-col">
 		{#each [0, 1, 2] as i (i)}
-			<div class="flex h-[34px] items-center gap-2 border-b border-border/60 px-1 last:border-0">
+			<div
+				data-slot="needs-you-preview-row"
+				style={`height: ${NEED_ROW_HEIGHT_PX}px`}
+				class="flex items-center gap-2 border-b border-border/60 px-1 last:border-0"
+			>
 				<span class="size-1.5 shrink-0 rounded-full bg-muted/70"></span>
 				<span class="h-3 w-2/5 animate-pulse rounded bg-muted/70"></span>
 				<span class="ml-auto h-2.5 w-12 shrink-0 animate-pulse rounded bg-muted/50"></span>
@@ -146,7 +158,9 @@
 	<div class="flex flex-col" role="status" aria-busy="true" aria-label="Loading needs attention">
 		{#each [0, 1, 2] as i (i)}
 			<span
-				class="h-[34px] animate-pulse border-b border-border/60 last:border-0"
+				data-slot="needs-you-loading-row"
+				style={`height: ${NEED_ROW_HEIGHT_PX}px`}
+				class="animate-pulse border-b border-border/60 last:border-0"
 				aria-hidden="true"
 			></span>
 		{/each}
@@ -157,7 +171,8 @@
 			<!-- the badge: the number of available rows, never a hardcoded count -->
 			<p
 				data-slot="needs-you-count"
-				class="self-end font-mono text-[10px] leading-4 text-muted-foreground/70"
+				style={`height: ${NEED_BADGE_HEIGHT_PX}px`}
+				class="self-end font-mono text-[10px] leading-3 text-muted-foreground/70"
 			>
 				{needRows.length}<span class="sr-only">
 					{needRows.length === 1 ? ' row needs attention' : ' rows need attention'}</span
@@ -174,7 +189,8 @@
 				href={row.href}
 				data-slot="needs-you-row"
 				data-kind={row.kind}
-				class="flex h-[34px] items-center gap-2 border-b border-border/60 px-1 transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+				style={`height: ${NEED_ROW_HEIGHT_PX}px`}
+				class="flex items-center gap-2 border-b border-border/60 px-1 transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
 			>
 				<span class="size-1.5 shrink-0 rounded-full bg-accent-amber" aria-hidden="true"></span>
 				<span class="min-w-0 flex-1 truncate text-[13px] text-foreground">{row.copy}</span>

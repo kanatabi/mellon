@@ -11,6 +11,7 @@ import { page } from '$app/state';
 import type { EstateRow, Paged, TaskItem, TaskWorkspace } from '#lib/api/types.ts';
 import { ApiError } from '#lib/api/client.ts';
 import NeedsYouBody from './body.svelte';
+import { NEED_BADGE_HEIGHT_PX, NEED_ROW_HEIGHT_PX } from './rows.ts';
 
 const api = vi.hoisted(() => ({
 	listPosts: vi.fn(),
@@ -120,6 +121,17 @@ describe('the Needs-you widget body', () => {
 
 		const rendered = rows(c);
 		expect(rendered).toHaveLength(3);
+		// the shared row rhythm the three-row card budget was computed on
+		expect(rendered.map((r) => Number.parseFloat(r.style.height))).toEqual([
+			NEED_ROW_HEIGHT_PX,
+			NEED_ROW_HEIGHT_PX,
+			NEED_ROW_HEIGHT_PX
+		]);
+		expect(
+			Number.parseFloat(
+				c.container.querySelector<HTMLElement>('[data-slot="needs-you-count"]')!.style.height
+			)
+		).toBe(NEED_BADGE_HEIGHT_PX);
 		expect(body.textContent).toContain('2 drafts unpublished');
 		expect(body.textContent).toContain('1 task overdue: Invoice reconciliation');
 		expect(body.textContent).toContain('Config pinned at v13, head v14 in lumen production');
@@ -240,6 +252,15 @@ describe('the Needs-you widget body', () => {
 		const c = render(NeedsYouBody, { props: { preview: true } });
 		await tick();
 		expect(c.container.querySelector('[data-slot="needs-you-preview"]')).toBeTruthy();
+		const previewRows = [
+			...c.container.querySelectorAll<HTMLElement>('[data-slot="needs-you-preview-row"]')
+		];
+		expect(previewRows).toHaveLength(3);
+		expect(previewRows.map((r) => Number.parseFloat(r.style.height))).toEqual([
+			NEED_ROW_HEIGHT_PX,
+			NEED_ROW_HEIGHT_PX,
+			NEED_ROW_HEIGHT_PX
+		]);
 		expect(rows(c)).toHaveLength(0);
 		expect(api.listPosts).not.toHaveBeenCalled();
 		expect(api.tasksWorkspace).not.toHaveBeenCalled();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	canvasHeightPx,
+	cardBodyHeightPx,
 	clampEntry,
 	collides,
 	compact,
@@ -13,6 +14,7 @@ import {
 	nudgeEntry,
 	reconcileLayout,
 	resolveDrop,
+	ROW_UNIT_PX,
 	sanitizeLayout,
 	spanHeightPx
 } from './layout.ts';
@@ -235,6 +237,17 @@ describe('the canvas geometry', () => {
 		expect(canvasHeightPx([at('a', 0, 0, 6, 6), at('b', 12, 3, 6, 6)])).toBe(
 			spanHeightPx(9) // b's bottom edge (3 + 6)
 		);
+	});
+});
+
+describe('cardBodyHeightPx (what a span leaves the widget body)', () => {
+	it('a three-row span is 164px tall and leaves the body 98px after the shell chrome', () => {
+		expect(spanHeightPx(3)).toBe(164);
+		expect(cardBodyHeightPx(3)).toBe(98);
+	});
+
+	it('every extra row adds exactly one 44px track + one 16px gap', () => {
+		expect(cardBodyHeightPx(4) - cardBodyHeightPx(3)).toBe(ROW_UNIT_PX + GRID_GAP_PX);
 	});
 });
 
