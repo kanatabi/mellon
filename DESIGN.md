@@ -484,19 +484,15 @@ edge near-white. Rail footers (clear + notes) own `order:999` — pane order
 starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
-**Breadcrumbs live IN-PAGE, not in the topbar** (owner call 2026-11-17): the
-topbar's left zone is the brand mark's home below `lg` and empty at desktop — the
-⌘K field stays dead-center via the three-zone grid. Only SUB-pages carry a crumb,
-rendered above the title block and naming only the PARENT (the title itself is
-the current crumb — showing it twice is noise): the photo detail (`photos › {id}`,
-the grammar's origin) carries the parent hop as its in-page **Back** control; the post
-editor carries the same parent hop as its in-page **Back** control in the compose head
-(the inline title beside it is the current crumb). The shared `SubCrumb` component
-exists but is not wired to a surface yet, so no doc claims a consumer. PARENT pages
-show none. The Secrets
-page's kv-path line (`kv / <app> / <env> · v<cas>` — a record identifier, not
-wayfinding) rides the same grammar: crumb line first, title under it.
-
+**Page context lives in the topbar; parent hops stay in-page** (owner call
+2026-12-03, superseding the 2026-11-17 "empty left zone"): the desktop topbar's
+left zone carries the section/page crumb (`Content / Photos`, `Tasks / Family`,
+`Vault`) with the lead segment in ink; below `lg` it stays the brand mark. Only
+SUB-pages carry a parent hop, naming only the PARENT (the title itself is the
+current crumb — showing it twice is noise): the post editor and the photo detail
+(`← Photos`) put their **Back** control INLINE with the title row. PARENT pages
+show none. The Secrets page's kv-path line (`kv / <app> / <env> · v<cas>` — a
+record identifier, not wayfinding) stays a muted micro-label above its title.
 **The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
 contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
 with a 44px hit — a 44px square carrying a 19px icon in the collapsed rail, a
@@ -1040,13 +1036,24 @@ project`, the privacy-boundary footnote); below `lg` it is one
   mid-cursor. Filters ride the URL like posts'; the vocabulary is admin-internal.
   The tile IMAGE and the table ALT cell are links to the photo's own page — the curation
   keys stay on top (absolute, later in DOM) so both doors coexist.
-- **Photo detail** (`/photos/[id]`, owner calls 2026-11-08): the image's dedicated page.
-  Left: a **`.photo-canvas` preview** — permanently dark inset (`#0b0b0f`, deliberately
-  un-themed; a white photo must still read; lightbox backdrop, not a surface), image
-  contained and centered. Right: the **hideable metadata pane** — the established curtain
-  (`photoRail`, `w-80` ↔ `w-9` vertical-label strip, persisted; the collapsed label shows
-  `· edit` while the form is dirty), and below `lg` the same snippet rides a **RailDrawer
-  sheet** behind an Info key. The sheet UNMOUNTS when closed, so the draft form state
+- **Photo detail** (`/photos/[id]`, owner calls 2026-11-08; frame-aligned 2026-12-03):
+  the page header spans the content box — the `← Photos` parent hop INLINE with the
+  title, the page verbs (Download, Copy link, Open image; Details below `lg`) at the
+  right; the subtitle carries dimensions + created date only (the stored filename never
+  renders). Below it, a body row. Left: a **`.photo-canvas` preview** — permanently dark
+  inset (`#0b0b0f`, deliberately un-themed; a white photo must still read; lightbox
+  backdrop, not a surface), the image **contained/letterboxed** in a scrollable viewport
+  (never covered — the full frame and its watermark stay visible) with the frame's
+  floating viewer toolbar (zoom out/percent/zoom in — the fitted box is SIZED to
+  fit×zoom, layout not transform, centred while it fits and scroll-reachable to both
+  edges once it overflows — Fit ↔ 1:1, copy link, open image). Right: the
+  **hideable metadata pane** — the
+  established curtain (356px ↔ `w-9` vertical-label strip, persisted; the collapsed
+  label shows `· edit` while the form is dirty), and below `lg` the same snippet rides a
+  **RailDrawer sheet** behind an Info key. The rail fills the body row: METADATA heading,
+  ALT TEXT, COLLECTION, Public gallery, USED IN, the EXIF rows (Camera / Lens / Exposure
+  / Taken — only the fields that survived lumen's allowlist), PUBLIC URL + copy, and the
+  pinned Save/Delete band. The sheet UNMOUNTS when closed, so the draft form state
   lives in the PAGE — hiding the UI never hides the edits.
   Metadata is a **FORM WITH EXPLICIT SAVE** (owner correction: not auto-patched fields):
   an editable copy of `{alt, collection, gallery}` against a saved baseline; per-field
@@ -1056,10 +1063,11 @@ project`, the privacy-boundary footnote); below `lg` it is one
   editor: `beforeunload` + `beforeNavigate` confirm.
   The pane also carries: **used in** — posts whose content embeds this src, loaded
   server-side WITH the photo (a delete warning that hydrates late is advice already
-  acted upon), each linking into its post editor; read-only facts (dims, created,
-  mono src + copy-link); and the pinned action band — `Save changes`,
-  `Download` (blob save-as named from the alt text; open-in-tab as the honest
-  cross-origin fallback), `Delete image` (danger-outline → red on hover).
+  acted upon), each linking into its post editor; the **public URL** row (the served
+  `src`, copy-link) with the private key absent; and the pinned action band —
+  `Save changes` + `Delete image` (danger-outline → red on hover). `Download` lives in
+  the page header (blob save-as named from the alt text; open-in-tab as the honest
+  cross-origin fallback).
   The pane is fully **⌘K-reachable** (kit-built, §7 parity): `Set alt text` seeded
   buffer, `Set collection` submenu (single-home: rows SET, `uncategorized` clears,
   `+ create` rides the local vocabulary), `Toggle gallery` with the live
