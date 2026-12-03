@@ -75,23 +75,73 @@ describe('the users roster', () => {
 		expect(within(faiz).getByText('faiz@family.local')).toBeTruthy();
 	});
 
-	it('pins the two-line identity (plus the phone-only scope line)', () => {
+	it('gives every roster row the same two-line height', () => {
 		render(Fixture);
-		const rows = within(usersTable())
+		const table = usersTable();
+
+		const rows = within(table)
 			.getAllByRole('row')
 			.filter((row) => !row.querySelector('[role="columnheader"]'));
-		for (const row of rows) {
-			const identity = row.querySelector('[role="cell"] > div > div')!;
-			// 40px two-line block + py-2*2 = 56px rows, one-line or two-line
-			expect(classes(identity)).toContain('min-h-10');
-			const lines = [...identity.children] as HTMLElement[];
-			// username, ONE name · email metadata line, and the phone-only
-			// scope line (lg:hidden) — never a stacked third identity line
-			expect(lines).toHaveLength(3);
-			expect(lines[0]!.textContent?.trim()).not.toBe('');
-			expect(classes(lines[1]!)).toContain('h-4');
-			expect(lines[1]!.querySelectorAll(':scope > span').length).toBeLessThanOrEqual(3);
-			expect(classes(lines[2]!)).toContain('lg:hidden');
+		expect(rows).toHaveLength(4);
+		expect(rows.every((row) => classes(row).includes('lg:h-14'))).toBe(true);
+
+		// the username cell is exactly two lines: the handle plus ONE secondary
+		// (name · email), so no row outgrows its neighbours
+		for (const name of ['gofar', 'faiz', 'nadia', 'rifqi']) {
+			const cell = within(rowOf(name)).getAllByRole('cell')[0]!;
+			const stack = cell.querySelector('.flex-col') as HTMLElement;
+			expect(stack.children).toHaveLength(2);
+		}
+		expect(within(rowOf('faiz')).getByText('faiz@family.local')).toBeTruthy();
+	});
+
+	it('keeps the selected row wash on top of the uniform height', async () => {
+		render(Fixture);
+		await fireEvent.click(screen.getByRole('button', { name: 'Manage faiz' }));
+		await screen.findByRole('dialog');
+
+		const faiz = rowOf('faiz');
+		expect(classes(faiz)).toContain('lg:h-14');
+		expect(classes(faiz)).toContain('bg-accent');
+	});
+
+	it('keeps exactly one separator in the secondary line at both breakpoints', () => {
+		render(Fixture);
+		const secondaryLine = (username: string) => {
+			const cell = within(rowOf(username)).getAllByRole('cell')[0]!;
+			return (cell.querySelector('.flex-col') as HTMLElement).children[1] as HTMLElement;
+		};
+		// Tailwind does not run in happy-dom, so read the breakpoint contract:
+		// drop what the breakpoint hides, then compare the remaining text.
+		const visibleText = (line: HTMLElement, mode: 'lg' | 'max-lg') => {
+			const clone = line.cloneNode(true) as HTMLElement;
+			// lg hides `lg:hidden`; <=lg hides `max-lg:hidden` — one token each
+			const hiddenTokens = mode === 'lg' ? ['lg:hidden'] : ['max-lg:hidden'];
+			for (const el of [...clone.querySelectorAll('*')]) {
+				const tokens = (el.getAttribute('class') ?? '').split(/\s+/);
+				if (tokens.some((token) => hiddenTokens.includes(token))) el.remove();
+			}
+			return clone.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+		};
+		const dots = (text: string) => (text.match(/·/g) ?? []).length;
+
+		// lg keeps name · email; the scope count lives in its own column there
+		expect(visibleText(secondaryLine('faiz'), 'lg')).toBe('Faiz · faiz@family.local');
+		expect(visibleText(secondaryLine('gofar'), 'lg')).toBe('Gofar · gofar@gofar.id');
+		expect(visibleText(secondaryLine('nadia'), 'lg')).toBe('Nadia');
+
+		// <=lg folds the scope count in and hides the email WITH its dot, so the
+		// line never doubles the separator (`Faiz · · 4 scopes`)
+		expect(visibleText(secondaryLine('faiz'), 'max-lg')).toBe('Faiz · 4 scopes');
+		expect(visibleText(secondaryLine('gofar'), 'max-lg')).toBe('Gofar · 3 scopes');
+		expect(visibleText(secondaryLine('nadia'), 'max-lg')).toBe('Nadia · 2 scopes');
+		expect(visibleText(secondaryLine('rifqi'), 'max-lg')).toBe('1 scope');
+
+		for (const name of ['faiz', 'gofar', 'nadia', 'rifqi']) {
+			const line = secondaryLine(name);
+			for (const mode of ['lg', 'max-lg'] as const) {
+				expect(dots(visibleText(line, mode))).toBeLessThanOrEqual(1);
+			}
 		}
 	});
 

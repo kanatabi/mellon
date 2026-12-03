@@ -350,36 +350,45 @@
 		rowKey={(user) => user.username}
 		label="Users"
 		rowClass={(user) =>
-			manageTarget === user.username ? 'bg-accent hover:bg-accent focus-within:bg-accent' : ''}
+			`lg:h-14 ${manageTarget === user.username ? 'bg-accent hover:bg-accent focus-within:bg-accent' : ''}`}
 	>
 		{#snippet cell(user: AdminUserRow, column: ContentColumn)}
 			{#if column.key === 'username'}
+				{@const named = user.name && user.name !== user.username}
 				<div class="flex min-w-0 items-center gap-3">
 					<span
 						class="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium text-foreground uppercase"
 						aria-hidden="true">{initial(user)}</span
 					>
-					<!-- Exactly two lines (identity, then name · email) so every row
-					     keeps the same 56px rhythm; the Manage drawer still carries
-					     the full email field. -->
-					<div class="flex min-h-10 min-w-0 flex-col justify-center">
-						<span class="truncate text-foreground">{user.username}</span>
-						<span class="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-							{#if user.name && user.name !== user.username}
+					<span class="flex min-w-0 flex-col">
+						<span class="block truncate text-foreground">{user.username}</span>
+						<!-- ONE secondary line so every desktop row is the same two-line
+						     height; phones fold the scope count into that line (their
+						     Scopes column is hidden) and keep the record's email to the
+						     drawer. -->
+						<span
+							class="flex min-w-0 items-baseline gap-1.5 text-xs leading-4 text-muted-foreground"
+						>
+							{#if named}
 								<span class="min-w-0 truncate">{user.name}</span>
-								{#if user.email}
-									<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">·</span>
-								{/if}
 							{/if}
 							{#if user.email}
-								<span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground/70"
-									>{user.email}</span
-								>
+								<!-- the dot rides the email group so <=lg hides both
+								     (the mobile span supplies its own single separator) -->
+								<span class="flex min-w-0 items-baseline gap-1.5 max-lg:hidden">
+									{#if named}
+										<span class="shrink-0" aria-hidden="true">·</span>
+									{/if}
+									<span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground/70"
+										>{user.email}</span
+									>
+								</span>
 							{/if}
+							<span class="shrink-0 text-[11px] lg:hidden">
+								{named ? '· ' : ''}{scopeLabel(user)}
+							</span>
 						</span>
-						<span class="block text-[11px] text-muted-foreground lg:hidden">{scopeLabel(user)}</span
-						>
-					</div>
+					</span>
 				</div>
 			{:else if column.key === 'scopes'}
 				<span class="text-xs text-muted-foreground">{scopeLabel(user)}</span>
@@ -392,40 +401,42 @@
 					class={state.className}
 				/>
 			{:else if column.key === 'since'}
-				<time datetime={user.createdAt} class="font-mono text-xs text-muted-foreground tabular-nums"
+				<time
+					datetime={user.createdAt}
+					class="font-mono text-xs text-muted-foreground tabular-nums"
 					>{fmtDate(user.createdAt)}</time
-				>
-			{:else if column.key === 'manage'}
-				<Button
-					type="button"
-					variant="quiet"
-					class="touch-target py-1.5"
-					data-manage-user={user.username}
-					onclick={(event) => openManage(user.username, event)}
-				>
-					Manage<span class="sr-only"> {user.username}</span>
-				</Button>
-			{/if}
-		{/snippet}
-
-		{#snippet empty()}
-			<EmptyState
-				icon={Users}
-				title="No users yet"
-				description="The roster comes from lumen. Create the first account to grant access."
-			>
-				{#snippet action()}
-					<Button
-						variant="primary"
-						onclick={(event) => {
-							createOrigin = event.currentTarget as HTMLElement;
-							createOpen = true;
-						}}>New user</Button
 					>
-				{/snippet}
-			</EmptyState>
-		{/snippet}
-	</DataTable>
+				{:else if column.key === 'manage'}
+					<Button
+						type="button"
+						variant="quiet"
+						class="touch-target py-1.5"
+						data-manage-user={user.username}
+						onclick={(event) => openManage(user.username, event)}
+					>
+						Manage<span class="sr-only"> {user.username}</span>
+					</Button>
+				{/if}
+			{/snippet}
+
+			{#snippet empty()}
+				<EmptyState
+					icon={Users}
+					title="No users yet"
+					description="The roster comes from lumen. Create the first account to grant access."
+				>
+					{#snippet action()}
+						<Button
+							variant="primary"
+							onclick={(event) => {
+								createOrigin = event.currentTarget as HTMLElement;
+								createOpen = true;
+							}}>New user</Button
+						>
+					{/snippet}
+				</EmptyState>
+			{/snippet}
+		</DataTable>
 
 	{#if manageTarget && manageUser}
 		<Dialog.Root
