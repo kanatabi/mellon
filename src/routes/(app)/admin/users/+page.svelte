@@ -34,9 +34,16 @@
 	const manageState = $derived(manageUser ? stateOf(manageUser) : null);
 
 	// Focus ownership: both sheets open from a control that stays mounted, so
-	// closing returns the caret to the thing that opened it (§6.5).
+	// closing returns the caret to the thing that opened it (§6.5). The
+	// empty-state door is a second create origin; the header door is the
+	// fallback once the first row retires the empty state.
 	let newUserEl = $state<HTMLElement | null>(null);
+	let createOrigin = $state<HTMLElement | null>(null);
 	let manageOrigin = $state<HTMLElement | null>(null);
+	function focusCreateOrigin() {
+		const target = createOrigin?.isConnected ? createOrigin : newUserEl;
+		void tick().then(() => target?.focus());
+	}
 
 	// the grant: the picker IS the grant (roles are gone — the spine ruling)
 	let newScopes = $state<string[]>(['content:manage']);
@@ -47,12 +54,28 @@
 		if (manageUser) manageScopes = [...manageUser.scopes];
 	});
 
+	// Errors belong to the dialog that submitted them: the form prop outlives
+	// the action, so a create error must not surface in a later manage drawer
+	// (and a reset error must die when the drawer closes).
+	let createSubmitted = $state(false);
+	let manageAction = $state<string | null>(null);
+
 	// The one-time truth: temps exist in THIS render only. A create makes a
-	// dialog; a reset reveals inside the drawer that issued it.
+	// dialog; a reset reveals inside the drawer that issued it, and closing
+	// the drawer consumes the reveal.
 	const createdUser = $derived(form?.created ?? null);
-	const resetReveal = $derived(
-		form?.resetFor ? { username: form.resetFor, tempPassword: form.tempPassword } : null
-	);
+	let resetReveal = $state<{ username: string; tempPassword: string } | null>(null);
+	let resetShown = $state<string | null>(null);
+	$effect(() => {
+		const username = form?.resetFor;
+		const tempPassword = form?.tempPassword;
+		if (!username || !tempPassword) return;
+		const key = `${username}:${tempPassword}`;
+		if (resetShown !== key) {
+			resetShown = key;
+			resetReveal = { username, tempPassword };
+		}
+	});
 
 	let createdOpen = $state(false);
 	let createdShown = $state<string | null>(null);
@@ -126,6 +149,7 @@
 
 	function openManage(username: string, event: MouseEvent) {
 		manageOrigin = event.currentTarget as HTMLElement;
+		manageAction = null;
 		manageTarget = username;
 	}
 
@@ -136,7 +160,27 @@
 		await tick();
 		manageOrigin =
 			document.querySelector<HTMLElement>(`[data-manage-user="${username}"]`) ?? newUserEl;
+		manageAction = null;
 		manageTarget = username;
+	}
+
+	async function deleteManagedUser() {
+		const username = deleteTarget;
+		if (!username) return;
+		const origin = manageOrigin;
+		// the browser client relays to lumen (the RBAC guards' 400/409 copies
+		// land in the dialog's inline failure — verbatim)
+		await client.deleteUser(username);
+		await invalidateAll();
+		// The deleted row takes the Manage control with it. Clear the target
+		// so a later account with the same handle cannot auto-open the drawer,
+		// then land focus on the origin when it survived, else the page door.
+		if (manageTarget === username) manageTarget = null;
+		await tick();
+		setTimeout(() => {
+			if (origin?.isConnected) origin.focus();
+			else newUserEl?.focus();
+		}, 0);
 	}
 </script>
 
@@ -148,7 +192,8 @@
 	<Dialog.Root
 		bind:open={createOpen}
 		onOpenChange={(open) => {
-			if (!open) void tick().then(() => newUserEl?.focus());
+			createSubmitted = false;
+			if (!open) focusCreateOrigin();
 		}}
 	>
 		<PageHeader
@@ -159,6 +204,7 @@
 				<!-- the door sits above the table, on the title line -->
 				<Dialog.Trigger
 					bind:ref={newUserEl}
+					onclick={() => (createOrigin = newUserEl)}
 					class="flex h-9 shrink-0 items-center gap-2 rounded-md bg-foreground px-4 text-sm font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
 				>
 					New user
@@ -193,6 +239,7 @@
 				method="POST"
 				action="?/create"
 				class="flex flex-col"
+				onsubmit={() => (createSubmitted = true)}
 				use:enhance={() => {
 					// close on SUCCESS only — a failed submit keeps the dialog open
 					// with the error inline; the one-time dialog lives on the page
@@ -223,32 +270,36 @@
 
 					<!-- the grant: one checkbox per catalog scope — the picker IS the
 					     grant (roles are gone, the spine ruling) -->
-					<fieldset class="flex flex-col gap-1.5">
-						<div class="flex items-baseline justify-between gap-3">
-							<legend
-								class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+					<fieldset class="flex min-w-0 flex-col gap-1.5">
+						<legend
+							class="flex w-full items-baseline justify-between gap-3 text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+						>
+							<span>Scopes</span>
+							<span class="text-[10px] font-normal tracking-normal normal-case"
+								>the picker is the exact grant</span
 							>
-								Scopes
-							</legend>
-							<span class="text-[10px] text-muted-foreground">the picker is the exact grant</span>
-						</div>
+						</legend>
 						<div
 							class="flex max-h-[min(320px,38svh)] flex-col gap-0.5 overflow-y-auto rounded-lg bg-muted/60 p-1.5"
 						>
 							{#each data.catalog as c (c.scope)}
 								<label
-									class="grid grid-cols-[auto_minmax(0,150px)_minmax(0,1fr)] items-center gap-x-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted max-sm:grid-cols-[auto_minmax(0,1fr)]"
+									class="touch-target grid min-h-11 grid-cols-[auto_minmax(0,max-content)_minmax(0,1fr)] items-start gap-x-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted max-sm:grid-cols-[auto_minmax(0,1fr)]"
 								>
 									<input
 										type="checkbox"
 										name="scopes"
 										value={c.scope}
 										bind:group={newScopes}
-										class="size-4 accent-brand"
+										class="mt-1 size-4 accent-brand"
 									/>
-									<span class="min-w-0 truncate font-mono text-xs text-foreground">{c.scope}</span>
 									<span
-										class="min-w-0 truncate text-[11px] text-muted-foreground max-sm:col-start-2"
+										class="min-w-0 font-mono text-xs break-words text-foreground"
+										title={c.scope}>{c.scope}</span
+									>
+									<span
+										class="min-w-0 text-[11px] leading-relaxed break-words text-muted-foreground max-sm:col-start-2"
+										title={c.description}
 									>
 										{c.description}
 									</span>
@@ -266,7 +317,7 @@
 							again.
 						</span>
 					</div>
-					{#if form?.error}
+					{#if form?.error && createSubmitted}
 						<p class="text-xs leading-relaxed text-danger" role="alert">{form.error}</p>
 					{/if}
 				</div>
@@ -356,7 +407,13 @@
 				description="The roster comes from lumen. Create the first account to grant access."
 			>
 				{#snippet action()}
-					<Button variant="primary" onclick={() => (createOpen = true)}>New user</Button>
+					<Button
+						variant="primary"
+						onclick={(event) => {
+							createOrigin = event.currentTarget as HTMLElement;
+							createOpen = true;
+						}}>New user</Button
+					>
 				{/snippet}
 			</EmptyState>
 		{/snippet}
@@ -368,6 +425,8 @@
 			onOpenChange={(open) => {
 				if (!open) {
 					manageTarget = null;
+					manageAction = null;
+					resetReveal = null;
 					const origin = manageOrigin;
 					void tick().then(() => origin?.focus());
 				}
@@ -398,7 +457,7 @@
 					{#if form?.manageError}
 						<p class="text-xs leading-relaxed text-danger" role="alert">{form.manageError}</p>
 					{/if}
-					{#if form?.error}
+					{#if form?.error && (manageAction === 'reset' || manageAction === 'scopes')}
 						<p class="text-xs leading-relaxed text-danger" role="alert">{form.error}</p>
 					{/if}
 					{#if form?.deleteError}
@@ -438,6 +497,7 @@
 						method="POST"
 						action="?/scopes"
 						class="flex flex-col gap-2"
+						onsubmit={() => (manageAction = 'scopes')}
 						use:enhance
 					>
 						<input type="hidden" name="username" value={manageUser.username} />
@@ -544,7 +604,12 @@
 						<p class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
 							sessions &amp; password
 						</p>
-						<form method="POST" action="?/reset" use:enhance>
+						<form
+							method="POST"
+							action="?/reset"
+							onsubmit={() => (manageAction = 'reset')}
+							use:enhance
+						>
 							<input type="hidden" name="username" value={manageUser.username} />
 							<Button type="submit" variant="quiet" class="w-full justify-center py-2">
 								Reset password
@@ -617,7 +682,7 @@
 			bind:open={createdOpen}
 			onOpenChange={(open) => {
 				createdOpen = open;
-				if (!open) void tick().then(() => newUserEl?.focus());
+				if (!open) focusCreateOrigin();
 			}}
 		>
 			<Dialog.Content class="gap-0 overflow-hidden p-0 sm:max-w-[512px]">
@@ -677,7 +742,7 @@
 							class="h-9 rounded-md bg-foreground text-background hover:bg-foreground/90"
 							onclick={() => {
 								createdOpen = false;
-								void tick().then(() => newUserEl?.focus());
+								focusCreateOrigin();
 							}}
 						>
 							Done
@@ -694,12 +759,7 @@
 			description="the account and its scope grants are removed · the estate's content is NOT theirs, it survives · their sessions die immediately"
 			confirmText={deleteTarget}
 			confirmLabel="Delete user"
-			onConfirm={async () => {
-				// the browser client relays to lumen (the RBAC guards' 400/409
-				// copies land in the dialog's inline failure — verbatim)
-				await client.deleteUser(deleteTarget ?? '');
-				await invalidateAll();
-			}}
+			onConfirm={deleteManagedUser}
 			onClose={() => (deleteTarget = null)}
 		/>
 	{/if}

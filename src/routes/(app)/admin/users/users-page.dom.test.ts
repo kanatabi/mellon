@@ -265,3 +265,90 @@ describe('the one-time temp-password reveal', () => {
 		});
 	});
 });
+
+describe('the create scope picker', () => {
+	it('names the fieldset and keeps the grant text unclipped', async () => {
+		render(Fixture);
+		await fireEvent.click(screen.getByRole('button', { name: 'New user' }));
+		const dialog = await screen.findByRole('dialog');
+
+		const group = within(dialog).getByRole('group', { name: /Scopes/ });
+		expect(group.tagName).toBe('FIELDSET');
+
+		const longRead = within(dialog).getByRole('checkbox', {
+			name: /finance:contribution\.read/
+		}) as HTMLInputElement;
+		const row = longRead.closest('label')!;
+		expect(classes(row)).toContain('min-h-11');
+		expect(classes(row)).toContain('touch-target');
+		expect(group.textContent).toContain('finance:contribution.read');
+		expect(group.textContent).toContain('finance:contribution.write');
+		expect(group.textContent).toContain('finance: savings links and contribution history');
+		expect(within(dialog).getByTitle('finance:contribution.read')).toBeTruthy();
+	});
+});
+
+describe('delete lifecycle', () => {
+	it('clears the target, closes the drawer and restores focus', async () => {
+		const { client } = await import('#lib/api/client.ts');
+		const remove = vi.spyOn(client, 'deleteUser').mockResolvedValue(undefined);
+		render(Fixture);
+
+		const manage = screen.getByRole('button', { name: 'Manage faiz' });
+		await fireEvent.click(manage);
+		const drawer = await screen.findByRole('dialog');
+		await fireEvent.click(within(drawer).getByRole('button', { name: 'Delete user' }));
+
+		const confirm = await screen.findByRole('alertdialog');
+		await fireEvent.input(within(confirm).getByRole('textbox'), { target: { value: 'faiz' } });
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+
+		await waitFor(() => expect(remove).toHaveBeenCalledWith('faiz'));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await focusAfter(manage);
+	});
+});
+
+describe('stale dialog state', () => {
+	it('does not leak a create error into the manage drawer', async () => {
+		render(Fixture, { props: { form: { error: 'could not create the user' } as never } });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'New user' }));
+		expect(screen.queryByText('could not create the user')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Manage faiz' }));
+		const drawer = await screen.findByRole('dialog');
+		expect(within(drawer).queryByText('could not create the user')).toBeNull();
+	});
+
+	it('consumes a reset reveal when the drawer closes', async () => {
+		render(Fixture, {
+			props: { form: { resetFor: 'faiz', tempPassword: 'tmp_reset_1234' } as never }
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Manage faiz' }));
+		let drawer = await screen.findByRole('dialog');
+		expect(within(drawer).getByText('tmp_reset_1234')).toBeTruthy();
+
+		await fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Manage faiz' }));
+		drawer = await screen.findByRole('dialog');
+		expect(within(drawer).queryByText('Temporary password')).toBeNull();
+	});
+
+	it('returns focus to the empty-state door that opened the dialog', async () => {
+		render(Fixture, { props: { users: [] } });
+		const doors = screen.getAllByRole('button', { name: 'New user' });
+		const emptyDoor = doors[doors.length - 1]!;
+
+		await fireEvent.click(emptyDoor);
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await focusAfter(emptyDoor);
+	});
+});

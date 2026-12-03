@@ -63,6 +63,14 @@
 		{ scope: 'tasks:update', description: 'move and edit tasks' },
 		{ scope: 'tasks:manage', description: 'tasks: projects, members and settings' },
 		{ scope: 'finance:read', description: 'finance: all read surfaces' },
+		{
+			scope: 'finance:contribution.read',
+			description: 'finance: savings links and contribution history'
+		},
+		{
+			scope: 'finance:contribution.write',
+			description: 'finance: create and confirm savings and workspace contributions'
+		},
 		{ scope: 'secrets:admin', description: 'the Bao cockpit: values, pins, app onboarding' },
 		{ scope: 'users:manage', description: 'user creation, scopes, password resets' }
 	];
