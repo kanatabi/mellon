@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import { FileText, Images, ListTodo, Tag } from 'lucide-svelte';
+import { FileText, Images, ListChecks, ListTodo, Tag } from 'lucide-svelte';
 
 /**
  * The widget registry — the plugin seam of the dashboard home (the RBAC
@@ -39,6 +39,7 @@ export interface WidgetDef {
 	body: Component<{ preview?: boolean }>;
 }
 
+import NeedsYouBody from './needs-you/body.svelte';
 import RecentPostsBody from './recent-posts/body.svelte';
 import RecentPhotosBody from './recent-photos/body.svelte';
 import RecentTagsBody from './recent-tags/body.svelte';
@@ -54,14 +55,36 @@ export function widgetHeld(def: WidgetDef, held: (scope: string) => boolean): bo
 	return def.scope !== undefined ? held(def.scope) : true;
 }
 
+/**
+ * The default spans set the Home rhythm (DESIGN-PORTAL §9): Needs-you
+ * full width above everything, the desk widgets at half width — a 2-up
+ * grid at every md+ viewport (1024 reads 2×2, 1440 two readable
+ * columns, never four cramped quarters). Stored layouts win over these
+ * defaults; they only seed a first run and size a picker re-add.
+ */
 export const WIDGETS: WidgetDef[] = [
+	{
+		id: 'needs-you',
+		title: 'Needs you',
+		description: 'drafts, overdue tasks and config drift, one row each',
+		// No href on purpose: the rows ARE the doors (/posts, /tasks,
+		// /configs) — a single "see all" would invent one truth.
+		// ANY-OF across the three families (the data probe): the card
+		// mounts for whoever holds at least one; each row fetches only
+		// under its own scope.
+		scopes: ['content:manage', 'tasks:create', 'tasks:update', 'tasks:manage', 'secrets:admin'],
+		defaultSpan: { col: 24, row: 4 },
+		minSpan: { col: 12, row: 3 },
+		icon: ListChecks,
+		body: NeedsYouBody
+	},
 	{
 		id: 'recent-posts',
 		title: 'Recent posts',
 		description: 'the freshest posts, newest first',
 		href: '/posts',
 		scope: 'content:manage',
-		defaultSpan: { col: 6, row: 6 },
+		defaultSpan: { col: 12, row: 6 },
 		minSpan: { col: 2, row: 2 },
 		icon: FileText,
 		body: RecentPostsBody
@@ -72,7 +95,7 @@ export const WIDGETS: WidgetDef[] = [
 		description: 'the latest additions to the library',
 		href: '/photos',
 		scope: 'content:manage',
-		defaultSpan: { col: 6, row: 6 },
+		defaultSpan: { col: 12, row: 6 },
 		minSpan: { col: 2, row: 2 },
 		icon: Images,
 		body: RecentPhotosBody
@@ -83,7 +106,7 @@ export const WIDGETS: WidgetDef[] = [
 		description: "the tag desk's newest vocabulary",
 		href: '/tags',
 		scope: 'content:manage',
-		defaultSpan: { col: 6, row: 6 },
+		defaultSpan: { col: 12, row: 6 },
 		minSpan: { col: 2, row: 2 },
 		icon: Tag,
 		body: RecentTagsBody
@@ -96,7 +119,7 @@ export const WIDGETS: WidgetDef[] = [
 		// the tasks app's three scopes are GRANULAR: any one opens the desk
 		// (and this widget), the same any-of rule the nav section uses.
 		scopes: ['tasks:create', 'tasks:update', 'tasks:manage'],
-		defaultSpan: { col: 6, row: 5 },
+		defaultSpan: { col: 12, row: 5 },
 		minSpan: { col: 2, row: 2 },
 		icon: ListTodo,
 		body: TasksBody

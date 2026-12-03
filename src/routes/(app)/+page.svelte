@@ -2,6 +2,7 @@
 	import { SquarePlus } from 'lucide-svelte';
 	import DashboardGrid from '#lib/dashboard/DashboardGrid.svelte';
 	import WidgetPicker from '#lib/dashboard/WidgetPicker.svelte';
+	import PageHeader from '#lib/components/content/page-header.svelte';
 	import { dashboardLayout } from '#lib/dashboard/dashboard.svelte.ts';
 	import { WIDGETS, widgetHeld } from '#lib/dashboard/widgets/registry.ts';
 	import { page } from '$app/state';
@@ -31,24 +32,25 @@
 </svelte:head>
 
 <section class="flex flex-col gap-5">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-		<div class="flex flex-col gap-1">
-			<h1 class="text-3xl font-semibold tracking-tight">Dashboard</h1>
-			<p class="text-xs leading-relaxed text-muted-foreground">
-				Your estate at a glance — the work, the content, the state.
-			</p>
-		</div>
-		<!-- The Home header carries ONE action (DESIGN-PORTAL §4.1): Compose
-		     lives on the rail and is gated there; a second New Post here was
-		     ungated and duplicated it. -->
-		<button
-			type="button"
-			onclick={() => (pickerOpen = true)}
-			class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
-		>
-			<SquarePlus class="size-4" /> Add Widget
-		</button>
-	</div>
+	<!-- The subtitle's colon is the phone mock's own variant of the line:
+	     house copy has no em dashes outside relayed lumen copy (§7). -->
+	<PageHeader
+		title="Dashboard"
+		subtitle="Your estate at a glance: the work, the content, the state."
+	>
+		{#snippet actions()}
+			<!-- The Home header carries ONE action (DESIGN-PORTAL §4.1): Compose
+			     lives on the rail and is gated there; a second New Post here was
+			     ungated and duplicated it. -->
+			<button
+				type="button"
+				onclick={() => (pickerOpen = true)}
+				class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
+			>
+				<SquarePlus class="size-4" /> Add Widget
+			</button>
+		{/snippet}
+	</PageHeader>
 
 	{#if !anyAvailable}
 		<!-- the quiet degradation (the RBAC spine): a scope-less account's
