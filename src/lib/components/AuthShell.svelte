@@ -4,10 +4,14 @@
 	import { toggleMode, themeState } from '#lib/theme-state.svelte.ts';
 
 	/**
-	 * The auth gate's shared shell (2026-11-28): the login and setup pages are
-	 * one card — FORM RIGHT, visual panel left. The panel is decorative
-	 * (aria-hidden): a token-driven aurora, a grain + ASCII texture and a
-	 * floating "console" postcard of INVENTED rows. No API, no real values.
+	 * The auth gate's shared shell (2026-11-28; full-matrix frame 2026-12-03):
+	 * login and setup are one door. Desktop insets the card 32px and splits it
+	 * VISUAL LEFT, FORM RIGHT; the phone carries the visual as a band and the
+	 * form as a sheet with a 16px top radius.
+	 *
+	 * The visual is decorative (aria-hidden): token-driven blooms, a grain +
+	 * ASCII texture and a floating "console" postcard of INVENTED rows. No API,
+	 * no real values. It flips with the theme (light lavender, dark purple).
 	 *
 	 * Motion is Level 3 (owner call): aurora drift + glass bob + glyph drift +
 	 * desktop pointer parallax. Everything animates transform/opacity only;
@@ -54,107 +58,130 @@
 </script>
 
 <section
-	class="relative flex flex-1 items-center justify-center overflow-hidden bg-chrome px-4 py-6 sm:px-6 lg:py-10"
+	class="relative flex min-h-svh flex-1 flex-col overflow-hidden bg-background lg:justify-center lg:bg-chrome lg:p-8"
 >
-	<div class="auth-page-glow" aria-hidden="true"></div>
-
 	<div
-		class="relative grid w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl lg:grid-cols-[1.08fr_1fr]"
+		class="relative flex w-full flex-1 flex-col overflow-hidden bg-card lg:grid lg:min-h-0 lg:grid-cols-[1.08fr_1fr] lg:rounded-2xl lg:border lg:border-border"
 	>
-		<!-- VISUAL (left; desktop only). Decorative from top to bottom. -->
+		<!-- VISUAL. Decorative from top to bottom: the phone band, the desktop
+		     left panel. Text color comes from the auth theme vars (ink on the
+		     light blooms, white on the dark ones). -->
 		<div
 			bind:this={visualEl}
 			onpointermove={onVisualMove}
 			onpointerleave={resetVisual}
-			class="auth-visual relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-between"
+			class="auth-visual relative flex shrink-0 flex-col justify-between overflow-hidden px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-5 lg:min-h-0 lg:p-10"
 			aria-hidden="true"
 		>
 			<div class="auth-parallax"></div>
 			<div class="auth-glyphs"></div>
 			<div class="auth-grain"></div>
 
-			<div class="relative z-10 flex items-center gap-2">
-				<span class="size-1.5 rounded-full bg-white/80"></span>
-				<span class="font-mono text-[10px] tracking-[0.22em] text-white/70 uppercase">
-					the estate · one door
+			<div class="relative z-10 flex items-center justify-between gap-3">
+				<span
+					class="auth-ink font-brand text-[22px] leading-none font-semibold tracking-tight lg:hidden"
+				>
+					m;
+				</span>
+				<span class="flex items-center gap-2 lg:gap-2.5">
+					<span class="auth-dot size-1.5 rounded-full"></span>
+					<span class="auth-muted font-mono text-[9px] tracking-[0.18em] uppercase lg:text-[10px]">
+						the estate · one door
+					</span>
 				</span>
 			</div>
 
-			<div class="auth-float relative z-10 mx-auto w-full max-w-[19rem]">
+			<div class="auth-float relative z-10 mx-auto w-full max-w-[336px] pt-2 lg:py-0">
 				<div class="auth-glass">
-					<div class="flex items-center justify-between gap-3 border-b border-white/15 pb-2.5">
-						<span class="font-mono text-[10px] tracking-widest text-white/50 uppercase"
-							>workspace</span
+					<div class="auth-hairline flex items-center justify-between gap-3 border-b pb-2.5">
+						<span class="auth-faint font-mono text-[10px] tracking-widest uppercase">workspace</span
 						>
-						<span class="font-mono text-[10px] text-white/70">production</span>
-					</div>
-					<div class="mt-2.5 flex items-center justify-between gap-3 font-mono text-[11px]">
-						<span class="text-white/55">api_key</span>
-						<span class="tracking-[0.2em] text-white/80">••••••••</span>
-					</div>
-					<div class="mt-1.5 flex items-center justify-between gap-3 font-mono text-[11px]">
-						<span class="text-white/55">session_secret</span>
-						<span class="tracking-[0.2em] text-white/80">••••••••</span>
+						<span class="auth-muted font-mono text-[10px]">production</span>
 					</div>
 					<div
-						class="mt-3 flex items-center justify-between gap-3 border-t border-white/15 pt-2.5 font-mono text-[11px]"
+						class="auth-muted mt-2.5 flex items-center justify-between gap-3 font-mono text-[10px] lg:text-[11px]"
+					>
+						<span class="auth-faint">api_key</span>
+						<span class="tracking-[0.2em]">••••••••</span>
+					</div>
+					<div
+						class="auth-muted mt-1.5 flex items-center justify-between gap-3 font-mono text-[10px] lg:text-[11px]"
+					>
+						<span class="auth-faint">session_secret</span>
+						<span class="tracking-[0.2em]">••••••••</span>
+					</div>
+					<div
+						class="auth-hairline mt-3 flex items-center justify-between gap-3 border-t pt-2.5 font-mono text-[10px] lg:text-[11px]"
 					>
 						<span class="flex min-w-0 items-center gap-2">
 							<span
-								class="grid size-3.5 shrink-0 place-items-center rounded-sm border border-white/40 text-[8px] text-white/90"
+								class="auth-hairline auth-muted grid size-3.5 shrink-0 place-items-center rounded-sm border text-[8px]"
 								>✓</span
 							>
-							<span class="truncate text-white/80">Review the release</span>
+							<span class="auth-ink truncate">Review the release</span>
 						</span>
 						<span
-							class="shrink-0 rounded-sm border border-white/25 px-1.5 py-0.5 text-[9px] tracking-widest text-white/70 uppercase"
+							class="auth-hairline auth-muted shrink-0 rounded-sm border px-1.5 py-0.5 text-[9px] tracking-widest uppercase"
 							>high</span
 						>
 					</div>
-					<div class="mt-1.5 flex items-center justify-between gap-3 font-mono text-[11px]">
-						<span class="truncate text-white/70">Imported draft</span>
-						<span class="shrink-0 text-white/45">rev 5</span>
+					<div
+						class="auth-muted mt-1.5 flex items-center justify-between gap-3 font-mono text-[10px] lg:text-[11px]"
+					>
+						<span class="truncate">Imported draft</span>
+						<span class="auth-faint shrink-0">rev 5</span>
 					</div>
 				</div>
 			</div>
 
 			<div class="relative z-10">
 				<p
-					class="font-brand text-4xl leading-[1.05] font-semibold tracking-tight text-white xl:text-5xl"
+					class="auth-ink font-brand text-[26px] leading-[1.06] font-semibold tracking-tight lg:text-5xl"
 				>
 					Speak, friend,<br />and enter.
 				</p>
-				<p class="mt-4 max-w-[19rem] text-sm leading-relaxed text-white/70">
-					The blog, the vault, and the work — one console for the whole estate.
+				<p
+					class="auth-muted mt-1 max-w-[19rem] text-[11px] leading-snug lg:mt-2 lg:max-w-[26rem] lg:text-[13px] lg:leading-relaxed"
+				>
+					The blog, the vault, and the work<span class="hidden lg:inline">
+						· one console for the whole estate</span
+					>.
 				</p>
-				<p class="mt-4 font-mono text-[10px] tracking-widest text-white/40 uppercase">
-					— J. R. R. Tolkien
+				<p
+					class="auth-faint mt-1 font-mono text-[9px] tracking-[0.14em] uppercase lg:mt-4 lg:text-[10px]"
+				>
+					BY J. R. R. TOLKIEN
 				</p>
 			</div>
 		</div>
 
-		<!-- FORM (right). The only interactive side; theming stays token-native. -->
-		<div class="relative flex flex-col p-6 sm:p-10 lg:p-12">
-			<div class="auth-strip absolute inset-x-0 top-0 h-1 lg:hidden" aria-hidden="true"></div>
-
-			<header class="flex items-center justify-between gap-4">
-				<span class="font-brand text-2xl leading-none font-semibold tracking-tight"> mellon; </span>
+		<!-- FORM. The only interactive side; theming stays token-native. The
+		     phone sheet overlaps the visual band by 16px and rounds its top
+		     corners; desktop drops both. -->
+		<div
+			class="relative z-10 -mt-4 flex flex-1 flex-col rounded-t-2xl bg-card px-4 pt-8 pb-8 sm:px-10 lg:mt-0 lg:rounded-none lg:p-12"
+		>
+			<header class="hidden items-center justify-between gap-4 lg:flex">
+				<span class="font-brand text-2xl leading-none font-semibold tracking-tight"> m; </span>
 				<ThemeToggle mode={themeState.mode} onToggle={toggleMode} />
 			</header>
 
-			<div class="flex flex-1 flex-col justify-center py-8 sm:py-10">
-				<div class="mx-auto w-full max-w-sm">
-					<h1 class="font-brand text-4xl font-semibold tracking-tight">{title}</h1>
-					<p class="mt-2 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
-					<div class="mt-8">{@render children()}</div>
+			<div class="flex flex-1 flex-col lg:justify-center">
+				<div class="mx-auto w-full max-w-[360px]">
+					<h1
+						class="font-brand text-[26px] leading-[1.1] font-semibold tracking-tight lg:text-[32px]"
+					>
+						{title}
+					</h1>
+					<p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground lg:text-sm">
+						{subtitle}
+					</p>
+					<div class="mt-6 lg:mt-7">{@render children()}</div>
+					<div class="mt-6 flex justify-center lg:hidden">
+						<ThemeToggle variant="pill" mode={themeState.mode} onToggle={toggleMode} />
+					</div>
 				</div>
 			</div>
-
-			<p
-				class="text-center font-mono text-[10px] tracking-widest text-muted-foreground/50 uppercase"
-			>
-				mellon · the estate console
-			</p>
 		</div>
 	</div>
 </section>
