@@ -59,7 +59,7 @@
 		"@lezer/highlight": "^1.2.5",
 		"@replit/codemirror-vim": "^6.4.0",
 		"@shikijs/markdown-it": "^4.6.0",
-		"@tailwindcss/typography": "^0.5.20",
+		"@tailwindcss/typography": "^0.5.4",
 		"@vscode/markdown-it-katex": "^1.1.2",
 		"bits-ui": "^2.21.0",
 		"clsx": "^2.1.1",
