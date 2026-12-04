@@ -54,7 +54,12 @@
 	</a>
 {/if}
 
-<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+<div
+	data-slot="settings-shell"
+	class="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 {plain
+		? ''
+		: 'mx-auto w-full max-w-[83.5rem]'}"
+>
 	{#if !plain}
 		<nav
 			class="hidden shrink-0 flex-col gap-0.5 rounded-lg border border-border bg-card p-2 lg:sticky lg:top-4 lg:flex lg:w-52"

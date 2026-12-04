@@ -301,7 +301,7 @@
 						     minmax(0,1fr): cards share the pane, no fixed max. -->
 						<div
 							data-slot="theme-grid"
-							class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+							class="grid grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] gap-2"
 						>
 							{#each customDefs as t (t.id)}
 								{@render themeCard(t)}
@@ -325,7 +325,7 @@
 							</div>
 							<div
 								data-slot="theme-grid"
-								class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+								class="grid grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] gap-2"
 							>
 								{#each group as t (t.id)}
 									{@render themeCard(t)}

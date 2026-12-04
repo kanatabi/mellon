@@ -717,7 +717,10 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
     The canvas grows with its deepest panel; **holes stay holes** — a
     pure engine (collision, vertical-gravity compaction, drop
     resolution) keeps the canvas sane without ever packing away a gap
-    someone placed deliberately. Below `md` the canvas stacks, and the
+    someone placed deliberately. Every committed mutation funnels
+    through `compact`, which repairs stored overlaps first
+    (`resolveOverlaps`) — a stale or hand-edited layout can never paint
+    two cards on the same cells. Below `md` the canvas stacks, and the
     stacked entries are `height: auto` — the card hugs its rows instead
     of reserving the desktop span. Needs-you keeps a 24×4 default
     because the shared chrome leaves 158px of body at four rows (the

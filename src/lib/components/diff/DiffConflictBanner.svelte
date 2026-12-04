@@ -25,9 +25,9 @@
 
 <div
 	role="alert"
-	class="flex flex-col gap-1 rounded-lg border border-accent-amber bg-accent-amber/10 p-2.5"
+	class="flex flex-col gap-2 rounded-lg border border-accent-amber bg-accent-amber/10 px-3 py-2"
 >
-	<div class="flex h-11 items-center justify-between gap-2">
+	<div class="flex items-center justify-between gap-2">
 		<span class="flex min-w-0 items-center gap-1.5">
 			<TriangleAlert class="size-[13px] shrink-0 text-accent-amber" aria-hidden="true" />
 			<span class="text-[11px] font-semibold text-foreground">Saved elsewhere</span>
@@ -35,7 +35,7 @@
 		<button
 			type="button"
 			onclick={onreload}
-			class="flex h-11 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 text-[10px] font-medium text-brand transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			class="touch-target flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 text-[10px] font-medium text-brand transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<RotateCcw class="size-[11px]" aria-hidden="true" />
 			Reload head

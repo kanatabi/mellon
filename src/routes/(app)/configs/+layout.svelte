@@ -26,19 +26,7 @@
 
 	let { children }: Props = $props();
 
-	const tabs = [
-		{ href: '/configs', label: 'Browse', exact: true },
-		{ href: '/configs/vault', label: 'Values', exact: false },
-		{ href: '/configs/compare', label: 'Compare', exact: false }
-	] as const;
-
 	const pathname = $derived(page.url.pathname);
-	// Browse is the surface root, so only its own path lights it; the two
-	// internals also own their descendants (`/configs/vault/...`).
-	const isActive = (tab: (typeof tabs)[number]) =>
-		tab.exact
-			? pathname === tab.href
-			: pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 
 	// The child load's merged data (page.data) carries the same path table the
 	// Values/Compare loads use; the layout reads it without a second fetch.
@@ -69,31 +57,15 @@
 	const selectPath = (nextApp: string, nextEnv: string) => {
 		void goto(vaultPathHref(pathname, nextApp, nextEnv));
 	};
-
-	// Every tab keeps the live path: a Compare → Values hop (or back) must not
-	// silently fall to the first granted app/env. The URL is the first truth
-	// (a direct /configs/vault reads the loaded default from page.data), so a
-	// Browse visit between the two also keeps it.
-	const activeApp = $derived(
-		page.url.searchParams.get('app') ?? (typeof page.data?.app === 'string' ? page.data.app : '')
-	);
-	const activeEnv = $derived(
-		page.url.searchParams.get('env') ?? (typeof page.data?.env === 'string' ? page.data.env : '')
-	);
-	const tabHref = (href: string): string => {
-		const params: string[] = [];
-		if (activeApp) params.push(`app=${encodeURIComponent(activeApp)}`);
-		if (activeEnv) params.push(`env=${encodeURIComponent(activeEnv)}`);
-		return params.length ? `${href}?${params.join('&')}` : href;
-	};
 </script>
 
 <div class="flex min-w-0 flex-col gap-4">
-	<header class="flex min-w-0 flex-col gap-2">
-		{#if showPath}
+	{#if showPath}
+		<header class="flex min-w-0 flex-col gap-2">
 			<!-- Values and Compare keep the frame's in-page path: app / env, the
 			     env carrying the pin lock, plus the real pickers. `Vault` stays
-			     in the topbar, so it is not repeated here. -->
+			     in the topbar, so it is not repeated here. The tab strip is the
+			     page's first row (VaultTabs) so its right-hand controls share it. -->
 			<nav
 				data-slot="vault-breadcrumb"
 				class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs"
@@ -110,29 +82,8 @@
 					onEnv={(nextEnv) => selectPath(app, nextEnv)}
 				/>
 			</nav>
-		{/if}
-
-		<!-- Underline tabs (DESIGN-PORTAL §6.2): 40px visible, 44px hit via the
-		     pseudo-element slop, ink underline on the active label. The strip
-		     scrolls on narrow screens instead of pushing the page sideways. -->
-		<nav
-			class="flex min-w-0 gap-5 overflow-x-auto overscroll-x-contain py-1"
-			aria-label="Vault sections"
-		>
-			{#each tabs as tab (tab.href)}
-				{@const current = isActive(tab)}
-				<a
-					href={tabHref(tab.href)}
-					aria-current={current ? 'page' : undefined}
-					class="relative flex h-10 shrink-0 items-center px-1 text-[13px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none {current
-						? 'text-foreground after:bg-foreground'
-						: 'text-muted-foreground after:bg-transparent hover:text-foreground'}"
-				>
-					{tab.label}
-				</a>
-			{/each}
-		</nav>
-	</header>
+		</header>
+	{/if}
 
 	{@render children()}
 </div>

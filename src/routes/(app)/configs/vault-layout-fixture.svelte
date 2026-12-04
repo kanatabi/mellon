@@ -7,6 +7,7 @@
 	import BrowsePage from './+page.svelte';
 	import VaultPage from './vault/+page.svelte';
 	import ComparePage from './compare/+page.svelte';
+	import VaultTabs from '#lib/components/vault/vault-tabs.svelte';
 
 	const browse = {
 		rows: [
@@ -113,9 +114,12 @@
 <ConfigsLayout>
 	{#if pathname === '/configs'}
 		<BrowsePage data={browse} />
-	{:else if pathname === '/configs/vault'}
+	{:else if pathname.startsWith('/configs/vault')}
 		<VaultPage data={vault} />
-	{:else if pathname === '/configs/compare'}
+	{:else if pathname.startsWith('/configs/compare')}
 		<ComparePage data={compare} />
+	{:else}
+		<!-- the surface strip stays on an unknown child (404 state) -->
+		<VaultTabs />
 	{/if}
 </ConfigsLayout>

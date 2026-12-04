@@ -23,6 +23,7 @@
 	import { client, errorText } from '#lib/api/client.ts';
 	import { rankByFuzzy } from '#lib/fuzzy.ts';
 	import { displayValue, orderEnvs, tableDiff } from '#lib/secrets-diff.ts';
+	import VaultTabs from '#lib/components/vault/vault-tabs.svelte';
 	import { editField, stateToggle } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import type { Command } from '#lib/commands.ts';
@@ -725,57 +726,71 @@
 			<span class="font-mono text-[11px] text-muted-foreground lg:hidden">{order.length} keys</span>
 		</div>
 
-		<!-- Toolbar: History and the reveal-all display switch, then the env
-		     mirror pills. -->
-		<div class="flex flex-wrap items-center gap-2">
-			{@render historyButton()}
-			<Button
-				type="button"
-				variant="quiet"
-				class="px-2 {revealAll ? 'border-accent-amber bg-accent-amber/10 text-accent-amber' : ''}"
-				aria-pressed={revealAll}
-				aria-label={revealAll ? 'Hide all values' : 'Show all values'}
-				title={revealAll ? 'Hide all values' : 'Show all values'}
-				onclick={() => (revealAll = !revealAll)}
-			>
-				{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
-			</Button>
+		<VaultTabs>
+			{#snippet actions()}
+				{@render historyButton()}
+				<Button
+					type="button"
+					variant="quiet"
+					class="px-2 {revealAll ? 'border-accent-amber bg-accent-amber/10 text-accent-amber' : ''}"
+					aria-pressed={revealAll}
+					aria-label={revealAll ? 'Hide all values' : 'Show all values'}
+					title={revealAll ? 'Hide all values' : 'Show all values'}
+					onclick={() => (revealAll = !revealAll)}
+				>
+					{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
+				</Button>
 
-			<!-- The frame's env switcher: one white track holding the ranked env
-			     segments and the add-env glyph at its end. The ACTIVE segment is
-			     the darker inset (white track + `bg-muted` pill), not the inverse
-			     (muted track + white pill) the old group painted. -->
-			<div
-				data-slot="env-switcher"
-				class="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-0.5 lg:ml-auto"
-				role="group"
-				aria-label="Environment"
-			>
-				{#each currentEnvs as env (env)}
+				<!-- The frame's env switcher: one white track holding the ranked env
+				     segments and the add-env glyph at its end. The ACTIVE segment is
+				     the darker inset (white track + `bg-muted` pill), not the inverse
+				     (muted track + white pill) the old group painted. -->
+				<div
+					data-slot="env-switcher"
+					class="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-0.5"
+					role="group"
+					aria-label="Environment"
+				>
+					{#each currentEnvs as env (env)}
+						<button
+							type="button"
+							onclick={() => void selectPath(data.app, env)}
+							aria-pressed={env === data.env}
+							aria-label={`Environment ${env}`}
+							class="h-7 shrink-0 rounded-md px-3 font-mono text-xs whitespace-nowrap transition-colors {env ===
+							data.env
+								? 'bg-muted font-medium text-foreground'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							{env}
+						</button>
+					{/each}
 					<button
 						type="button"
-						onclick={() => void selectPath(data.app, env)}
-						aria-pressed={env === data.env}
-						aria-label={`Environment ${env}`}
-						class="h-7 shrink-0 rounded-md px-3 font-mono text-xs whitespace-nowrap transition-colors {env ===
-						data.env
-							? 'bg-muted font-medium text-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
+						class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
+						onclick={() => (addEnvOpen = true)}
+						aria-label="Add environment"
+						title="Add environment"
 					>
-						{env}
+						<Plus class="size-3.5" aria-hidden="true" />
 					</button>
-				{/each}
-				<button
+				</div>
+
+				<!-- Save leads the header now (owner call 2026-12-04) — the table
+				     foot keeps the change count and the pin offer, not a second
+				     save door. -->
+				<Button
 					type="button"
-					class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none"
-					onclick={() => (addEnvOpen = true)}
-					aria-label="Add environment"
-					title="Add environment"
+					variant="primary"
+					size="mobile"
+					class="disabled:opacity-40"
+					disabled={!dirty}
+					onclick={() => void save()}
 				>
-					<Plus class="size-3.5" aria-hidden="true" />
-				</button>
-			</div>
-		</div>
+					Save as v{cas + 1}
+				</Button>
+			{/snippet}
+		</VaultTabs>
 
 		<!-- The key-set mirror strip: the legend the frame prints above the
 		     table. Each env's square is filled when the key exists there. -->
@@ -862,7 +877,7 @@
 				aria-label="Secret keys"
 			>
 				<div
-					class="sr-only h-10 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_2.25rem] items-center gap-3 border-b border-border px-4 lg:not-sr-only lg:grid"
+					class="sr-only h-11 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_2.25rem] items-center gap-3 border-b border-border bg-muted/30 px-4 lg:not-sr-only lg:grid"
 					role="row"
 				>
 					<span
@@ -951,16 +966,6 @@
 						</button>
 					</span>
 				{/if}
-				<Button
-					type="button"
-					variant="primary"
-					size="mobile"
-					class="disabled:opacity-40"
-					disabled={!dirty}
-					onclick={() => void save()}
-				>
-					Save as v{cas + 1}
-				</Button>
 			</div>
 		</div>
 

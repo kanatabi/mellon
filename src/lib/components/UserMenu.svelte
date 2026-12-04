@@ -148,7 +148,7 @@
 				<span class="truncate text-[10px] leading-4 text-muted-foreground">{currentThemeName}</span>
 			</div>
 			<div class="mt-1.5">
-				<ThemeSegmented />
+				<ThemeSegmented fullWidth />
 			</div>
 		</div>
 

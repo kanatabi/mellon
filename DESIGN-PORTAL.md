@@ -382,9 +382,13 @@ rail is neutral.
   Compare keeps its path. Browse keeps its app filter.
 - The labels in the surface tabs use the same underline or segmented grammar as the rest
   of the app; they are not a new topbar switch.
+- The tabs share ONE row with the page's right-hand controls (`VaultTabs`): Browse's
+  filter and +App, Values' History/eye/env/Save, Compare's version pair/view switch/Show
+  values. Nothing sits on a second toolbar row.
 
-Implementation: `src/routes/(app)/configs/+layout.svelte` owns the shared Vault header and
-the three real-link tabs.
+Implementation: `src/routes/(app)/configs/+layout.svelte` owns the shared path crumb;
+`src/lib/components/vault/vault-tabs.svelte` owns the three real-link tabs and the page
+actions slot.
 
 ### 4.5 Command palette
 
@@ -487,8 +491,9 @@ Implementation: `src/lib/components/finance/FinanceTabs.svelte` is the top strip
 ### 5.4 Mobile compose and diff
 
 - Compose is a focus screen. The dock is hidden.
-- Title and subtitle are inline and read as text (a hairline underline on focus), not
-  card fields.
+- The title is inline and reads as text (a hairline underline on focus), not a card
+  field. The subtitle/dek lives in the settings rail as a 36px field above the excerpt;
+  the rail's media preview keeps the image's own aspect ratio (no cover crop).
 - The preview header and body are one card: the header keeps a bottom hairline and the
   body's top corners stay square. The settings rail is a card on the page surface; the
   phone sheet is its equivalent.

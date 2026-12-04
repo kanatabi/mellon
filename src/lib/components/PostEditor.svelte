@@ -1224,13 +1224,6 @@ flowchart LR
 						</span>
 					{/if}
 				</div>
-				<input
-					aria-label="Subtitle"
-					placeholder="the dek — one line under the headline"
-					class="w-full rounded-none border-0 border-b border-transparent bg-transparent px-0 pt-0 pb-0.5 text-[13px] leading-5 text-muted-foreground outline-none hover:border-border/60 focus-visible:border-brand"
-					bind:value={draft.subtitle}
-					oninput={touch}
-				/>
 				<p
 					class="hidden px-1 pt-1 font-mono text-[10px] text-muted-foreground @min-[43rem]/editor:block"
 				>
@@ -1723,9 +1716,26 @@ flowchart LR
 			{/if}
 		</SectionCard>
 
-		<!-- Title and subtitle are INLINE in the compose head (§5.4) — the
-		     rail/sheet carries the rest of the metadata, never a second door
-		     to the headline fields. -->
+		<!-- Subtitle lives in the rail (owner call 2026-12-04): the head keeps
+		     the title only, so the rail owns the dek like the compose frame. -->
+		<div data-slot="rail-subtitle" class="flex flex-col gap-1 border-b border-border pb-3">
+			<label
+				for="post-subtitle"
+				class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase"
+			>
+				Subtitle
+			</label>
+			<input
+				id="post-subtitle"
+				aria-label="Subtitle"
+				placeholder="the dek — one line under the headline"
+				class="w-full rounded-md border border-transparent bg-muted/40 px-2.5 py-1.5 text-sm leading-snug transition-colors outline-none hover:border-border focus-visible:border-brand"
+				bind:value={draft.subtitle}
+				oninput={touch}
+			/>
+			<span class="text-[10px] text-muted-foreground/60">One line under the headline</span>
+		</div>
+
 		<SectionCard
 			id="preview"
 			variant="plain"
@@ -1761,7 +1771,7 @@ flowchart LR
 			{#if isNew}
 				<input
 					aria-label="Slug"
-					class="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 font-mono text-xs outline-none hover:border-border focus-visible:border-brand"
+					class="h-9 w-full rounded-md border border-transparent bg-transparent px-2.5 font-mono text-xs outline-none hover:border-border focus-visible:border-brand"
 					placeholder="auto from title"
 					bind:value={draft.slug}
 					oninput={() => {
@@ -1772,7 +1782,7 @@ flowchart LR
 				<span class="text-[10px] text-muted-foreground/60">Fixed at creation</span>
 			{:else}
 				<input
-					class="w-full rounded-md border border-border bg-muted/40 px-1 py-0.5 font-mono text-xs text-muted-foreground outline-none"
+					class="h-9 w-full rounded-md border border-border bg-muted/40 px-2.5 font-mono text-xs text-muted-foreground outline-none"
 					value={draft.slug}
 					disabled
 					aria-label="Slug (immutable after creation)"
@@ -1846,7 +1856,7 @@ flowchart LR
 		>
 			{#if draft.thumbnail}
 				<div
-					class="relative aspect-video w-full overflow-hidden rounded-md border border-border {coverReady
+					class="relative min-h-24 w-full overflow-hidden rounded-md border border-border {coverReady
 						? ''
 						: 'thumb-shimmer'}"
 				>
@@ -1854,7 +1864,7 @@ flowchart LR
 						bind:this={coverImgEl}
 						src={draft.thumbnail}
 						alt="Cover preview"
-						class="h-full w-full object-cover transition-opacity duration-200 {coverReady
+						class="block h-auto w-full transition-opacity duration-200 {coverReady
 							? 'opacity-100'
 							: 'opacity-0'}"
 						onload={() => (coverDecoded = draft.thumbnail)}

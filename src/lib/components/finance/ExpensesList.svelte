@@ -350,6 +350,7 @@
 			<Select.Value placeholder="Group by" />
 		</Select.Trigger>
 		<Select.Content>
+			<Select.Label>Group by</Select.Label>
 			{#each GROUP_ITEMS as item (item.value)}
 				<Select.Item value={item.value} label={item.label} />
 			{/each}

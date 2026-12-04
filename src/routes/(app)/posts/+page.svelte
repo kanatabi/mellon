@@ -933,7 +933,7 @@
 					post
 				</span>
 				<div class="flex items-center gap-1.5">
-					{#if peekShareUrl && peekPost}
+					{#if peekPost && peekPost.status === 'published'}
 						<Popover.Root bind:open={peekShareOpen}>
 							<Popover.Trigger
 								aria-label="Share post"
@@ -947,11 +947,21 @@
 								side="bottom"
 								class="w-auto border-0 bg-transparent p-0 shadow-none ring-0"
 							>
-								<SharePostCard
-									title={peekPost.title}
-									url={peekShareUrl}
-									onclose={() => (peekShareOpen = false)}
-								/>
+								{#if peekShareUrl}
+									<SharePostCard
+										title={peekPost.title}
+										url={peekShareUrl}
+										onclose={() => (peekShareOpen = false)}
+									/>
+								{:else}
+									<div class="w-72 rounded-lg border border-border bg-card p-3">
+										<p class="text-xs font-medium text-foreground">Share</p>
+										<p class="mt-1 text-[11px] leading-4 text-muted-foreground">
+											The public site URL is not configured yet, so there is no share link. Set
+											<code class="font-mono">PUBLIC_SITE_URL</code> on the server.
+										</p>
+									</div>
+								{/if}
 							</Popover.Content>
 						</Popover.Root>
 					{/if}

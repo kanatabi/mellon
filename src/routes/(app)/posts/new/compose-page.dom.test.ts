@@ -192,18 +192,27 @@ describe('the desktop shell (1440)', () => {
 		expect(rail.className).toContain('bg-card');
 	});
 
-	it('renders title and subtitle as inline text with a focus underline, not card boxes', async () => {
+	it('renders the title inline and the subtitle as a rail field', async () => {
 		const { container } = await mount();
 		const title = container.querySelector('input[aria-label="Title"]') as HTMLInputElement;
-		const subtitle = container.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
-		for (const field of [title, subtitle]) {
-			// single-line underline grammar: no rounded box, no full border
-			expect(field.className).toContain('border-0');
-			expect(field.className).toContain('border-b');
-			expect(field.className).toContain('rounded-none');
-			expect(field.className).not.toContain('rounded-md');
-			expect(field.className).not.toContain('border border-transparent');
-		}
+		// the head keeps the single-line underline grammar: no rounded box,
+		// no full border
+		expect(title.className).toContain('border-0');
+		expect(title.className).toContain('border-b');
+		expect(title.className).toContain('rounded-none');
+		expect(title.className).not.toContain('rounded-md');
+		expect(title.className).not.toContain('border border-transparent');
+		// the dek is a rail field now, not a second header input
+		const rail = container.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+		const subtitle = rail.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
+		expect(subtitle).toBeTruthy();
+		expect(subtitle.className).toContain('rounded-md');
+		expect(subtitle.className).toContain('bg-muted/40');
+		expect(container.querySelector('[data-region="compose-header"]')!.contains(subtitle)).toBe(
+			false
+		);
 	});
 
 	it('keeps the title field and Draft badge on ONE non-wrapping row (owner QA 2026-12-03)', async () => {

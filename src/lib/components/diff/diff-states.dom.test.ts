@@ -25,7 +25,16 @@ describe('DiffConflictBanner — the rev-mismatch state', () => {
 		await fireEvent.click(banner.getByRole('button', { name: 'Reload head' }));
 		expect(Number(counter().textContent)).toBe(before + 1);
 		// it announces itself — a conflict is an alert, not decoration
-		expect(banner.getByRole('alert')).toBeTruthy();
+		const alert = banner.getByRole('alert');
+		expect(alert).toBeTruthy();
+		// compact banner (owner QA 2026-12-04): no 44px header band and a
+		// 28px visible reload door inside its 44px hit frame
+		const head = alert.querySelector(':scope > div') as HTMLElement;
+		expect(head.className).toContain('items-center');
+		expect(head.className).not.toContain('h-11');
+		const reload = banner.getByRole('button', { name: 'Reload head' });
+		expect(reload.className).toContain('h-7');
+		expect(reload.className).toContain('touch-target');
 	});
 });
 

@@ -121,14 +121,20 @@ beforeAll(() => {
 	(HTMLElement.prototype as unknown as { animate: unknown }).animate = stub;
 });
 
-describe('the compose head (inline title and subtitle)', () => {
-	it('edits title and subtitle in place — no modal, no rail detour', async () => {
+describe('the compose head (inline title, rail subtitle)', () => {
+	it('edits the title in place and keeps the subtitle in the rail', async () => {
 		await mount();
 		const title = document.querySelector('input[aria-label="Title"]') as HTMLInputElement;
-		const subtitle = document.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
+		const aside = document.querySelector(
+			'aside[aria-label="Post actions and settings"]'
+		) as HTMLElement;
+		const subtitle = aside.querySelector('input[aria-label="Subtitle"]') as HTMLInputElement;
 		expect(title.value).toBe('A post');
 		expect(subtitle.value).toBe('sub');
 		expect(title.className).toContain('font-brand'); // the serif the blog renders
+		expect(document.querySelector('[data-region="compose-header"]')!.contains(subtitle)).toBe(
+			false
+		);
 	});
 
 	it('the compose bar carries the tabs, the word count and the primary action', async () => {

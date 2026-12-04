@@ -115,9 +115,12 @@ export function clampEntry(def: WidgetDef, e: WidgetLayoutEntry): WidgetLayoutEn
  * free. Gaps with something occupying above STAY — holes are legal.
  */
 export function compact(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
+	// A stored/committed overlap is repaired before gravity: every mutation
+	// funnels through compact, so two cards can never share cells on screen.
+	const clean = resolveOverlaps(entries);
 	// process top-down (lower items must see raised neighbors), but write
 	// back IN INPUT ORDER — the store's array order stays user-stable
-	const sorted = [...entries].sort((a, b) => a.y - b.y || a.x - b.x);
+	const sorted = [...clean].sort((a, b) => a.y - b.y || a.x - b.x);
 	const moved = new Map(sorted.map((e) => [e.id, { ...e }]));
 	for (const id of moved.keys()) {
 		let cur = moved.get(id)!;
@@ -128,7 +131,28 @@ export function compact(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
 			cur = raised;
 		}
 	}
-	return entries.map((e) => moved.get(e.id) ?? e);
+	return clean.map((e) => moved.get(e.id) ?? e);
+}
+
+/**
+ * Repair stored overlaps: process top-down and push any entry that collides
+ * with an already-placed sibling below it (cascading). A persisted layout can
+ * predate a span change or a hand edit; the canvas must never keep two cards
+ * on the same cells even when the numbers arrive overlapping.
+ */
+export function resolveOverlaps(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
+	const sorted = [...entries].sort((a, b) => a.y - b.y || a.x - b.x);
+	const placed: WidgetLayoutEntry[] = [];
+	for (const entry of sorted) {
+		let cur = { ...entry };
+		for (let guard = 0; guard < entries.length * 4; guard++) {
+			const hit = placed.find((other) => collides(cur, other));
+			if (!hit) break;
+			cur = { ...cur, y: hit.y + hit.h };
+		}
+		placed.push(cur);
+	}
+	return entries.map((entry) => placed.find((p) => p.id === entry.id) ?? entry);
 }
 
 /**
@@ -210,7 +234,7 @@ export function reconcileLayout(
 		seen.add(entry.id);
 		out.push(clampEntry(def, entry));
 	}
-	return compact(out);
+	return compact(resolveOverlaps(out));
 }
 
 /**

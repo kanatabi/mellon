@@ -209,6 +209,19 @@
 
 	let inviteUsername = $state('');
 	let inviteRole = $state<FinanceRole>('member');
+	type SentInvite = {
+		id: string;
+		workspaceId: string;
+		username: string;
+		role: FinanceRole;
+		createdAt: string;
+	};
+	// lumen's wire lists only the caller's inbox; invites created from this
+	// screen are kept here so the frame's pending rows can be resent/revoked.
+	let sentInvites = $state<SentInvite[]>([]);
+	const visibleSentInvites = $derived(
+		sentInvites.filter((invite) => invite.workspaceId === selected?.id)
+	);
 	let inviteBusy = $state(false);
 	let inviteError = $state<string | null>(null);
 	let people = $state<FinancePerson[]>([]);
@@ -378,13 +391,62 @@
 		if (!selected || !inviteUsername.trim() || inviteBusy) return;
 		inviteBusy = true;
 		inviteError = null;
+		const handle = inviteUsername.trim();
+		const username = handle.replace(/^@/, '');
+		const role = inviteRole;
 		try {
-			await client.financeInviteCreate(selected.id, inviteUsername.trim(), inviteRole);
+			const created = await client.financeInviteCreate(selected.id, handle, role);
+			sentInvites = [
+				{
+					id: created.id,
+					workspaceId: selected.id,
+					username,
+					role,
+					createdAt: created.createdAt
+				},
+				...sentInvites.filter((invite) => invite.id !== created.id)
+			];
 			inviteUsername = '';
 			inviteRole = 'member';
 			closePeople();
 			peopleError = null;
 			flash({ kind: 'ok', title: 'Invitation sent' });
+		} catch (e) {
+			inviteError = errorText(e);
+		} finally {
+			inviteBusy = false;
+		}
+	}
+
+	async function resendSentInvite(invite: SentInvite) {
+		if (!selected || inviteBusy) return;
+		inviteBusy = true;
+		inviteError = null;
+		try {
+			const created = await client.financeInviteCreate(
+				selected.id,
+				`@${invite.username}`,
+				invite.role
+			);
+			sentInvites = sentInvites.map((row) =>
+				row.id === invite.id ? { ...row, id: created.id, createdAt: created.createdAt } : row
+			);
+			flash({ kind: 'ok', title: 'Invitation resent' });
+		} catch (e) {
+			inviteError = errorText(e);
+		} finally {
+			inviteBusy = false;
+		}
+	}
+
+	async function revokeSentInvite(invite: SentInvite) {
+		if (!selected || inviteBusy) return;
+		inviteBusy = true;
+		inviteError = null;
+		try {
+			await client.financeInviteRevoke(selected.id, invite.id);
+			sentInvites = sentInvites.filter((row) => row.id !== invite.id);
+			flash({ kind: 'ok', title: 'Invitation revoked' });
 		} catch (e) {
 			inviteError = errorText(e);
 		} finally {
@@ -1825,6 +1887,52 @@
 									<p class="text-[10px] text-muted-foreground">
 										The invite is pending until it is accepted.
 									</p>
+									{#if visibleSentInvites.length > 0}
+										<div class="mt-1 flex flex-col gap-1.5">
+											{#each visibleSentInvites as invite (invite.id)}
+												<div
+													class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5"
+												>
+													<span class="flex min-w-0 items-center gap-1.5 text-xs">
+														<span
+															class="size-1.5 shrink-0 rounded-full bg-accent-amber"
+															aria-hidden="true"
+														></span>
+														<span class="truncate">
+															<span class="font-mono">@{invite.username}</span>
+															· {invite.role === 'admin' ? 'Admin' : 'Member'}
+															· invite sent {new Date(invite.createdAt).toLocaleDateString(
+																undefined,
+																{ day: 'numeric', month: 'short' }
+															)}
+														</span>
+													</span>
+													<span class="flex shrink-0 items-center gap-2">
+														<button
+															type="button"
+															class="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-40"
+															disabled={inviteBusy}
+															onclick={() => void resendSentInvite(invite)}
+														>
+															Resend
+														</button>
+														<button
+															type="button"
+															class="text-[11px] text-muted-foreground underline-offset-2 hover:text-danger hover:underline disabled:opacity-40"
+															disabled={inviteBusy}
+															onclick={() => void revokeSentInvite(invite)}
+														>
+															Revoke
+														</button>
+													</span>
+												</div>
+											{/each}
+											<p class="text-[10px] text-muted-foreground">
+												Lumen lists only your inbox, so this shows invites sent from this screen in
+												this session.
+											</p>
+										</div>
+									{/if}
 								</form>
 							{/if}
 						</div>

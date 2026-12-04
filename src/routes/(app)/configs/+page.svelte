@@ -6,6 +6,7 @@
 	import OnboardDialog from '#lib/components/vault/onboard-dialog.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import VaultTabs from '#lib/components/vault/vault-tabs.svelte';
 	import { orderEnvs } from '#lib/secrets-diff.ts';
 	import type { EstateRow } from '#lib/api/types.ts';
 	import type { PageData } from './$types';
@@ -67,44 +68,44 @@
 <section class="flex flex-col gap-4">
 	<h1 class="sr-only">Secrets summary</h1>
 
-	<!-- Toolbar (the frame keeps the tabs as the title): the app filter and the
-	     onboard verb sit together at the right edge — the filter is NOT a
-	     centered island (a grow + ml-auto pair split the free space in half;
-	     the frame anchors the pair). -->
-	<div data-slot="browse-toolbar" class="flex flex-wrap items-center gap-2">
-		<div
-			data-slot="app-filter"
-			class="relative flex w-full min-w-0 items-center sm:ml-auto sm:w-72 sm:shrink-0"
-		>
-			<Input
-				type="search"
-				bind:value={filter}
-				placeholder="Filter apps…"
-				aria-label="Filter apps"
-				class="h-9 w-full pr-9 text-xs"
-			/>
-			{#if filter}
-				<Button
-					type="button"
-					variant="soft"
-					class="absolute right-1 rounded-full p-1"
-					onclick={() => (filter = '')}
-					aria-label="Clear app filter"
-				>
-					<X class="size-3.5" />
-				</Button>
-			{/if}
-		</div>
-		<Button
-			type="button"
-			variant="primary"
-			size="mobile"
-			class="ml-auto gap-1.5 sm:ml-0"
-			onclick={() => (onboardOpen = true)}
-		>
-			<Plus class="size-4" /> App
-		</Button>
-	</div>
+	<!-- The tabs and the frame's right-edge pair share ONE row; the filter is
+	     not a centered island. -->
+	<VaultTabs>
+		{#snippet actions()}
+			<div
+				data-slot="app-filter"
+				class="relative flex w-full min-w-0 items-center sm:w-72 sm:shrink-0"
+			>
+				<Input
+					type="search"
+					bind:value={filter}
+					placeholder="Filter apps…"
+					aria-label="Filter apps"
+					class="h-9 w-full pr-9 text-xs"
+				/>
+				{#if filter}
+					<Button
+						type="button"
+						variant="soft"
+						class="absolute right-1 rounded-full p-1"
+						onclick={() => (filter = '')}
+						aria-label="Clear app filter"
+					>
+						<X class="size-3.5" />
+					</Button>
+				{/if}
+			</div>
+			<Button
+				type="button"
+				variant="primary"
+				size="mobile"
+				class="gap-1.5"
+				onclick={() => (onboardOpen = true)}
+			>
+				<Plus class="size-4" /> App
+			</Button>
+		{/snippet}
+	</VaultTabs>
 
 	{#snippet matrixCell(app: string, column: ContentColumn)}
 		{#if column.key === 'app'}

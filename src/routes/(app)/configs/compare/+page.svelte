@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ArrowLeftRight, Eye, EyeOff, GitCompareArrows } from 'lucide-svelte';
+	import { ArrowLeftRight, Eye, EyeOff } from 'lucide-svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import EmptyState from '#lib/components/content/empty-state.svelte';
@@ -16,6 +16,7 @@
 		type CompareContent
 	} from '#lib/secrets-diff.ts';
 	import DiffTable from '#lib/components/DiffTable.svelte';
+	import VaultTabs from '#lib/components/vault/vault-tabs.svelte';
 	import type { PageData } from './$types';
 
 	interface Props {
@@ -218,107 +219,101 @@
 </svelte:head>
 
 <section class="flex flex-col gap-4">
-	<!-- The shared Vault header (layout) owns the crumb and the tabs. The page
-	     keeps the frame's one control row: version pair ⇄, the view segment,
-	     the display switch. Raw/parsed, wrap and hide-unchanged stay palette
-	     verbs (the frame does not print them; the palette keeps them
+	<!-- The tabs row owns the frame's controls: version pair ⇄, the view
+	     segment, the display switch. Raw/parsed, wrap and hide-unchanged stay
+	     palette verbs (the frame does not print them; the palette keeps them
 	     reachable). -->
-	<div class="flex flex-wrap items-center gap-2">
-		<h1
-			class="flex items-center gap-2 text-2xl leading-[34px] font-semibold tracking-tight lg:sr-only"
-		>
-			<GitCompareArrows class="size-5 text-muted-foreground lg:hidden" aria-hidden="true" />
-			Compare versions
-		</h1>
+	<VaultTabs>
+		{#snippet actions()}
+			<div class="flex flex-wrap items-center gap-2">
+				<div class="flex items-center gap-1">
+					<Select.Root
+						type="single"
+						items={versionOptions}
+						value={String(data.fromV)}
+						onValueChange={(from) => go({ from: Number(from) })}
+					>
+						<Select.Trigger size="sm" aria-label="From version" class="w-20 justify-between">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content class="min-w-[300px]">
+							{#each versionOptions as v (v.value)}
+								<Select.Item value={v.value} label={v.label}>
+									<span class="flex w-full items-baseline justify-between gap-3">
+										<span>{v.label}</span>
+										<span class="text-[10px] text-muted-foreground">{v.detail}</span>
+									</span>
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<Button
+						type="button"
+						onclick={swap}
+						aria-label="Swap versions"
+						variant="quiet"
+						class="px-1.5 py-1.5"
+					>
+						<ArrowLeftRight class="size-3.5" />
+					</Button>
+					<Select.Root
+						type="single"
+						items={versionOptions}
+						value={String(data.toV)}
+						onValueChange={(to) => go({ to: Number(to) })}
+					>
+						<Select.Trigger size="sm" aria-label="To version" class="w-20 justify-between">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content class="min-w-[300px]">
+							{#each versionOptions as v (v.value)}
+								<Select.Item value={v.value} label={v.label}>
+									<span class="flex w-full items-baseline justify-between gap-3">
+										<span>{v.label}</span>
+										<span class="text-[10px] text-muted-foreground">{v.detail}</span>
+									</span>
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
 
-		<div class="flex flex-wrap items-center gap-2 sm:ml-auto">
-			<div class="flex items-center gap-1">
-				<Select.Root
-					type="single"
-					items={versionOptions}
-					value={String(data.fromV)}
-					onValueChange={(from) => go({ from: Number(from) })}
+				<div
+					class="flex rounded-lg border border-border bg-muted p-0.5"
+					role="group"
+					aria-label="Presentation"
 				>
-					<Select.Trigger size="sm" aria-label="From version" class="w-20 justify-between">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content class="min-w-[300px]">
-						{#each versionOptions as v (v.value)}
-							<Select.Item value={v.value} label={v.label}>
-								<span class="flex w-full items-baseline justify-between gap-3">
-									<span>{v.label}</span>
-									<span class="text-[10px] text-muted-foreground">{v.detail}</span>
-								</span>
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+					{#each PRESENTATIONS as p (p)}
+						<button
+							type="button"
+							onclick={() => (presentation = p)}
+							aria-pressed={presentation === p}
+							class="h-8 rounded-md px-3 text-xs capitalize transition-colors {presentation === p
+								? 'bg-card text-foreground ring-1 ring-border'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							{p}
+						</button>
+					{/each}
+				</div>
+
 				<Button
 					type="button"
-					onclick={swap}
-					aria-label="Swap versions"
+					onclick={() => (revealAll = !revealAll)}
+					aria-pressed={revealAll}
+					aria-label={revealAll ? 'Hide values' : 'Show values'}
 					variant="quiet"
-					class="px-1.5 py-1.5"
+					class="gap-1.5 {revealAll
+						? 'border-accent-amber bg-accent-amber/10 text-accent-amber'
+						: 'hover:text-foreground'}"
 				>
-					<ArrowLeftRight class="size-3.5" />
+					{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
+					{revealAll ? 'Hide values' : 'Show values'}
 				</Button>
-				<Select.Root
-					type="single"
-					items={versionOptions}
-					value={String(data.toV)}
-					onValueChange={(to) => go({ to: Number(to) })}
-				>
-					<Select.Trigger size="sm" aria-label="To version" class="w-20 justify-between">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content class="min-w-[300px]">
-						{#each versionOptions as v (v.value)}
-							<Select.Item value={v.value} label={v.label}>
-								<span class="flex w-full items-baseline justify-between gap-3">
-									<span>{v.label}</span>
-									<span class="text-[10px] text-muted-foreground">{v.detail}</span>
-								</span>
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
 			</div>
-
-			<div
-				class="flex rounded-lg border border-border bg-muted p-0.5"
-				role="group"
-				aria-label="Presentation"
-			>
-				{#each PRESENTATIONS as p (p)}
-					<button
-						type="button"
-						onclick={() => (presentation = p)}
-						aria-pressed={presentation === p}
-						class="h-8 rounded-md px-3 text-xs capitalize transition-colors {presentation === p
-							? 'bg-card text-foreground ring-1 ring-border'
-							: 'text-muted-foreground hover:text-foreground'}"
-					>
-						{p}
-					</button>
-				{/each}
-			</div>
-
-			<Button
-				type="button"
-				onclick={() => (revealAll = !revealAll)}
-				aria-pressed={revealAll}
-				aria-label={revealAll ? 'Hide values' : 'Show values'}
-				variant="quiet"
-				class="gap-1.5 {revealAll
-					? 'border-accent-amber bg-accent-amber/10 text-accent-amber'
-					: 'hover:text-foreground'}"
-			>
-				{#if revealAll}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
-				{revealAll ? 'Hide values' : 'Show values'}
-			</Button>
-		</div>
-	</div>
-
+		{/snippet}
+	</VaultTabs>
+	<h1 class="sr-only">Compare versions</h1>
 	{#if !ready}
 		<div class="rounded-lg border border-border bg-card">
 			<EmptyState

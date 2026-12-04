@@ -57,7 +57,7 @@ describe('appearance', () => {
 		expect(getByRole('button', { name: /Import/ })).toBeTruthy();
 	});
 
-	it('lays the library out 1/2/3 columns for phone/tablet/desktop', () => {
+	it('sizes the library tracks from the pane, not the viewport', () => {
 		const { container } = render(AppearancePage);
 		const grids = [...container.querySelectorAll<HTMLElement>('[data-slot="theme-grid"]')];
 
@@ -65,10 +65,10 @@ describe('appearance', () => {
 		expect(grids.length).toBeGreaterThanOrEqual(3);
 		for (const grid of grids) {
 			const classes = grid.className.split(/\s+/);
-			expect(classes).toContain('grid-cols-1');
-			expect(classes).toContain('sm:grid-cols-2');
-			expect(classes).toContain('xl:grid-cols-3');
-			// no fixed card width and no competing base track count
+			// auto-fit: 1 at phone, 2 at the 711px pane, 3 only when the pane
+			// actually grows; the 17rem floor stops the 220px squeeze
+			expect(classes).toContain('grid-cols-[repeat(auto-fit,minmax(17rem,1fr))]');
+			expect(classes).not.toContain('xl:grid-cols-3');
 			expect(classes).not.toContain('grid-cols-2');
 			expect(classes).not.toContain('grid-cols-3');
 		}

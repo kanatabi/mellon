@@ -153,6 +153,15 @@ describe('reconcileLayout (v4 — placed-or-absent)', () => {
 		expect(out.map((e) => e.id)).toEqual(['a']); // b is the picker's to add
 	});
 
+	it('repairs a stored overlap instead of painting two cards on one cell', () => {
+		const out = reconcileLayout(
+			{ version: 4, entries: [at('a', 0, 0, 12, 4), at('b', 0, 2, 12, 4)] },
+			defs
+		);
+		expect(collides(out[0], out[1])).toBe(false);
+		expect(out.find((e) => e.id === 'b')!.y).toBe(4);
+	});
+
 	it('drops unknown ids and clamps positions', () => {
 		const out = reconcileLayout(
 			{ version: 4, entries: [at('a', 20, 0), at('ghost', 0, 0, 6, 6)] },

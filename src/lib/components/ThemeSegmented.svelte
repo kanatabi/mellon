@@ -14,9 +14,11 @@
 	interface Props {
 		/** Phone-sized icon-only control: labels stay as the accessible name. */
 		compact?: boolean;
+		/** Fill the container (the account menu's full-width mode switch). */
+		fullWidth?: boolean;
 	}
 
-	let { compact = false }: Props = $props();
+	let { compact = false, fullWidth = false }: Props = $props();
 
 	const modes = $derived(preferenceModesOf(themeState.theme));
 
@@ -45,7 +47,9 @@
 </script>
 
 <div
-	class="flex w-fit shrink-0 rounded-lg border border-border bg-muted p-0.5"
+	class="flex {fullWidth
+		? 'w-full'
+		: 'w-fit shrink-0'} rounded-lg border border-border bg-muted p-0.5"
 	role="radiogroup"
 	aria-label="Mode"
 	tabindex="-1"
@@ -58,8 +62,9 @@
 			aria-checked={themeState.mode === m}
 			tabindex={themeState.mode === m ? 0 : -1}
 			onclick={() => setMode(m)}
-			class="touch-target flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors {themeState.mode ===
-			m
+			class="touch-target flex items-center {fullWidth
+				? 'flex-1 justify-center'
+				: ''} gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors {themeState.mode === m
 				? 'bg-card text-foreground ring-1 ring-border'
 				: 'text-muted-foreground hover:text-foreground'}"
 		>

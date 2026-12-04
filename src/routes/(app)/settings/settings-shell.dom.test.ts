@@ -107,3 +107,22 @@ describe('the settings shell nav', () => {
 		expect(container.querySelector('nav[aria-label="Settings sections"]')).toBeNull();
 	});
 });
+
+describe('the settings shell centring', () => {
+	it('centres the nav + content group once the viewport grows past the measure', () => {
+		setPage('/settings/profile');
+		const { container } = render(Layout, { props: { children } });
+		const shell = container.querySelector('[data-slot="settings-shell"]') as HTMLElement;
+		expect(shell).toBeTruthy();
+		expect(shell.className).toContain('mx-auto');
+		expect(shell.className).toContain('max-w-[83.5rem]');
+	});
+
+	it('leaves the plain index/theme-editor canvas uncentred', () => {
+		setPage('/settings');
+		const { container } = render(Layout, { props: { children } });
+		const shell = container.querySelector('[data-slot="settings-shell"]') as HTMLElement;
+		expect(shell.className).not.toContain('mx-auto');
+		expect(shell.className).not.toContain('max-w-[83.5rem]');
+	});
+});

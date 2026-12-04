@@ -65,14 +65,14 @@ describe('Browse — the estate matrix', () => {
 		const { container, getByLabelText, getByRole } = render(Fixture);
 		const filter = getByLabelText('Filter apps');
 		const seat = filter.closest('[data-slot="app-filter"]') as HTMLElement;
-		const toolbar = container.querySelector('[data-slot="browse-toolbar"]') as HTMLElement;
+		const toolbar = container.querySelector('[data-slot="vault-actions"]') as HTMLElement;
 
 		expect(toolbar).toBeTruthy();
 		expect(seat).toBeTruthy();
 		const seatClasses = (seat.getAttribute('class') ?? '').split(/\s+/);
-		// the frame anchors the filter + verb as a right-edge pair: no grow (the
-		// old grow+ml-auto split the free space and produced a centered island)
-		expect(seatClasses).toContain('sm:ml-auto');
+		// the tabs row seats the filter + verb as a right-edge pair; the action
+		// cluster already right-aligns, so the seat must not self-center
+		expect(seatClasses).not.toContain('sm:ml-auto');
 		expect(seatClasses).toContain('sm:w-72');
 		expect(seatClasses).not.toContain('grow');
 		expect(toolbar.lastElementChild).toBe(getByRole('button', { name: 'App' }));
