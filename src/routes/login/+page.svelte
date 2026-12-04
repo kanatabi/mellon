@@ -55,7 +55,7 @@
 	<title>Sign in · mellon</title>
 </svelte:head>
 
-<AuthShell title="Welcome back." subtitle="Sign in to manage the blog, the vault, and the work.">
+<AuthShell title="Sign in" subtitle="Your session is minted by lumen and lasts 12 hours.">
 	<!-- EVERY login method is a NAMED action: with named actions present,
 	     Kit's default action is unreachable. password + passkey = named. -->
 	<form
@@ -72,7 +72,8 @@
 	>
 		<input type="hidden" name="next" value={data.next} />
 		<label class="flex flex-col gap-1.5">
-			<span class="text-xs font-medium tracking-widest text-muted-foreground uppercase"
+			<span
+				class="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase lg:text-xs lg:tracking-normal lg:normal-case"
 				>Username</span
 			>
 			<Input
@@ -80,12 +81,13 @@
 				name="username"
 				required
 				autocomplete="username"
-				class="w-full"
+				class="h-11 w-full"
 				placeholder="your username"
 			/>
 		</label>
 		<label class="flex flex-col gap-1.5">
-			<span class="text-xs font-medium tracking-widest text-muted-foreground uppercase"
+			<span
+				class="text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase lg:text-xs lg:tracking-normal lg:normal-case"
 				>Password</span
 			>
 			<span class="relative block">
@@ -94,28 +96,35 @@
 					name="password"
 					required
 					autocomplete="current-password"
-					class="w-full pr-10"
+					class="h-11 w-full pr-10"
 					placeholder="your password"
 				/>
-				<button
-					type="button"
-					class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-					aria-label={showPassword ? 'Hide password' : 'Show password'}
-					aria-pressed={showPassword}
-					onclick={() => (showPassword = !showPassword)}
-				>
-					{#if showPassword}
-						<EyeOff class="size-4" aria-hidden="true" />
-					{:else}
-						<Eye class="size-4" aria-hidden="true" />
-					{/if}
-				</button>
+				<span class="absolute inset-y-0 right-1.5 flex items-center">
+					<button
+						type="button"
+						class="touch-target grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+						aria-label={showPassword ? 'Hide password' : 'Show password'}
+						aria-pressed={showPassword}
+						onclick={() => (showPassword = !showPassword)}
+					>
+						{#if showPassword}
+							<EyeOff class="size-4" aria-hidden="true" />
+						{:else}
+							<Eye class="size-4" aria-hidden="true" />
+						{/if}
+					</button>
+				</span>
 			</span>
 		</label>
 		{#if form?.message}
 			<p class="text-xs leading-relaxed text-danger" role="alert">{form.message}</p>
 		{/if}
-		<Button type="submit" variant="primary" class="mt-1 w-full justify-center" disabled={pending}>
+		<Button
+			type="submit"
+			variant="primary"
+			class="mt-1 h-10 w-full justify-center bg-foreground text-background hover:bg-foreground/90 max-lg:h-11"
+			disabled={pending}
+		>
 			{#if pending}
 				<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
 				<span>Signing in…</span>
@@ -124,9 +133,6 @@
 				Sign in
 			{/if}
 		</Button>
-		<p class="text-center text-xs leading-relaxed text-muted-foreground/70">
-			Sessions last 12 hours. Need a reset? Ask the owner for a temporary password.
-		</p>
 	</form>
 
 	{#if data.methods.includes('passkey')}
@@ -141,7 +147,7 @@
 			<Button
 				type="button"
 				variant="outline"
-				class="w-full justify-center gap-2"
+				class="h-10 w-full justify-center gap-2 max-lg:h-11"
 				disabled={passkeyBusy}
 				onclick={() => void loginWithPasskey()}
 			>

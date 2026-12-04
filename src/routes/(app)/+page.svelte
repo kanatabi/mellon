@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Plus, SquarePlus } from 'lucide-svelte';
+	import { SquarePlus } from 'lucide-svelte';
 	import DashboardGrid from '#lib/dashboard/DashboardGrid.svelte';
 	import WidgetPicker from '#lib/dashboard/WidgetPicker.svelte';
+	import PageHeader from '#lib/components/content/page-header.svelte';
 	import { dashboardLayout } from '#lib/dashboard/dashboard.svelte.ts';
 	import { WIDGETS, widgetHeld } from '#lib/dashboard/widgets/registry.ts';
 	import { page } from '$app/state';
@@ -30,30 +31,26 @@
 	<title>Dashboard · mellon</title>
 </svelte:head>
 
-<section class="flex flex-col gap-5">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-		<div class="flex flex-col gap-1">
-			<h1 class="text-3xl font-semibold tracking-tight">Dashboard</h1>
-			<p class="text-xs leading-relaxed text-muted-foreground">
-				Your estate at a glance — the work, the content, the state.
-			</p>
-		</div>
-		<div class="flex items-center gap-2">
+<section class="flex flex-col gap-4">
+	<!-- The subtitle's colon is the phone mock's own variant of the line:
+	     house copy has no em dashes outside relayed lumen copy (§7). -->
+	<PageHeader
+		title="Dashboard"
+		subtitle="Your estate at a glance: the work, the content, the state."
+	>
+		{#snippet actions()}
+			<!-- The Home header carries ONE action (DESIGN-PORTAL §4.1): Compose
+			     lives on the rail and is gated there; a second New Post here was
+			     ungated and duplicated it. -->
 			<button
 				type="button"
 				onclick={() => (pickerOpen = true)}
 				class="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-brand sm:px-4"
 			>
-				<SquarePlus class="size-4" /> Add Widget
+				<SquarePlus class="size-4" /> Add widget
 			</button>
-			<a
-				href="/posts/new"
-				class="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-brand/90 sm:px-4"
-			>
-				<Plus class="size-4" /> New Post
-			</a>
-		</div>
-	</div>
+		{/snippet}
+	</PageHeader>
 
 	{#if !anyAvailable}
 		<!-- the quiet degradation (the RBAC spine): a scope-less account's
@@ -61,7 +58,7 @@
 		<div class="rounded-lg border border-border bg-card p-6 text-center">
 			<p class="text-sm text-foreground">Your dashboard is waiting on widgets.</p>
 			<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-				your account has no app access yet — ask an administrator to grant you scopes, and your
+				your account has no app access yet. Ask an administrator to grant you scopes, and your
 				widgets will appear here.
 			</p>
 		</div>
@@ -71,14 +68,14 @@
 		<div class="rounded-lg border border-border bg-card p-6 text-center">
 			<p class="text-sm text-foreground">Your canvas is empty.</p>
 			<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-				add widgets from the panel — they land at the first free slot
+				add widgets from the panel; they land at the first free slot
 			</p>
 			<button
 				type="button"
 				onclick={() => (pickerOpen = true)}
 				class="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90"
 			>
-				Add Widget
+				Add widget
 			</button>
 		</div>
 	{:else}

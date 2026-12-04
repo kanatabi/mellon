@@ -40,6 +40,28 @@ export function spanHeightPx(rowSpan: number): number {
 	return rowSpan * ROW_UNIT_PX + (rowSpan - 1) * GRID_GAP_PX;
 }
 
+/** The card shell's fixed vertical chrome (WidgetCard.svelte), mirrored
+ *  for the fit tests: 1px borders, `p-4`, the header row (the delete
+ *  button's `p-1` + 14px glyph = 22px is the tallest child), and the
+ *  `gap-2.5` between header and body. A body's usable height is the
+ *  span minus this chrome — the number a body's content must stay
+ *  under to render without scrolling. */
+export const CARD_BORDER_PX = 1;
+export const CARD_PAD_PX = 16;
+export const CARD_HEADER_PX = 22;
+export const CARD_GAP_PX = 10;
+
+/** The body viewport a card of this span gives its widget. NOTE: the
+ *  Needs-you default (4 rows) fills it with three 44px rows + the badge
+ *  (148 of 158px), so a two-signal desktop keeps one reserved row of
+ *  slack (LOW, deliberate — the 3-row span would clip). Stacked phone
+ *  entries are `height: auto`, so they hug their rows instead. */
+export function cardBodyHeightPx(rowSpan: number): number {
+	const height =
+		spanHeightPx(rowSpan) - 2 * (CARD_BORDER_PX + CARD_PAD_PX) - CARD_HEADER_PX - CARD_GAP_PX;
+	return Math.max(0, height);
+}
+
 /**
  * The column geometry with the GUTTER (the react-grid-layout margin
  * rule): the CELL pitch is (canvasWidth + gap) / 24 and each widget
@@ -93,9 +115,12 @@ export function clampEntry(def: WidgetDef, e: WidgetLayoutEntry): WidgetLayoutEn
  * free. Gaps with something occupying above STAY — holes are legal.
  */
 export function compact(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
+	// A stored/committed overlap is repaired before gravity: every mutation
+	// funnels through compact, so two cards can never share cells on screen.
+	const clean = resolveOverlaps(entries);
 	// process top-down (lower items must see raised neighbors), but write
 	// back IN INPUT ORDER — the store's array order stays user-stable
-	const sorted = [...entries].sort((a, b) => a.y - b.y || a.x - b.x);
+	const sorted = [...clean].sort((a, b) => a.y - b.y || a.x - b.x);
 	const moved = new Map(sorted.map((e) => [e.id, { ...e }]));
 	for (const id of moved.keys()) {
 		let cur = moved.get(id)!;
@@ -106,7 +131,28 @@ export function compact(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
 			cur = raised;
 		}
 	}
-	return entries.map((e) => moved.get(e.id) ?? e);
+	return clean.map((e) => moved.get(e.id) ?? e);
+}
+
+/**
+ * Repair stored overlaps: process top-down and push any entry that collides
+ * with an already-placed sibling below it (cascading). A persisted layout can
+ * predate a span change or a hand edit; the canvas must never keep two cards
+ * on the same cells even when the numbers arrive overlapping.
+ */
+export function resolveOverlaps(entries: WidgetLayoutEntry[]): WidgetLayoutEntry[] {
+	const sorted = [...entries].sort((a, b) => a.y - b.y || a.x - b.x);
+	const placed: WidgetLayoutEntry[] = [];
+	for (const entry of sorted) {
+		let cur = { ...entry };
+		for (let guard = 0; guard < entries.length * 4; guard++) {
+			const hit = placed.find((other) => collides(cur, other));
+			if (!hit) break;
+			cur = { ...cur, y: hit.y + hit.h };
+		}
+		placed.push(cur);
+	}
+	return entries.map((entry) => placed.find((p) => p.id === entry.id) ?? entry);
 }
 
 /**
@@ -188,7 +234,7 @@ export function reconcileLayout(
 		seen.add(entry.id);
 		out.push(clampEntry(def, entry));
 	}
-	return compact(out);
+	return compact(resolveOverlaps(out));
 }
 
 /**

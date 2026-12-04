@@ -29,9 +29,33 @@
 		/** The line under the table (the changed-count, the unchanged-count). */
 		foot?: Snippet;
 		keyHeading?: string;
+		/** The status chip column (default true). The Vault compare frame
+		 *  carries the status in the row fill and the key marker instead. */
+		showStatus?: boolean;
+		/** Row surface, appended to the row's classes (the Vault compare
+		 *  frame tints a whole added/removed/changed key row). */
+		rowClass?: (row: DiffTableRow) => string;
+		/** Key cell extra classes (weight, the changed marker's spacing). */
+		keyClass?: (row: DiffTableRow) => string;
+		/** Leading marker inside the key cell (the Vault compare dot). */
+		keyLeading?: Snippet<[DiffTableRow]>;
+		/** Keep unchanged rows at full ink (the Vault frame does not dim). */
+		dimSame?: boolean;
 	}
 
-	let { rows, fromHeading, toHeading, cell, foot, keyHeading = 'key' }: Props = $props();
+	let {
+		rows,
+		fromHeading,
+		toHeading,
+		cell,
+		foot,
+		keyHeading = 'key',
+		showStatus = true,
+		rowClass,
+		keyClass,
+		keyLeading,
+		dimSame = true
+	}: Props = $props();
 
 	const chip: Record<DiffTableRow['status'], string> = {
 		added: 'bg-diff-add/15 text-diff-add',
@@ -48,22 +72,33 @@
 				<th class="px-4 py-2 font-medium">{keyHeading}</th>
 				<th class="px-4 py-2 font-medium">{fromHeading}</th>
 				<th class="px-4 py-2 font-medium">{toHeading}</th>
-				<th class="px-4 py-2 text-right font-medium">status</th>
+				{#if showStatus}
+					<th class="px-4 py-2 text-right font-medium">status</th>
+				{/if}
 			</tr>
 		</thead>
 		<tbody>
 			{#each rows as row (row.key)}
 				<tr
-					class="border-b border-border/50 last:border-0 {row.status === 'same'
+					class="border-b border-border/50 last:border-0 {dimSame && row.status === 'same'
 						? 'opacity-60'
-						: ''}"
+						: ''} {rowClass?.(row) ?? ''}"
 				>
-					<td class="px-4 py-2 whitespace-nowrap">{row.label ?? row.key}</td>
+					<td class="px-4 py-2 whitespace-nowrap {keyClass?.(row) ?? ''}">
+						<span class="flex items-center gap-1.5">
+							{#if keyLeading}
+								{@render keyLeading(row)}
+							{/if}
+							{row.label ?? row.key}
+						</span>
+					</td>
 					{@render cell(row, 'from')}
 					{@render cell(row, 'to')}
-					<td class="px-4 py-2 text-right">
-						<span class="rounded-sm px-2 py-0.5 {chip[row.status]}">{row.status}</span>
-					</td>
+					{#if showStatus}
+						<td class="px-4 py-2 text-right">
+							<span class="rounded-sm px-2 py-0.5 {chip[row.status]}">{row.status}</span>
+						</td>
+					{/if}
 				</tr>
 			{/each}
 		</tbody>

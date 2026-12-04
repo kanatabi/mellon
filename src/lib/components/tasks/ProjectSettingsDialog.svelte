@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Check, RotateCcw, Trash2, UserMinus, UserPlus } from 'lucide-svelte';
+	import { Check, RotateCcw, Trash2, UserPlus, X } from 'lucide-svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -357,16 +357,15 @@
 			}}
 		>
 			<label class="flex flex-col gap-1">
-				<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-					name
-				</span>
+				<span class="text-[10px] tracking-widest text-muted-foreground uppercase"> name </span>
 				<Input bind:value={nameDraft} aria-label="Project name" class="text-sm" />
 			</label>
-			<div class="flex items-center justify-end">
+			<div class="flex items-center justify-between gap-2">
+				<span class="text-[11px] text-muted-foreground">The shelf label; tasks are untouched.</span>
 				<Button
 					type="submit"
 					variant="quiet"
-					class="px-3 py-1 disabled:opacity-40"
+					class="shrink-0 px-3 py-1 disabled:opacity-40"
 					disabled={!nameDirty || busy}
 				>
 					Save name
@@ -378,7 +377,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
 			<div>
 				<p class="text-sm text-foreground">{completed ? 'Completed' : 'Live'}</p>
-				<p class="font-mono text-[10px] text-muted-foreground">
+				<p class="text-[10px] text-muted-foreground">
 					completed is a shelf label — tasks stay readable
 				</p>
 			</div>
@@ -402,10 +401,8 @@
 		<div class="flex flex-col gap-2 border-t border-border pt-3">
 			<div class="flex items-center justify-between gap-2">
 				<div>
-					<p class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-						members
-					</p>
-					<p class="font-mono text-[10px] text-muted-foreground/70">
+					<p class="text-[10px] tracking-widest text-muted-foreground uppercase">members</p>
+					<p class="text-[10px] text-muted-foreground/70">
 						{#if membersLoading}
 							reading the roster…
 						{:else if membersError}
@@ -419,8 +416,8 @@
 				</div>
 				<Button
 					type="button"
-					variant="soft"
-					class="font-mono text-[10px] tracking-wide text-muted-foreground uppercase"
+					variant="link"
+					class="text-[11px] text-brand"
 					disabled={membersLoading}
 					onclick={() => void loadMembers()}
 				>
@@ -455,7 +452,7 @@
 						<div class="flex items-center gap-2 rounded-md border border-border/70 px-2 py-1.5">
 							<span
 								aria-hidden="true"
-								class="grid size-6 shrink-0 place-items-center rounded-full bg-brand/15 font-mono text-[9px] font-bold text-brand uppercase"
+								class="grid size-8 shrink-0 place-items-center rounded-full bg-brand/15 font-mono text-[10px] font-bold text-brand uppercase"
 							>
 								{initial(member.name)}
 							</span>
@@ -506,7 +503,7 @@
 									removeTarget = member;
 								}}
 							>
-								<UserMinus class="size-3.5" aria-hidden="true" />
+								<X class="size-4" aria-hidden="true" />
 							</Button>
 						</div>
 					{/each}
@@ -522,7 +519,7 @@
 				}}
 			>
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
-					<span class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+					<span class="text-[10px] tracking-widest text-muted-foreground uppercase">
 						invite · @ to search
 					</span>
 					<div class="relative">
@@ -612,23 +609,34 @@
 			</form>
 
 			{#if lastInvite}
-				<div
-					class="flex flex-wrap items-center gap-2 rounded-md border border-brand/30 bg-brand/5 px-2 py-1.5"
-				>
-					<p class="min-w-0 flex-1 font-mono text-[11px] text-muted-foreground">
-						invited <span class="text-foreground">{lastInvite.username}</span> · {expiryLabel(
-							lastInvite.invite.expiresAt
-						)}
+				<div class="flex flex-col gap-1 pt-1">
+					<p class="text-[10px] tracking-widest text-muted-foreground uppercase">
+						pending · last invitation
 					</p>
-					<Button
-						type="button"
-						variant="quiet"
-						class="px-2.5 py-1"
-						disabled={revoking}
-						onclick={() => void revokeInvite()}
+					<div
+						class="flex flex-wrap items-center gap-2 rounded-md border border-border/70 px-2 py-1.5"
 					>
-						{revoking ? 'Revoking…' : 'Revoke'}
-					</Button>
+						<span
+							aria-hidden="true"
+							class="grid size-8 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"
+						>
+							<UserPlus class="size-4" />
+						</span>
+						<p class="min-w-0 flex-1 text-[11px] text-muted-foreground">
+							<span class="text-foreground">@{lastInvite.username}</span> · {expiryLabel(
+								lastInvite.invite.expiresAt
+							)}
+						</p>
+						<Button
+							type="button"
+							variant="link"
+							class="shrink-0 text-[11px] text-danger"
+							disabled={revoking}
+							onclick={() => void revokeInvite()}
+						>
+							{revoking ? 'Revoking…' : 'Revoke'}
+						</Button>
+					</div>
 				</div>
 			{/if}
 
@@ -638,26 +646,24 @@
 		</div>
 
 		<!-- the soft delete: warned, confirmed, and honestly labelled -->
-		<div class="border-t border-border pt-3">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<p class="text-xs leading-relaxed text-muted-foreground">
-					delete is soft — every live view hides the project and its tasks; there is no restore door
-					in the portal yet.
-				</p>
-				<Button
-					type="button"
-					variant="danger"
-					class="gap-1.5"
-					disabled={busy || deleting}
-					onclick={() => {
-						deleteError = null;
-						deleteOpen = true;
-					}}
-				>
-					<Trash2 class="size-3.5" aria-hidden="true" />
-					Delete project
-				</Button>
-			</div>
+		<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+			<p class="max-w-sm text-xs leading-relaxed text-muted-foreground">
+				delete is soft — every live view hides the project and its tasks; there is no restore door
+				in the portal yet.
+			</p>
+			<Button
+				type="button"
+				variant="danger"
+				class="shrink-0 gap-1.5"
+				disabled={busy || deleting}
+				onclick={() => {
+					deleteError = null;
+					deleteOpen = true;
+				}}
+			>
+				<Trash2 class="size-3.5" aria-hidden="true" />
+				Delete project
+			</Button>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

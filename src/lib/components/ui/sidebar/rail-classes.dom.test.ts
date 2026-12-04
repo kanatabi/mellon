@@ -51,4 +51,7 @@ describe('the rail’s carried classes (live S2 reports)', () => {
 	it('collapsed rows center on the rail’s centerline (mx-auto in icon mode)', () => {
 		expect(firstRow().className).toContain('group-data-[collapsible=icon]:mx-auto');
 	});
+
+	// The S2 collapsible-group clipper is gone in Rail E: groups are plain,
+	// so there is no overflow-hidden ancestor to clip a row's focus ring.
 });

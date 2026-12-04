@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	canvasHeightPx,
+	cardBodyHeightPx,
 	clampEntry,
 	collides,
 	compact,
@@ -13,6 +14,7 @@ import {
 	nudgeEntry,
 	reconcileLayout,
 	resolveDrop,
+	ROW_UNIT_PX,
 	sanitizeLayout,
 	spanHeightPx
 } from './layout.ts';
@@ -151,6 +153,15 @@ describe('reconcileLayout (v4 — placed-or-absent)', () => {
 		expect(out.map((e) => e.id)).toEqual(['a']); // b is the picker's to add
 	});
 
+	it('repairs a stored overlap instead of painting two cards on one cell', () => {
+		const out = reconcileLayout(
+			{ version: 4, entries: [at('a', 0, 0, 12, 4), at('b', 0, 2, 12, 4)] },
+			defs
+		);
+		expect(collides(out[0], out[1])).toBe(false);
+		expect(out.find((e) => e.id === 'b')!.y).toBe(4);
+	});
+
 	it('drops unknown ids and clamps positions', () => {
 		const out = reconcileLayout(
 			{ version: 4, entries: [at('a', 20, 0), at('ghost', 0, 0, 6, 6)] },
@@ -235,6 +246,17 @@ describe('the canvas geometry', () => {
 		expect(canvasHeightPx([at('a', 0, 0, 6, 6), at('b', 12, 3, 6, 6)])).toBe(
 			spanHeightPx(9) // b's bottom edge (3 + 6)
 		);
+	});
+});
+
+describe('cardBodyHeightPx (what a span leaves the widget body)', () => {
+	it('a four-row span is 224px tall and leaves the body 158px after the shell chrome', () => {
+		expect(spanHeightPx(4)).toBe(224);
+		expect(cardBodyHeightPx(4)).toBe(158);
+	});
+
+	it('every extra row adds exactly one 44px track + one 16px gap', () => {
+		expect(cardBodyHeightPx(4) - cardBodyHeightPx(3)).toBe(ROW_UNIT_PX + GRID_GAP_PX);
 	});
 });
 

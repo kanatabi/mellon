@@ -1,4 +1,4 @@
-import type { ThemeId, ThemeMode } from './theme.ts';
+import type { ThemeId, ThemeMode, ThemePreference } from './theme.ts';
 import { ANP_THEMES } from './theme-registry-anp.gen.ts';
 
 /**
@@ -228,13 +228,28 @@ export const THEMES: ThemeDef[] = [
 ];
 
 /** The modes a theme ships — the segmented and the cookie correction both
- *  read this. */
+ *  read this. Concrete light|dark only: `system` is a PREFERENCE, never a
+ *  palette block. */
 export function modesOf(id: ThemeId): ThemeMode[] {
 	return THEMES.find((t) => t.id === id)?.modes ?? ['light', 'dark'];
 }
 
-/** An available mode for the theme, preferring the one requested. */
-export function availableMode(id: ThemeId, mode: ThemeMode): ThemeMode {
+/** The segmented's options: the theme's own modes, plus `system` only when
+ *  BOTH halves exist (following the OS is meaningless on a one-palette
+ *  theme). Light → Dark → System, the frame's order. */
+export function preferenceModesOf(id: ThemeId): ThemePreference[] {
+	const modes = modesOf(id);
+	return modes.length > 1 ? [...modes, 'system'] : modes;
+}
+
+/** An available preference for the theme, preferring the one requested.
+ *  `system` survives only while the theme ships both modes it can resolve
+ *  to; a single-mode theme clamps to that mode (never an impossible pair). */
+export function availableMode(id: ThemeId, mode: ThemePreference): ThemePreference {
+	if (mode === 'system') {
+		const modes = modesOf(id);
+		return modes.length > 1 ? 'system' : modes[0];
+	}
 	const modes = modesOf(id);
 	return modes.includes(mode) ? mode : modes[0];
 }

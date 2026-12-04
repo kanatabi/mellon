@@ -36,10 +36,8 @@
 	}: Props = $props();
 
 	function initials(name: string): string {
-		const parts = name.trim().split(/\s+/).filter(Boolean);
-		if (parts.length === 0) return '·';
-		if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-		return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+		// The frame's workspace avatars are one letter (F, P, E).
+		return name.trim().charAt(0).toUpperCase() || '·';
 	}
 
 	function pick(id: string) {

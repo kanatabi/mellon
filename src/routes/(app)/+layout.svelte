@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { navigating } from '$app/state';
-	import { Command as CommandIcon, Menu, Search } from 'lucide-svelte';
+	import { navigating, page } from '$app/state';
+	import { Search } from 'lucide-svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import Palette from '#lib/components/Palette.svelte';
 	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
@@ -12,9 +12,18 @@
 	import { toggleMode, setTheme, themeState } from '#lib/theme-state.svelte.ts';
 	import { THEMES } from '#lib/theme-registry.ts';
 	import { baseCommands, recentCommands, type Command } from '#lib/commands.ts';
-	import { destinationCommands, visibleDestinationGroups } from '#lib/destinations.ts';
+	import {
+		destinationCommands,
+		visibleDestinationGroups,
+		visibleRailGroups
+	} from '#lib/destinations.ts';
 	import { pageCommands } from '#lib/page-commands.svelte.ts';
 	import AppSidebar from './app-sidebar.svelte';
+	import MobileDock from '#lib/components/MobileDock.svelte';
+	import { setDockFab } from '#lib/dock-fab.svelte.ts';
+	import { setTopbarContext } from '#lib/topbar-context.svelte.ts';
+	import { topbarCrumb } from '#lib/topbar-crumb.ts';
+	import { isMobileDockHidden, visibleMobileDockSlots } from '#lib/mobile-dock.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -26,7 +35,45 @@
 	// HYDRATION — the throw lands inside the error-boundary render, and the
 	// client router then falls back to the ROOT boundary: the error page
 	// loses the shell (observed live, S2 round). null satisfies the contract.
-	let burger = $state<HTMLButtonElement | null>(null);
+	// This one belongs to the dock's More slot now: it is the only mobile
+	// navigation door, so the sheet returns focus here.
+	let moreButton = $state<HTMLButtonElement | null>(null);
+
+	// One registry per shell render (and per client navigation). Pages paint
+	// the FAB they own through this context; the chrome never guesses.
+	setDockFab();
+
+	// Topbar context: the route table names the section/page; the page (through
+	// the registry) and the page load add the real child where one exists. No
+	// second fetch, no invented label — and the desktop crumb is context only,
+	// never a second h1. Finance's first workspace is read from the SAME load
+	// the page renders (selectedId starts at workspaces[0]), so the first paint
+	// is `Finance / Family` and not an empty tail.
+	const topbarContext = setTopbarContext();
+	const pathname = $derived(page.url.pathname);
+	const pageDataChild = $derived.by((): string[] => {
+		const data = page.data as
+			| {
+					workspaces?: Array<{ name?: unknown }>;
+			  }
+			| undefined;
+		if (pathname === '/finance' || pathname.startsWith('/finance/')) {
+			const name = data?.workspaces?.[0]?.name;
+			return typeof name === 'string' && name !== '' ? [name] : [];
+		}
+		return [];
+	});
+	// A live page registration (Finance workspace switch, Tasks project) wins
+	// over the load's first-render default.
+	const registeredChild = $derived(topbarContext.childFor(pathname));
+	const crumb = $derived(
+		topbarCrumb(pathname, registeredChild.length > 0 ? registeredChild : pageDataChild)
+	);
+
+	// Focus screens hide the dock (Compose, editor, diff) and give its bottom
+	// reserve back to the page. Everything else keeps the reserve so the last
+	// row never sits under the dock.
+	const dockVisible = $derived(!isMobileDockHidden(page.url.pathname));
 
 	// Route-progress bar — ported from earendil's shell: a three-phase state
 	// machine (active sweep → guaranteed finishing beat → idle). Preloaded
@@ -55,26 +102,40 @@
 
 	// The scope gate is shared with the rail: the destination table is the one
 	// truth, and the palette derives its `go to` rows from the SAME filtered
-	// groups. A row that answers 403 is never offered.
+	// groups. A row that answers 403 is never offered. The rail drops the
+	// palette-only rows (Configs, Compare) and consolidates Vault behind one
+	// door; the palette keeps the complete directory.
 	const held = (scope: string) => data.principal?.scopes?.includes(scope) ?? false;
 	const navGroups = $derived(visibleDestinationGroups(held));
+	const railGroups = $derived(visibleRailGroups(held));
+	// The dock is the three destination doors plus the two fixed ends: the
+	// same filtered groups decide what it may paint (DESIGN-PORTAL §5.1).
+	const dockSlots = $derived(visibleMobileDockSlots(navGroups));
+	/** Compose is a content action, not a destination: New post is offered
+	 *  only to principals who can manage content (DESIGN-PORTAL §4.1). The
+	 *  desktop rail will reuse this flag for its plus button. */
+	const canCompose = $derived(held('content:manage'));
 
 	const commands = $derived<Command[]>([
 		...destinationCommands(navGroups, (href) => void goto(href)),
 		...baseCommands,
-		{
-			id: 'action.new-post',
-			title: 'New post',
-			group: 'actions',
-			shortcut: 'n',
-			run: () => void goto('/posts/new')
-		},
+		...(canCompose
+			? [
+					{
+						id: 'action.new-post',
+						title: 'New post',
+						group: 'actions' as const,
+						shortcut: 'n',
+						run: () => void goto('/posts/new')
+					}
+				]
+			: []),
 		// Global toggles: the hint column shows CURRENT STATE — the palette
 		// answers "what mode am I in?" before you flip it (owner call).
 		stateToggle({
 			id: 'toggle.theme',
 			title: 'Toggle mode',
-			on: themeState.mode === 'dark',
+			on: themeState.resolvedMode === 'dark',
 			onHint: 'dark',
 			offHint: 'light',
 			run: () => toggleMode()
@@ -130,6 +191,16 @@
 		return () => window.removeEventListener('keydown', onKey);
 	});
 
+	// The error boundary's "Open search" action reaches this ONE palette
+	// through an event, so the boundary needs no shell state of its own.
+	$effect(() => {
+		const onOpen = () => {
+			if (!paletteOpen) openPalette();
+		};
+		window.addEventListener('mellon:open-palette', onOpen);
+		return () => window.removeEventListener('mellon:open-palette', onOpen);
+	});
+
 	function closePalette() {
 		paletteOpen = false;
 		paletteTrigger?.focus();
@@ -162,48 +233,85 @@
 	<div class="route-progress" data-phase={barState} aria-hidden="true"></div>
 
 	<!-- The rail: brand header, three wayfinding groups, footer collapse
-	     toggle. Below lg the block renders the same tree inside a left sheet
-	     (the hamburger's drawer, contract unchanged). -->
-	<AppSidebar groups={navGroups} onMobileClose={() => burger?.focus()} />
+	     toggle. Below lg AppSidebar renders the More bottom sheet instead,
+	     opened by the dock's More slot (Ctrl+B still toggles the same
+	     sidebar-context state, so the shortcut keeps its mobile behavior). -->
+	<AppSidebar groups={railGroups} {canCompose} onMobileClose={() => moreButton?.focus()} />
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-		<!-- Top bar: three-zone flow grid (§11.1) — the centered ⌘K field
+		<!-- Top bar: three-zone flow grid (§11.1) — the centered search field
 		     reserves its space in the middle zone (absolute centering doesn't
-		     truncate siblings). Breadcrumbs live IN-PAGE (owner call
-		     2026-11-17). The hamburger is the block's Trigger wearing mellon's
-		     glyph: below lg it opens the sheet; at lg+ it never renders. -->
+		     truncate siblings). The frame's field: 40px tall, 8px radius,
+		     magnifier + "Search or jump to…" + the ⌘K keycap. The LEFT zone
+		     carries the page context the frames show (`Content / Photos`,
+		     `Tasks / Family`, `Vault`) on desktop; below
+		     lg it stays the brand mark, and the dock's More slot owns
+		     navigation (DESIGN-PORTAL §5.3). -->
+		<!-- safe-top: the topbar is the shell's top edge, so the OS inset pads
+		     HERE (min-h, not h: the inset must add height, never squeeze the
+		     56px row). env() = 0 wherever the device reports no inset. -->
 		<header
-			class="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-chrome px-4 lg:px-6"
+			class="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-card px-4 safe-top lg:px-6"
 		>
 			<div class="col-start-1 flex min-w-0 items-center gap-1.5">
-				<Sidebar.Trigger
-					bind:ref={burger}
-					aria-label="Open navigation"
-					class="-ml-2 shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
+				<!-- Phones: the brand mark leads the topbar. Desktop shows the
+				     page-context crumb instead (the rail owns the wordmark). -->
+				<a
+					href="/"
+					aria-label="mellon dashboard"
+					data-slot="topbar-brand"
+					class="touch-target -ml-1 flex h-11 items-center px-1 font-brand text-[22px] leading-none font-semibold tracking-tight lg:hidden"
 				>
-					<Menu class="size-5" />
-				</Sidebar.Trigger>
+					m<span class="text-brand">;</span>
+				</a>
+				{#if crumb.length > 0}
+					<nav
+						data-slot="topbar-crumb"
+						aria-label="Page context"
+						class="hidden min-w-0 items-center gap-1.5 text-[13px] leading-none lg:flex"
+					>
+						{#each crumb as segment, index (index)}
+							{#if index > 0}
+								<span class="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>
+							{/if}
+							<span
+								data-slot="topbar-crumb-part"
+								aria-current={segment.current ? 'page' : undefined}
+								class="min-w-0 truncate {index === 0
+									? 'font-medium text-foreground'
+									: 'text-muted-foreground'}"
+							>
+								{segment.label}
+							</span>
+						{/each}
+					</nav>
+				{/if}
 			</div>
 			<button
 				type="button"
 				onclick={openPalette}
-				class="hidden w-80 max-w-[42vw] items-center justify-between gap-2 rounded-full border border-border bg-card/60 px-4 py-2 text-xs text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
+				class="hidden h-10 w-96 max-w-[42vw] items-center justify-between gap-3 rounded-lg bg-muted px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground md:col-start-2 md:flex md:justify-self-center"
 				aria-label="Open command palette"
 			>
-				<span class="flex items-center gap-2">
-					<CommandIcon class="size-3.5" />
-					search posts, commands…
+				<span class="flex min-w-0 items-center gap-2">
+					<Search class="size-4 shrink-0" />
+					<span class="truncate">Search or jump to…</span>
 				</span>
-				<kbd class="rounded border border-border px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+				<kbd
+					class="shrink-0 rounded-sm border border-border bg-background px-1.5 py-0.5 font-sans text-[11px] leading-none text-muted-foreground"
+				>
+					⌘K
+				</kbd>
 			</button>
 			<div class="col-start-3 flex items-center gap-2 justify-self-end">
-				<!-- Phones: the palette door the ⌘K pill is on desktop — same
-				     round-key language as the account avatar. -->
+				<!-- Phones: the palette door the ⌘K field is on desktop — same
+				     round-key language as the account avatar. The 36px visible
+				     control carries a 44px touch frame (48dp on coarse pointers). -->
 				<button
 					type="button"
 					onclick={openPalette}
 					aria-label="Search"
-					class="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted md:hidden"
+					class="touch-target flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted md:hidden"
 				>
 					<Search class="size-4" />
 				</button>
@@ -214,19 +322,24 @@
 			</div>
 		</header>
 
-		<!-- The content box (GitLab surface grammar, owner call 2026-11-16):
-		     the chrome is ONE mass behind everything; the box is the only
-		     surface that draws an edge — flush top/left at lg (it touches the
-		     topbar and the nav, the true GitLab shape) with the ring on
-		     right/bottom; below lg the ring covers the x-axis and the bottom,
-		     the top stays flush (owner call 2026-11-17). It remains the scroll
-		     container, so sticky children keep working. S2/D9: rounded-lg —
-		     the doctrine ceiling; the drifted rounded-2xl + shadow-sm are gone
-		     (the border is the edge; a shadow would make the box an overlay). -->
-		<Sidebar.Inset>
+		<!-- Flat content (owner rule 2026-12-03): the page sits ON the canvas —
+		     no box, border, shadow, ring or inset margin. The topbar above and
+		     the rail beside it stay chrome; the content edge is the viewport
+		     edge. It remains the ONE scroll container, so sticky children keep
+		     working, and the dock reserve still rides its bottom padding. -->
+		<Sidebar.Inset
+			class={dockVisible ? 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))]' : undefined}
+		>
 			{@render children()}
 		</Sidebar.Inset>
 	</div>
+
+	<!-- The global mobile dock, one per shell. Hidden entirely on focus
+	     screens; on every other route it carries the scope-filtered doors and
+	     the page-owned FAB. -->
+	{#if dockVisible}
+		<MobileDock slots={dockSlots} bind:moreRef={moreButton} />
+	{/if}
 </Sidebar.Provider>
 
 {#if paletteOpen}

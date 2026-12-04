@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-	changedFieldNames,
+	CONFIRM_FIELDS,
+	changedConfirmFields,
 	fieldRows,
+	postMetaRows,
+	postRows,
 	splitMarkdown,
 	splitRegions,
 	toDraft,
@@ -21,16 +24,41 @@ const draft = (over: Partial<PostDraft> = {}): PostDraft => ({
 	...over
 });
 
-describe('changedFieldNames — the dialog list (names only)', () => {
-	it('lists exactly the changed attributes, in rail order', () => {
+describe('changedConfirmFields — the save/publish confirm (names only)', () => {
+	it('names the changed metadata in CONFIRM_FIELDS order, and the body rides as a flag', () => {
 		const pending = draft({ title: 'New', tags: ['x', 'y'], content: 'one\ntwo\nTHREE' });
-		expect(changedFieldNames(pending, draft())).toEqual(['title', 'tags', 'body']);
+		expect(changedConfirmFields(pending, draft())).toEqual({
+			metadata: ['Title', 'Tags'],
+			body: true
+		});
 	});
 	it('an identical draft changes nothing', () => {
-		expect(changedFieldNames(draft(), draft())).toEqual([]);
+		expect(changedConfirmFields(draft(), draft())).toEqual({ metadata: [], body: false });
+	});
+	it('a body-only edit leaves the metadata list empty but flags the body', () => {
+		const shape = changedConfirmFields(draft({ content: 'changed' }), draft());
+		expect(shape).toEqual({ metadata: [], body: true });
 	});
 	it('a null cover counts as a change', () => {
-		expect(changedFieldNames(draft({ thumbnail: 'img' }), draft())).toEqual(['cover']);
+		expect(changedConfirmFields(draft({ thumbnail: 'img' }), draft()).metadata).toEqual(['Cover']);
+	});
+	it('a date-only edit names Publish date — never the "no changes" zero state', () => {
+		const shape = changedConfirmFields(draft({ date: '2026-12-02' }), draft());
+		expect(shape).toEqual({ metadata: ['Publish date'], body: false });
+	});
+	it('a preview-only edit names Social preview', () => {
+		const shape = changedConfirmFields(draft({ preview: 'a new dek' }), draft());
+		expect(shape).toEqual({ metadata: ['Social preview'], body: false });
+	});
+	it('the confirm universe is Title, Subtitle, Tags, Cover, Publish date, Social preview', () => {
+		expect(CONFIRM_FIELDS.map((f) => f.label)).toEqual([
+			'Title',
+			'Subtitle',
+			'Tags',
+			'Cover',
+			'Publish date',
+			'Social preview'
+		]);
 	});
 });
 
@@ -172,5 +200,46 @@ describe('toDraft', () => {
 		const copy = toDraft(detail);
 		copy.tags.push('b');
 		expect(detail.tags).toEqual(['a']);
+	});
+});
+
+describe('postRows — the normalized model bridge (the full-matrix seam)', () => {
+	it('is the same LCS the legacy split walks, one normalized row per line', () => {
+		const rows = postRows(draft(), draft({ content: 'one\nTWO\nthree' }));
+		expect(rows.map((r) => [r.kind, r.marker, r.lnOld, r.lnNew, r.content])).toEqual([
+			['unchanged', '', 1, 1, 'one'],
+			['remove', '−', 2, null, 'two'],
+			['add', '+', null, 2, 'TWO'],
+			['unchanged', '', 3, 3, 'three']
+		]);
+	});
+});
+
+describe('postMetaRows — the metadata grain bridge', () => {
+	it('emits the rail fields minus the body, tags joined, the cover flagged', () => {
+		const pending = draft({ title: 'New', tags: ['x', 'y'], thumbnail: 'cover.jpg' });
+		const rows = postMetaRows(pending, draft());
+		expect(rows.map((r) => r.key)).toEqual([
+			'title',
+			'subtitle',
+			'preview',
+			'date',
+			'tags',
+			'thumbnail'
+		]);
+		expect(rows.some((r) => r.key === 'content')).toBe(false); // the body's home is the markdown body
+		expect(rows.find((r) => r.key === 'tags')).toMatchObject({
+			from: 'x',
+			to: 'x, y',
+			status: 'changed'
+		});
+		expect(rows.find((r) => r.key === 'thumbnail')).toMatchObject({
+			from: '',
+			to: 'cover.jpg',
+			status: 'changed',
+			thumb: true
+		});
+		expect(rows.filter((r) => r.status === 'unchanged')).toHaveLength(3); // subtitle, preview, date
+		expect(rows.every((r) => r.kind === 'meta')).toBe(true);
 	});
 });

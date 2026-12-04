@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveThemePair, themeCookie } from './theme.ts';
+import { availableMode, preferenceModesOf } from './theme-registry.ts';
 
 /**
  * The theme cookie contract (the theming round, 2026-11-23): ONE composite
@@ -28,6 +29,17 @@ describe('resolveThemePair', () => {
 		expect(resolveThemePair('portal-dark; evil')).toEqual({ theme: 'portal', mode: 'light' });
 	});
 
+	it('system persists as a preference in the SAME composite cookie', () => {
+		expect(resolveThemePair('portal-system')).toEqual({ theme: 'portal', mode: 'system' });
+		expect(resolveThemePair('catppuccin-system')).toEqual({
+			theme: 'catppuccin',
+			mode: 'system'
+		});
+		expect(themeCookie({ theme: 'portal', mode: 'system' })).toBe('portal-system');
+		// a bare `system` is not a theme id — unknown values stay portal-light
+		expect(resolveThemePair('system')).toEqual({ theme: 'portal', mode: 'light' });
+	});
+
 	it('custom-* ids ride the SHAPE check — the body lives client-side', () => {
 		expect(resolveThemePair('custom-midnight-dark')).toEqual({
 			theme: 'custom-midnight',
@@ -37,8 +49,28 @@ describe('resolveThemePair', () => {
 			theme: 'custom-solarized',
 			mode: 'light'
 		});
+		expect(resolveThemePair('custom-midnight-system')).toEqual({
+			theme: 'custom-midnight',
+			mode: 'system'
+		});
 		// a custom id without a mode, or with an upper-case slug, is noise
 		expect(resolveThemePair('custom-midnight')).toEqual({ theme: 'portal', mode: 'light' });
 		expect(resolveThemePair('custom-Midnight-dark')).toEqual({ theme: 'portal', mode: 'light' });
+	});
+});
+
+describe('mode preferences', () => {
+	it('offers System only where the theme ships both halves', () => {
+		expect(preferenceModesOf('portal')).toEqual(['light', 'dark', 'system']);
+		// a one-palette theme has nothing for the OS to choose between
+		expect(preferenceModesOf('anp-rosepine')).toEqual(['dark']);
+	});
+
+	it('clamps system on a single-mode theme, keeps it elsewhere', () => {
+		expect(availableMode('portal', 'system')).toBe('system');
+		expect(availableMode('portal', 'dark')).toBe('dark');
+		// an unavailable concrete mode still lands on the theme's first mode
+		expect(availableMode('anp-rosepine', 'light')).toBe('dark');
+		expect(availableMode('anp-rosepine', 'system')).toBe('dark');
 	});
 });

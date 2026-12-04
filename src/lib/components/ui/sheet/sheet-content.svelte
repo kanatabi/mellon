@@ -17,6 +17,8 @@
 		class: className,
 		side = 'right',
 		showCloseButton = true,
+		showGrabber = true,
+		overlayVariant = 'soft',
 		portalProps,
 		children,
 		...restProps
@@ -24,12 +26,18 @@
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SheetPortal>>;
 		side?: Side;
 		showCloseButton?: boolean;
+		/** The More sheet does not drag, so it opts out of the drawer handle
+		 *  (DESIGN-PORTAL §6.5); the other bottom sheets keep the block's
+		 *  default. */
+		showGrabber?: boolean;
+		/** `scrim` is the designed flat dim; `soft` keeps the block default. */
+		overlayVariant?: 'soft' | 'scrim';
 		children: Snippet;
 	} = $props();
 </script>
 
 <SheetPortal {...portalProps}>
-	<SheetOverlay />
+	<SheetOverlay variant={overlayVariant} />
 	<SheetPrimitive.Content
 		bind:ref
 		data-slot="sheet-content"
@@ -40,10 +48,11 @@
 		)}
 		{...restProps}
 	>
-		{#if side === 'bottom'}
+		{#if side === 'bottom' && showGrabber}
 			<!-- The shadcn Drawer's grab handle: presentational only — dismissal
 			     stays X/Esc/backdrop (no drag dependency). -->
 			<div
+				data-sheet-grabber
 				class="mx-auto mt-1 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30"
 				aria-hidden="true"
 			></div>

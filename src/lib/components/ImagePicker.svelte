@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { Check, CircleAlert, Clock, ImagePlus, Link, Trash2, Upload, X } from 'lucide-svelte';
-	import { fade, scale } from 'svelte/transition';
 	import { focusOnMount } from '#lib/actions.ts';
 	import { ApiError, client } from '#lib/api/client.ts';
 	import type { AdminPhoto } from '#lib/api/types.ts';
-	import { PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
-	import { formatBytes } from '#lib/upload.ts';
-	import * as Attachment from '#lib/components/ui/attachment/index.js';
+	import { isImageFile, PhotoUploadError, uploadPhoto } from '#lib/photo-upload.ts';
+	import { formatBytes, MAX_UPLOAD_BYTES } from '#lib/upload.ts';
+	import Button from '#lib/components/ui/button/button.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 
 	interface Props {
@@ -52,21 +51,21 @@
 	let fileInput = $state<HTMLInputElement | undefined>();
 	let qid = 0;
 
-	/** QueueItem status → the Attachment's data-state (drives the shimmer,
-	 *  the error border, the media slot's colors). */
-	const stateOf = (q: QueueItem) =>
-		q.status === 'queued'
-			? 'idle'
-			: q.status === 'preparing' || q.status === 'deleting'
-				? 'processing'
-				: q.status === 'uploading'
-					? 'uploading'
-					: q.status;
+	/** QueueItem status → the row's status circle tone (the frame's 24px
+	 *  rounded icon: green check, brand spinner, muted clock, danger alert). */
+	const toneOf = (q: QueueItem) =>
+		q.status === 'done'
+			? 'bg-diff-add/15 text-diff-add'
+			: q.status === 'error'
+				? 'bg-danger/10 text-danger'
+				: q.status === 'preparing' || q.status === 'uploading'
+					? 'bg-brand/10 text-brand'
+					: 'bg-muted text-muted-foreground';
 
 	const labelOf = (q: QueueItem) =>
 		(
 			({
-				queued: 'waiting',
+				queued: 'queued',
 				preparing: 'preparing',
 				uploading: 'uploading',
 				done: 'uploaded',
@@ -74,15 +73,6 @@
 				error: 'failed'
 			}) as const
 		)[q.status];
-
-	/** Option B (owner call 2026-11-23): the row is text-on-dialog by
-	 *  default — the border only speaks when it means something (dashed
-	 *  = waiting; the base's error state border wins over the transparent
-	 *  by variant specificity). */
-	const rowCls = (q: QueueItem) =>
-		q.status === 'queued'
-			? 'w-full rounded-lg border-border/60'
-			: 'w-full rounded-lg border-transparent bg-transparent';
 
 	/** ONE settle for every mutation site (the upload loop, the trash). */
 	const settle = (id: number, patch: Partial<QueueItem>) =>
@@ -111,9 +101,9 @@
 
 	async function handleFiles(fileList: FileList | File[]) {
 		err = '';
-		const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+		const files = Array.from(fileList).filter((f) => isImageFile(f));
 		if (!files.length) {
-			err = 'no image files there';
+			err = 'no JPEG or PNG files there';
 			return;
 		}
 		// enqueue ALL first (the queue is the evidence), then upload sequentially
@@ -184,37 +174,43 @@
 </script>
 
 <div
-	transition:fade={{ duration: 120 }}
-	class="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+	class="fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/70 p-4 backdrop-blur-sm duration-150 fade-in-0"
 	role="presentation"
 	onclick={(e) => {
 		if (e.target === e.currentTarget && !busy) onClose();
 	}}
 >
 	<div
-		transition:scale={{ duration: 150, start: 0.97 }}
-		class="flex max-h-[85svh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+		class="flex max-h-[85svh] w-full max-w-[640px] animate-in flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl duration-150 fade-in-0 zoom-in-95"
 		role="dialog"
 		aria-modal="true"
 		aria-label={title}
 	>
-		<div class="flex items-center justify-between border-b border-border px-5 py-3.5">
-			<h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+		<div class="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+			<div class="flex min-w-0 flex-col gap-0.5">
+				<h2 class="text-lg leading-6 font-semibold tracking-tight">{title}</h2>
+				<p class="text-[11px] leading-[15px] text-muted-foreground">
+					{mode === 'upload' || mode === 'upload-cover'
+						? `JPEG or PNG · up to ${formatBytes(MAX_UPLOAD_BYTES)} each`
+						: 'Choose from the library, or upload a new image.'}
+				</p>
+			</div>
 			<button
 				type="button"
 				onclick={onClose}
 				disabled={busy}
 				aria-label="Close"
-				class="rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+				class="touch-target grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
 				use:focusOnMount
 			>
-				<X class="size-4" />
+				<X class="size-3.5" />
 			</button>
 		</div>
 
-		<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+		<div class="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
 			<!-- Upload zone: drop is a bonus; the labeled file input is the
-			     keyboard door (photo-page pattern, same doctrine) — every mode. -->
+			     keyboard door (photo-page pattern, same doctrine) — every mode.
+			     The frame's lavender tray: dashed edge, centered affordances. -->
 			<div
 				ondragover={(e) => {
 					e.preventDefault();
@@ -228,17 +224,19 @@
 					e.currentTarget.classList.remove('border-brand');
 					if (e.dataTransfer?.files.length) void handleFiles(e.dataTransfer.files);
 				}}
-				class="flex items-center justify-center gap-3 rounded-lg border border-dashed border-border px-4 py-5 transition-colors"
+				class="flex min-h-[92px] items-center justify-center gap-2.5 rounded-lg border border-dashed border-border bg-muted/60 px-4 py-5 transition-colors"
 			>
-				<Upload class="size-4 text-muted-foreground" />
+				<span class="grid size-[30px] place-items-center rounded-lg border border-border bg-card">
+					<Upload class="size-[15px] text-muted-foreground" />
+				</span>
 				<span class="text-xs text-muted-foreground">Drop images, or</span>
 				<label
-					class="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-foreground has-[input:focus-visible]:border-brand has-[input:focus-visible]:text-foreground"
+					class="touch-target flex h-7 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand has-[input:focus-visible]:border-brand has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-brand/40"
 				>
 					browse…
 					<input
 						type="file"
-						accept="image/*"
+						accept="image/jpeg,image/png,.jpg,.jpeg,.png"
 						multiple
 						class="sr-only"
 						bind:this={fileInput}
@@ -255,75 +253,98 @@
 			{/if}
 			{#if note}
 				<p
-					class="text-xs leading-relaxed text-brand"
+					class="animate-in text-xs leading-relaxed text-brand duration-150 fade-in-0"
 					role="status"
-					transition:fade={{ duration: 150 }}
 				>
 					{note}
 				</p>
 			{/if}
 
 			{#if queue.length}
-				<ul class="flex flex-col gap-1.5" aria-label="Upload queue">
+				<ul class="overflow-hidden rounded-lg border border-border" aria-label="Upload queue">
 					{#each queue as q (q.id)}
-						<li>
-							<Attachment.Root size="sm" state={stateOf(q)} class={rowCls(q)}>
-								<Attachment.Media>
-									{#if q.status === 'preparing' || q.status === 'uploading' || q.status === 'deleting'}
-										<Spinner class="size-3.5" aria-hidden="true" />
-									{:else if q.status === 'done'}
-										<Check class="size-3.5" aria-hidden="true" />
-									{:else if q.status === 'error'}
-										<CircleAlert class="size-3.5" aria-hidden="true" />
-									{:else}
-										<Clock class="size-3.5" aria-hidden="true" />
-									{/if}
-								</Attachment.Media>
-								<Attachment.Content>
-									<Attachment.Title>{q.name}</Attachment.Title>
-									<Attachment.Description class="font-mono text-[10px]" title={q.detail}>
-										{formatBytes(q.size)} ·
-										{q.status === 'error' ? q.detail : labelOf(q)}
-									</Attachment.Description>
-								</Attachment.Content>
-								<!-- The trash lives where deleting is safe (no onPick = the
-								     /photos dialog: a fresh upload has no references yet;
-								     in the editor the photo is already in the doc). The X
-								     is a DISMISSAL (queued/errored rows — nothing to delete
-								     server-side), never a delete. -->
-								{#if q.status === 'done' && q.photo && !onPick}
-									<Attachment.Actions>
-										<Attachment.Action
-											aria-label="Delete {q.name}"
-											class="text-danger hover:text-danger"
-											onclick={() => void removeUploaded(q)}
-										>
-											<Trash2 class="size-3.5" />
-										</Attachment.Action>
-									</Attachment.Actions>
-								{:else if q.status === 'queued' || q.status === 'error'}
-									<Attachment.Actions>
-										<Attachment.Action
-											aria-label="Remove {q.name} from the queue"
-											class="text-muted-foreground hover:text-foreground"
-											onclick={() => dismiss(q.id)}
-										>
-											<X class="size-3.5" />
-										</Attachment.Action>
-									</Attachment.Actions>
+						<li
+							class="relative flex min-h-[52px] items-center gap-2.5 border-b border-border px-3 py-2 last:border-b-0"
+						>
+							<span
+								class="grid size-6 shrink-0 place-items-center rounded-full {toneOf(q)}"
+								aria-hidden="true"
+							>
+								{#if q.status === 'preparing' || q.status === 'uploading' || q.status === 'deleting'}
+									<Spinner class="size-3" />
+								{:else if q.status === 'done'}
+									<Check class="size-3" />
+								{:else if q.status === 'error'}
+									<CircleAlert class="size-3" />
+								{:else}
+									<Clock class="size-3" />
 								{/if}
-							</Attachment.Root>
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-[11px] leading-4 font-medium text-foreground">{q.name}</p>
+								<p
+									class="truncate font-mono text-[9px] leading-3 text-muted-foreground"
+									title={q.detail}
+								>
+									{formatBytes(q.size)} ·
+									{q.status === 'error' ? q.detail : labelOf(q)}
+								</p>
+							</div>
+							<!-- The trash lives where deleting is safe (no onPick = the
+							     /photos dialog: a fresh upload has no references yet;
+							     in the editor the photo is already in the doc). The X
+							     is a DISMISSAL (queued/errored rows — nothing to delete
+							     server-side), never a delete. -->
+							{#if q.status === 'done' && q.photo && !onPick}
+								<button
+									type="button"
+									aria-label="Delete {q.name}"
+									title="Delete"
+									class="touch-target grid size-7 shrink-0 place-items-center rounded-full text-danger transition-colors hover:bg-danger/10"
+									onclick={() => void removeUploaded(q)}
+								>
+									<Trash2 class="size-3.5" />
+								</button>
+							{:else if q.status === 'queued' || q.status === 'error'}
+								<button
+									type="button"
+									aria-label="Remove {q.name} from the queue"
+									title="Remove from queue"
+									class="touch-target grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+									onclick={() => dismiss(q.id)}
+								>
+									<X class="size-3.5" />
+								</button>
+							{/if}
+							{#if q.status === 'uploading'}
+								<!-- Honest in-flight track: uploadPhoto reports phases, not
+								     byte fractions, so this stays INDETERMINATE (no invented
+								     percentage riding next to real files). -->
+								<div
+									class="absolute inset-x-0 bottom-0 h-[3px] overflow-hidden bg-muted"
+									role="progressbar"
+									aria-label="Uploading {q.name}"
+								>
+									<div class="h-full w-1/3 animate-pulse bg-brand"></div>
+								</div>
+							{/if}
 						</li>
 					{/each}
 				</ul>
 				<!-- ONE live region for the whole queue: announces the active row
-				     (the per-row attachments stay quiet to SRs via their media's
-				     aria-hidden icons) without a polyphonic announcer. -->
+				     without a polyphonic announcer. -->
 				<span class="sr-only" role="status">
 					{#each queue.filter((q) => q.status === 'preparing' || q.status === 'uploading' || q.status === 'deleting') as q (q.id)}
 						{q.name} — {labelOf(q)}
 					{/each}
 				</span>
+			{/if}
+
+			{#if mode === 'upload' || mode === 'upload-cover'}
+				<p class="text-[11px] leading-[15px] text-muted-foreground">
+					Alt text and collection are set on the photo page after upload. The library is the source
+					of truth.
+				</p>
 			{/if}
 
 			<!-- The library exists to PICK (onPick = the reason it renders): the
@@ -389,14 +410,16 @@
 		</div>
 
 		{#if mode === 'upload' || mode === 'upload-cover'}
-			<div class="flex justify-end gap-2 border-t border-border px-5 py-3.5">
-				<button
+			<div class="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+				<p class="text-[10px] leading-[15px] text-muted-foreground">uploads land in the library</p>
+				<Button
 					type="button"
+					variant="primary"
+					class="h-8 rounded-md bg-foreground px-3.5 text-xs text-background hover:bg-foreground/90"
 					onclick={onClose}
-					class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand/90 active:scale-[0.98]"
 				>
 					Done
-				</button>
+				</Button>
 			</div>
 		{/if}
 	</div>

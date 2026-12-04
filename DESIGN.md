@@ -14,7 +14,15 @@ env/secret management. It is a UI — the only server it ever talks to is
 > backend stays behind the relay — **lumen/Meilisearch/Bao have no public address, ever**.
 > "Speak, friend, and enter" still holds; the friend just arrived over TLS now.
 
-Status: **design only** — implementation not started. Conventions (git discipline, gates,
+> **Portal visual contract:** [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md) is the promoted
+> visual specification for the redesigned shell (tokens, Rail E, the combined Vault
+> surface, the global mobile dock and More sheet, responsive behaviour and visual QA).
+> This file stays the code, route and wire contract; DESIGN-PORTAL §12 states the
+> precedence.
+
+Status: **living contract** — the doctrine, route table and wire contracts remain
+binding; the redesigned visual layer is specified in
+[`DESIGN-PORTAL.md`](DESIGN-PORTAL.md). Conventions (git discipline, gates,
 branch-per-milestone, pinned versions) are inherited from `earendil`.
 
 ---
@@ -77,12 +85,19 @@ script — copy of the earendil recipe). Tokens are the _semantic_ contract
 earendil's `layout.css`; admin-specific colors (status green/red, diff tints) are
 **additive** mellon tokens, never divergent ones.
 **Multi-theme (the theming round, 2026-11-23):** the cookie is ONE composite
-`theme=<themeId>-<mode>`, resolved into TWO attributes — `data-theme` (palette
-family) + `data-mode` (light|dark) — set by the pre-paint script before first
-paint. The `dark:` custom variant keys on `[data-mode='dark']` (never the theme
-id — every theme's dark half must get the utilities), and so does the shiki
-dark override. Each theme's CSS block defines ONLY the CORE tokens; the shadcn
-aliases live in `:root` and flip per element through var() resolution.
+`theme=<themeId>-<preference>`, resolved into TWO attributes — `data-theme`
+(palette family) + `data-mode` (light|dark) — set by the pre-paint script
+before first paint. The preference is `light`, `dark`, or `system`: the cookie
+stores what the user PICKED, while `data-mode` always carries the RESOLVED
+mode the CSS keys on. `system` follows `prefers-color-scheme` — the pre-paint
+script resolves it against matchMedia before first paint, `+layout.server.ts`
+clamps an unavailable preference (system on a one-palette theme) so the
+pre-paint never receives an impossible pair, and a post-hydration matchMedia
+listener re-resolves the paint without rewriting the cookie. The `dark:` custom
+variant keys on `[data-mode='dark']` (never the theme id — every theme's dark
+half must get the utilities), and so does the shiki dark override. Each theme's
+CSS block defines ONLY the CORE tokens; the shadcn aliases live in `:root` and
+flip per element through var() resolution.
 `theme-registry.ts` is the ONE theme list (identity + `modes` + `family` + the
 swatch preview), pinned to the CSS by `palette.test.ts` (every theme × ITS OWN
 modes defines every CORE token; preview values equal the CSS values).
@@ -93,9 +108,10 @@ re-expresses every colorscheme in the Catppuccin variable style, so the port
 is mechanical (the per-mode mapping table lives in the generator); the CSS
 blocks ride in `layout.css` under the ANUPPUCCIN markers carrying the license
 attribution. Themes declare `modes` (Dracula is dark-only; Sandy Beaches
-light-only) — the segmented renders only available modes, `setTheme` validates
-the pair, and the layout's cookie correction flips an impossible pair to the
-theme's available mode. The picker groups by `family` (Portal / Catppuccin /
+light-only) — the segmented renders only available modes plus `system` when
+BOTH halves exist, `setTheme` validates the preference, and the layout's cookie
+correction flips an impossible pair to the theme's available mode. The picker
+groups by `family` (Portal / Catppuccin /
 AnuPpuccin / Your themes) with section headers, never tabs. Custom themes are DATA in
 localStorage (`mellon.theme.custom.<slug>`): name + the full CORE grammar for
 BOTH modes, structurally validated (the ONLY door into the apply seam), applied
@@ -124,10 +140,16 @@ browser ──► mellon SSR (UI + session cookie) ──/admin-api/*──► l
 - **Relay**: `routes/admin-api/[...path]/+server.ts` — same-origin passthrough, earendil's
   `/api` pattern. No business logic lives here (doctrine 2).
 - **Runtime env only**: `API_BASE` (lumen service URL) server-side; nothing build-inlined.
+  `ADMIN_URL`/`CMS_URL` split that role across the two lumen planes (control vs
+  content, §AGENTS 4). `PUBLIC_SITE_URL` is the OPTIONAL, server-side-only public blog
+  origin used to compose the share card's absolute post URL: unset in dev, and the
+  share door simply stays closed; the browser receives only that one URL, never the env.
 
 ## 5. Post editor (the heart of P0)
 
-The editor's chrome follows §11.4: split view, meta rail, two verbs.
+The editor's chrome follows §11.4: the full-width compose head, the split
+source/preview panes and the settings rail/sheet, carrying only the state
+machine's legal verbs.
 
 - **Content model**: raw Markdown, ` ```mermaid ` fences and `:::` grids **intact** (Route
   B — the lumen contract). The editor edits the artifact that gets stored; no
@@ -156,19 +178,20 @@ published ⇄ unpublished`; a shipped post NEVER returns to draft.** Slug is fix
 
 Every route lives inside the §11 shell (left nav + topbar + ⌘K); per-view anatomy in §11.4.
 
-| route                | content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`             | single-user session start                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `/` (dashboard)      | **the widget home** — a per-user customizable coordinate canvas (24 cols × 44px rows, the Grafana custom-grid model): widgets from the registry (`§11.4` "The widget home") placed freely by header-drag, resized by edge grips, keyboard parity, per-user layout behind a storage seam; **availability is the picker's** — placed-or-absent (schema v4): the header's Add Widget panel lists the registry with static-structure previews, cards DELETE (no confirm), deleted stays deleted across reloads; its server load dials NO scoped API — bodies fetch client-side and only mount for scope-holders                                                                            |
-| `/posts`             | list (status tags, roving-tabindex rows, `n` = new) + engine search bar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `/posts/[slug]`      | editor + preview (split or toggle), save/publish (`Ctrl+Enter`); **streamed load** — the click renders the editor-shaped skeleton immediately, PostEditor mounts when the data lands (the recent-cookie write moved client-side with it); local autosave (the pending buffer, staleness bound `EDITOR_AUTOSAVE_SECONDS`, default 60s, the status line states it: `Unsaved` → `Autosaved locally · HH:MM`) + the save-confirm gate (uniform dialog: the changed attributes as a LIST → `Check diff` / `Save directly`) + the restore banner (recovered unsaved changes); the preview pane skeletons on its FIRST render only — live edits keep the stale render until the new one lands |
-| `/posts/[slug]/diff` | the pending-change review: head (fresh from the server) vs the autosave buffer — tabs **Markdown** (two TEXT PANES, whole file by default, changed lines BLOCK-highlighted `bg-diff-*`; `Changed only` collapses to regions + gap bands) and **Metadata** (the vault's table view: status chips, `Hide unchanged` toggle, body excluded — it once rendered the whole document twice); the action bar is uniform-sized, ordered toggle → Discard (danger red) → Save; a rev mismatch renders the conflict notice (Save anyway / Discard mine — hunk-level parked), and the page saves or discards; create mode has no diff door (nothing saved to diff against)                         |
-| `/photos`            | the darkroom — curation surface: tiles ⇄ table (md+), gallery keys, collection comboboxes, bulk bar, upload via the shared picker, engine search bar (date chips visibly pause while searching — PhotoDoc carries no day) (owner calls 2026-11-08/2026-11-10)                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `/photos/[id]`       | the image's own page — dark preview canvas + hideable metadata pane; explicit-save curation form (alt/collection/gallery), used-in references, download, delete-warned (owner call 2026-11-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `/secrets`           | the **secrets control plane** (§6.1): app picker → env tabs, values masked by default (click/keyboard reveal), version history + diff + CAS save, pin-lock badge (saves refused while pinned), restore-as-snapshot + re-pin offer (a restore replaces the FORM with the chosen version exactly — keys and values; save promotes it)                                                                                                                                                                                                                                                                                                                                                    |
-| `/secrets/summary`   | the **estate matrix** (C1): every app × env — head version, pin lock state (amber when ≠ head), key counts with empty-key signals (○n = onboarded-unfilled), shape-drift marker; cells deep-link the cockpit. Counts only — values never leave Bao                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `/tags`              | the **tag desk** — lean rows (checkbox · name · posts · featured tag), row click opens the **settings dialog** (rename → propagates via id-keyed FKs, feature toggle, used-by roster, timestamps, guarded delete naming the COUNT), engine typo search across the whole vocabulary, bulk feature for the multi-select, pager — all filters ride the URL; `?tag=` deep-links the dialog (palette tag rows + dashboard chips land here)                                                                                                                                                                                                                                                  |
-| `/settings`          | profile (display name + private email), appearance (theme segment), vim toggle, session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| route                | content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`             | single-user session start                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `/` (dashboard)      | **the widget home** — a per-user customizable coordinate canvas (24 cols × 44px rows, the Grafana custom-grid model): widgets from the registry (`§11.4` "The widget home") placed freely by header-drag, resized by edge grips, keyboard parity, per-user layout behind a storage seam; **availability is the picker's** — placed-or-absent (schema v4): the header's Add widget panel lists the registry with static-structure previews, cards DELETE (no confirm), deleted stays deleted across reloads; its server load dials NO scoped API — bodies fetch client-side and only mount for scope-holders                                                                                                                                                                                                                                         |
+| `/posts`             | list (status tags, roving-tabindex rows, `n` = new) + engine search bar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `/posts/[slug]`      | editor + preview (split or toggle), save/publish (`Ctrl+Enter`); **streamed load** — the click renders the editor-shaped skeleton immediately, PostEditor mounts when the data lands (the recent-cookie write moved client-side with it); local autosave (the pending buffer, staleness bound `EDITOR_AUTOSAVE_SECONDS`, default 60s, the status line states it: `Unsaved` → `Autosaved locally · HH:MM`) + the save-confirm gate (uniform dialog: the changed attributes as a LIST → `Check diff` / `Save directly`) + the restore banner (recovered unsaved changes); the preview pane skeletons on its FIRST render only — live edits keep the stale render until the new one lands                                                                                                                                                              |
+| `/posts/[slug]/view` | the read-only article view (the public post's copy): the server load carries the post and the optional `PUBLIC_SITE_URL` share origin; the body renders through the same sanitized preview pipeline as the editor (mermaid included), with status, date and readTime around it; Unpublish is the only mutating verb here (published posts only) and it lands on the local copy, never the editor's draft; the share card rides the desktop rail and the phone action row. **The editor stays at `/posts/[slug]`** — this is the read surface, not a second editor                                                                                                                                                                                                                                                                                   |
+| `/posts/[slug]/diff` | the pending-change review: head (fresh from the server) vs the autosave buffer — tabs **Markdown** (two TEXT PANES, whole file by default, changed lines BLOCK-highlighted `bg-diff-*`; `Changed only` collapses to regions + gap bands) and **Metadata** (the vault's table view: status chips, `Hide unchanged` toggle, body excluded — it once rendered the whole document twice); the action bar is uniform-sized, ordered toggle → Discard (danger red) → Save; a rev mismatch renders the conflict notice (Save anyway / Discard mine — hunk-level parked), and the page saves or discards; create mode has no diff door (nothing saved to diff against)                                                                                                                                                                                      |
+| `/photos`            | the darkroom — curation surface: tiles ⇄ table (md+), gallery keys, collection comboboxes, bulk bar, upload via the shared picker, engine search bar (date chips visibly pause while searching — PhotoDoc carries no day) (owner calls 2026-11-08/2026-11-10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `/photos/[id]`       | the image's own page — dark preview canvas + hideable metadata pane; explicit-save curation form (alt/collection/gallery), used-in references, download, delete-warned (owner call 2026-11-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `/secrets`           | the **secrets control plane** (§6.1): app picker → env tabs, values masked by default (click/keyboard reveal), version history + diff + CAS save, pin-lock badge (saves refused while pinned), restore-as-snapshot + re-pin offer (a restore replaces the FORM with the chosen version exactly — keys and values; save promotes it)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `/secrets/summary`   | the **estate matrix** (C1): every app × env — head version, pin lock state (amber when ≠ head), key counts with empty-key signals (○n = onboarded-unfilled), shape-drift marker; cells deep-link the cockpit. Counts only — values never leave Bao                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `/tags`              | the **tag desk** — the frame's PageHeader (Tags + “N tags · the vocabulary lumen curates.”), ink New tag dialog (no client length cap: lumen slugifies and is the authority), engine typo search across the whole vocabulary, and Sort · most used/newest/a-z; a four-column DataTable (Tag · Posts · Last used · Manage) with 44px desktop rows and the stacked phone read (posts + date fold under the name); the row's Manage dialog owns rename (propagates via id-keyed FKs), the feature toggle, the used-by roster, timestamps and the guarded delete naming the COUNT; **Last used renders `updatedAt`** — the only recency stamp the tag wire carries, so it means the tag's last touch in lumen, not a post's use; `?q=`/`?sort=`/`?page=` ride the URL, and `?tag=` deep-links the dialog (palette tag rows + dashboard chips land here) |
+| `/settings`          | profile (display name + private email), appearance (theme segment), vim toggle, session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### 6.1 Secrets control plane ([secrets-control-plane.md](https://github.com/kanatabi/omicron/blob/main/context-knowledge/decisions/secrets-control-plane.md), ratified D1-D5)
 
@@ -224,8 +247,10 @@ LONGEST-MATCH highlighting — nested hrefs light exactly one row.
   the palette renders (the rail kit's plug-and-play contract, applied to navigation).
   **Destinations are not a second list** (2026-11-27): `destinations.ts` is the ONE
   table the rail and the palette both read, filtered by the same `held()` scope gate
-  (`visibleDestinationGroups` → `destinationCommands`). A door the rail hides is never
-  offered by ⌘K; the old palette copy that pointed Users at a dead
+  (`visibleDestinationGroups` → `destinationCommands`). The palette is the COMPLETE
+  directory; the rail is a scoped subset that drops palette-only rows (Configs,
+  Compare, and any future `rail:false` door). Both see the same table and the same
+  scope gate, so the old palette copy that pointed Users at a dead
   `/settings/users` is exactly the drift this kills.
   Context registration is real (`page-commands.svelte.ts`): a page publishes its verbs in
   an effect whose cleanup unregisters — the editor's save/publish/unpublish/delete… appear
@@ -422,32 +447,32 @@ The brief: _"like any other CMS, but simple and modern."_ The resolution: earend
 editorial artifact; mellon is an **instrument**. Not its antithesis — the same maker's
 tool, a different posture. Every rule below serves that sentence.
 
+The redesigned visual layer — tokens, Rail E, the Vault surface, the mobile dock and
+More sheet — is specified in [`DESIGN-PORTAL.md`](DESIGN-PORTAL.md). Where a rule below
+predates the portal redesign, DESIGN-PORTAL wins.
+
 ### 11.1 The shell
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│ left nav      topbar (56px): ⌘K field · ⓘ            │   one chrome mass —
-│ 240px        ┌──────────────────────────────────┐   no border between them;
-│              │ ╭──────────────────────────────╮ │   the box is the only
-│  content     │ │  content: tables/forms/editor │ │   surface that draws
-│  groups      │ ╰──────────────────────────────╯ │   an edge (rounded;
-│              │        (scrolls internally)      │   flush top/left at lg,
-│ collapse ⌄   └──────────────────────────────────┘   ring right/bottom)
+│ left nav      topbar (56px): search · ⓘ             │   one chrome mass —
+│ 240px                                               │   no border between
+│                                                     │   the chrome and the
+│  content groups   content: tables/forms/editor      │   flat canvas; the
+│                   (scrolls internally)              │   content sits ON it
+│ collapse ⌄                                          │
 └─────────────────────────────────────────────────────┘
         ⓘ = the account avatar (identity · settings · theme · sign out)
 ```
 
-**The surface model (owner amendment 2026-11-16, the GitLab grammar):** the chrome —
-left nav + topbar + the margin ring around content — is ONE continuous `--chrome`
-mass; the shell never draws a line inside itself (the nav's `border-r` and the
-topbar's `border-b` are gone). The **content box** is the only surface that draws an
-edge: `rounded-2xl`, `border-border`, `bg-background` (the content color is
-unchanged — the box is geometry, not a new tone), and it REMAINS the scroll
-container (sticky children keep working). **Flush top/left, ring right/bottom**
-(owner call 2026-11-17, third iteration of the inset: at `lg` the box touches the
-topbar above and the nav beside it — the true GitLab shape — with the 12px ring
-(`mx-3 mb-3 lg:ml-0`) reading on the viewport edges only; below `lg` the ring
-covers the x-axis and the bottom, the top stays flush under the topbar).
+**The surface model (owner amendment 2026-12-03, flat content):** the chrome —
+left nav + topbar — is ONE continuous `--chrome` mass; the shell never draws a line
+inside itself (the nav's `border-r` and the topbar's `border-b` are gone). The
+**content area is flat on the canvas**: `bg-background`, with **no margin, radius,
+border, shadow or inset ring** — it stays flush to the nav, the topbar and every
+viewport edge, and it REMAINS the scroll container (sticky children keep working).
+This supersedes the 2026-11-16/17 GitLab box (`rounded-2xl` + `border-border` + the
+12px ring): the redesign frames show flat content, not a card.
 
 **Overlay anatomy (2026-11-28):** bottom sheets wear the shadcn Drawer look —
 rounded top, a presentational grab handle, header → scroll body → sticky
@@ -459,24 +484,41 @@ edge near-white. Rail footers (clear + notes) own `order:999` — pane order
 starts at 0, so an un-ordered footer ties with the first pane and lands
 mid-rail.
 
-**Breadcrumbs live IN-PAGE, not in the topbar** (owner call 2026-11-17): the
-topbar's left zone is the hamburger's home below `lg` and empty at desktop — the
-⌘K field stays dead-center via the three-zone grid. Only SUB-pages carry a crumb,
-rendered above the title block and naming only the PARENT (the title itself is
-the current crumb — showing it twice is noise): the post editor (`posts ›`, the
-shared `SubCrumb`), the photo detail (`photos › {id}`, the grammar's origin).
-PARENT pages show none. The Secrets page's kv-path line (`kv / <app> / <env> ·
-v<cas>` — a record identifier, not wayfinding) rides the same grammar: crumb line
-first, title under it.
+**Topbar page context + in-page path crumb** (owner QA call 2026-12-03,
+supersedes the empty-desktop-left-zone half of the 2026-11-17 call): the
+desktop left zone carries the frames' exact trail — `Content / Photos`,
+`Tasks / Family`, `Finance / Family`, `Vault`, `Dashboard`. Section slugs
+appear only where a frame shows one (Content, Admin, Settings); the rail's
+`Tools` and `Control plane` group labels are never topbar copy. The LEAD
+segment carries the ink emphasis (the frames print `Content`, `Admin`,
+`Settings`, `Tasks` in ink); the page segment carries `aria-current="page"`
+even when it is muted (`Photos`, `Users`, `Profile`), and trailing
+project/workspace context stays muted. It is context, never a second title: no
+h1 is repeated, no request is added, and an absent label is omitted rather than
+faked. Below `lg` the left zone stays the brand mark's home, and the ⌘K field
+stays dead-center via the three-zone grid.
 
-**The collapsed rail is a centered icon column** (owner call 2026-11-17):
-each collapsed row is a 36px square centered in the rail (`mx-auto w-9
-justify-center px-0`) — icon dead-center, hover/active wash a centered square
-around it, equal left/right gaps BY CONSTRUCTION (the old full-width anchor
-sat the icon 24px from the left edge with ~28px dead space right). Labels
-leave the layout when collapsed (`display` owned by one ternary — never two
-competing `lg:` display classes); group headers and the `m;` mark center
-too; the footer's collapse toggle is the same square.
+The same path is never shown twice. Finance has no in-page workspace crumb (the
+topbar names it); Vault Browse, Values and Compare keep the topbar to `Vault`.
+Values and Compare each render the in-page `app / env` picker, and every tab
+href preserves the live `app`/`env` query, so Compare → Values → Compare keeps
+its path. Browse keeps only its app filter.
+
+Only SUB-pages carry an in-page parent hop, naming only the PARENT (the title
+itself is the current crumb — showing it twice is noise): the post editor and
+the photo detail (`← Photos`) put their **Back** control INLINE with the title
+row. PARENT pages show none. The Secrets page's kv-path line
+(`kv / <app> / <env> · v<cas>` — a record identifier, not wayfinding) stays a
+muted micro-label above its title.
+
+**The shipped rail is Rail E** (DESIGN-PORTAL §4.1/§6.7 for the full
+contract): 56px collapsed, 240px expanded. Every door is an 8px-radius slot
+with a 44px hit — a 44px square carrying a 19px icon in the collapsed rail, a
+44px row carrying its Inter label when expanded. Group labels exist only in
+expanded mode: 11px, uppercase, muted. The active state is the neutral active
+wash with an ink icon — no destination hue stripe and no hue icon. The footer
+carries exactly one row, `Collapse` / `Expand sidebar`, in the same slot
+shape; collapsed doors keep their hover and focus-visible tooltips.
 
 **Dropdowns are themed, not stock** (owner call 2026-11-16): a native `<select>`
 renders the OS's own popup — off-theme by construction. The house `Select`
@@ -488,34 +530,38 @@ holds: arrows rove, Enter selects, Esc closes, focus returns to the trigger.
 (The users-page ROLE field died with the RBAC spine — the grant is a
 checkbox fieldset now, 2026-11-24.)
 
-- **Left nav**: grouped sections — Content (dashboard · posts · photos · tags),
-  Control plane (configs · vault · compare), Admin (users, users:manage
-  scope-holders — the RBAC spine). Section
-  labels are mono, uppercase, `text-xs tracking-widest`, one hue per destination
-  (§11.3). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
-  is gone — a hamburger in the topbar slides the same menu in as a left drawer**
-  (X/Esc/backdrop dismiss, closes on navigation). The drawer is wayfinding only —
-  identity, Settings, theme and sign-out live in the account menu (§11.1 top bar).
+- **Left nav**: the Rail E groups — Home (unlabeled), Content (posts · photos · tags),
+  Tools (tasks · finance), Control plane (vault) and Admin (users, users:manage
+  scope-holders — the RBAC spine). Group
+  labels are 11px uppercase muted Inter, expanded mode only (DESIGN-PORTAL
+  §4.1/§6.7). At `lg+` a persistent rail (collapsible to icons); **below `lg` the strip
+  is gone — the global dock's More slot opens the More sheet** (X/Esc/backdrop
+  dismiss, closes on navigation; DESIGN-PORTAL §5.1-§5.2). The sheet carries
+  navigation plus the Settings and Theme rows; identity and sign-out stay in the
+  account menu (§11.1 top bar). The dock and its More sheet are the mobile navigation.
   **The rail's footer carries exactly one row: the collapse toggle** (owner call
-  2026-11-16, current-GitLab grammar) — a labeled nav-row ("Collapse sidebar") when
-  expanded, icon + tooltip ("Expand sidebar") when collapsed, same slot in both
+  2026-11-16, current-GitLab grammar) — a labeled nav-row (`Collapse`) when
+  expanded, icon + tooltip (`Expand sidebar`) when collapsed, same slot in both
   states; the brand owns the header row alone. Collapsed rail icons get CSS tooltips
   on hover AND focus-visible — `aria-label`s stay regardless (the a11y-trap lesson:
   nothing fades into an unfocusable blank).
-- **Top bar**: a three-zone flow grid — context left (hamburger below `lg`, then the
-  breadcrumb, truncating BEFORE the middle zone), the **⌘K affordance centered** (a
+- **Top bar**: a three-zone flow grid — left zone (brand mark below `lg`; the
+  page-context trail at desktop, with in-page parent crumbs on sub-pages), the
+  **⌘K affordance centered** (a
   VS Code/Raycast convention — the shell _advertises_ the keyboard-first promise
   rather than burying it; it reserves its space, never floats over content), and
   right: the **account avatar** (owner amendment 2026-11-16 — the identity dot left
   the sidebar footer, where it was `size-4`-small, for a proper `size-9` trigger).
   Clicking it opens the **account menu** (the identity-pill round, 2026-11-28):
   the identity header (avatar + display name + email/“Estate console”; scopes in
-  a tooltip), ACCOUNT (Profile, Settings, Security), PREFERENCES (Appearance + the
-  in-place `ThemeSegmented`), and Sign out. Esc / click-outside close, focus returns
-  to the trigger, every row a real button or link. On phones the trigger is the
-  avatar alone; sm+ shows the display name and chevron.
-- **Content area**: the rounded box of the surface model; forms constrained to
-  their measure (max ~72ch), lists allowed the width.
+  a tooltip), with a right-aligned 40×20 mono **ADMIN** chip on that row only when
+  the principal holds `users:manage` (scope-derived, never a role), ACCOUNT
+  (Profile, Settings, Security), PREFERENCES (Appearance + the in-place
+  `ThemeSegmented`, Light / Dark / System), and Sign out. Esc / click-outside
+  close, focus returns to the trigger, every row a real button or link. On phones
+  the trigger is the avatar alone; sm+ shows the display name and chevron.
+- **Content area**: flat on the canvas (§11.1) — no box, no inset; forms constrained
+  to their measure (max ~72ch), lists allowed the width.
 
 ### 11.2 Type & voice
 
@@ -525,12 +571,18 @@ checkbox fieldset now, 2026-11-24.)
 | **brand moments**    | **Fraunces**       | the `mellon;` wordmark, the login and setup headings — and nowhere else. The instrument is Inter; the author's voice belongs to the public site |
 | anything data-like   | **JetBrains Mono** | slugs, dates, readTime, tags, secret keys/versions/values, shortcut hints                                                                       |
 
-**Page-title scale (2026-11-27, the title round):** the top-level desks carry
-`text-3xl` (30px, Inter semibold) — Dashboard, Posts, Photos, Tags, Tasks, Secrets,
-Configs, Compare, Users. Settings sub-pages and entity headers use `text-2xl`
-(24px); only the login/setup brand moment keeps `text-4xl`. The action cluster
-sits on the title's baseline on desktop; on mobile the title and its primary
-verb share ONE row (top-aligned) — the verb never stacks under the subtitle.
+**Page-title scale (2026-12-03, the content-kit round):** the redesigned top-level
+pages carry `text-2xl` (24px, Inter semibold) — Dashboard, Posts, Photos, Tags,
+Tasks, Vault/Secrets, Configs, Compare, Users and Finance; the `.fig` and
+`DESIGN-PORTAL` §3.2 are the source. Settings sub-pages and entity headers share the
+same 24px; only the login/setup brand moment keeps `text-4xl`. The pre-redesign
+`text-3xl` (30px) title is gone — Finance, its last survivor, moved to the Inter
+page-title scale (20px phone / 24px desktop; Fraunces stays reserved for the
+wordmark and login/setup headings). The action cluster sits on the title's
+baseline on desktop; on mobile the
+title and its primary verb share ONE row (top-aligned) — the verb never stacks
+under the subtitle and never lands on the crumb row (the crumb is a separate line
+above the title row).
 **Mono is data, not voice** (2026-11-27, the second wave): values,
 identifiers, dates, counts, keys/paths, statuses and shortcut hints ride
 JetBrains Mono; descriptions, hints, empty states and dialog explanations
@@ -557,20 +609,28 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
 
 - **Whisper-indigo neutrals:** the whole surface scale is zinc shifted a hair
   toward indigo (`--background/--card/--muted/--border/--accent`), plus a
-  dedicated `--chrome` for the shell (rail + topbar + drawer) — chrome recedes,
+  dedicated `--chrome` for the shell (rail + topbar + sheets) — chrome recedes,
   content floats. Token NAMES remain the earendil contract; the VALUES are
   mellon's by owner decision (light/dark parity still mandatory, every pixel).
-- **A hue cast, one hue one job:** `--brand` violet (published, primary verbs,
-  focus, dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
-  (photos / gallery-visible) · `--accent-amber` (drafts / secrets vault) ·
+- **A hue cast, one hue one job:** `--brand` violet (primary verbs, focus,
+  dashboard) · `--accent-blue` periwinkle (posts) · `--accent-teal`
+  (photos / gallery-visible) · `--accent-amber` (legacy drafts / secrets vault) ·
   `--accent-slate` (settings — deliberately quiet). Cast members sit at equal
   chroma/lightness so the family reads as one voice set.
 - **Where color may live:** nav icons (72% opacity at rest, full + `color-mix`
   wash when active), status tags, keys/chips pressed states, selection
   tints. **Where it may not:** body/label text wholesale, backgrounds en masse,
-  tables striped by hue. `red` remains EXCLUSIVELY destructive; green never;
-  statuses speak the cast (published violet / draft amber / unpublished
-  dashed-neutral).
+  tables striped by hue. `red` remains EXCLUSIVELY destructive.
+  **Status doctrine split (2026-12-03):** the redesigned content tables use the
+  content kit's `StatusBadge` — published/positive green dot, draft/attention
+  amber dot, unpublished/neutral quiet ink on `--muted` — and that badge is the
+  only place green is allowed. The dots use the shipped `--diff-add` and
+  `--accent-amber`, not the design's unshipped `positive #166534` /
+  `attention #AD4E08` cores (delta in `DESIGN-PORTAL.md` §3.1). The post editor
+  now uses the same `StatusBadge` in its compose head and settings sections; the
+  legacy `StatusPill` remains only on the dashboard's recent-posts widget (its
+  published violet / draft amber / unpublished dashed-neutral voice) until that
+  widget moves to the kit. Do not recolor one side without the other.
 - **Global finish (2026-11-28):** `::selection` takes the brand at 30%,
   scrollbars are thin/neutral in every theme, and `color-scheme` follows the
   mode (native controls + browser UI). The users table carries the 40px row
@@ -598,8 +658,9 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
   selects and segmented TRACKS (`rounded-lg`); **6px** filter chips,
   segmented CELLS and inline action chips (`rounded-md`); **4px** tags
   (`rounded-sm`: statuses, priorities, keycaps); 8px surfaces (cards,
-  dialogs, menus); 16px furniture (the content box only). **Full radius is
-  a meaning, not a default**: search fields (the ⌘K field + the tag
+  menus, the topbar search field), up to 16px on the named furniture (the
+  dock, sheets and drawers, dialogs, the auth shell). **Full radius is
+  a meaning, not a default**: search fields (the tag
   vocabulary search), icon-only controls (bell, theme toggle, close X,
   clear/remove icons, hint), avatars, count badges, status/unread dots,
   color swatches and switch tracks — a shape-guard test enforces the exact
@@ -621,12 +682,14 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
 
 - **The account surface (top bar)** — the identity PILL (avatar + username +
   chevron on sm+; avatar only below) opens a grouped icon menu: identity
-  header (avatar, username, "Estate console"; scopes in a tooltip), ACCOUNT
-  (Settings, Security), PREFERENCES (Appearance, the in-place Theme segmented
-  control) and a danger-tinted Sign out. Later: Profile under ACCOUNT, and
-  Devices/OTP under Security — the structure has the slots; no fake
-  plan/billing/switch-account rows. DropdownMenu keeps Esc, roving focus,
-  typeahead and focus-return.
+  header (avatar, username, "Estate console"; scopes in a tooltip) with a
+  right-aligned 40×20 9px mono **ADMIN** chip (`bg-muted`, muted ink) only
+  when the principal holds `users:manage` — scope-derived, never an invented
+  role — ACCOUNT (Profile, Settings, Security), PREFERENCES (Appearance, the
+  in-place Theme segmented control: Light / Dark / System) and a
+  danger-tinted Sign out. Later: Devices/OTP under Security — the structure
+  has the slots; no fake plan/billing/switch-account rows. DropdownMenu keeps
+  Esc, roving focus, typeahead and focus-return.
 
 - **The auth gate (`/login`, `/setup`)** — the shared `AuthShell` (2026-11-28):
   one card on `--chrome`, **form RIGHT / visual LEFT**; below lg the visual is
@@ -654,7 +717,16 @@ messages and empty states carry no decorative `;`. The semicolon lives only in t
     The canvas grows with its deepest panel; **holes stay holes** — a
     pure engine (collision, vertical-gravity compaction, drop
     resolution) keeps the canvas sane without ever packing away a gap
-    someone placed deliberately. Below `md` the canvas stacks.
+    someone placed deliberately. Every committed mutation funnels
+    through `compact`, which repairs stored overlaps first
+    (`resolveOverlaps`) — a stale or hand-edited layout can never paint
+    two cards on the same cells. Below `md` the canvas stacks, and the
+    stacked entries are `height: auto` — the card hugs its rows instead
+    of reserving the desktop span. Needs-you keeps a 24×4 default
+    because the shared chrome leaves 158px of body at four rows (the
+    3-row span gives 98) while its badge + three 44px rows need 148;
+    with only two signals on desktop that reserves one row of slack —
+    a deliberate LOW, never a reason to shrink the 44px touch rows.
   - **The plugin seam**: `src/lib/dashboard/widgets/registry.ts` is the
     ONLY thing the canvas/card/tray/store/persistence read. A `WidgetDef`
     is `{ id, title, description, href?, scope?, scopes?, defaultSpan,
@@ -687,7 +759,7 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   - **Placed-or-absent + the picker** (the Round D model, 2026-11-25):
     the canvas holds only placed widgets — the card's trash button
     DELETEs (no confirm; re-add restores the default span at a free
-    slot, the old position is not kept), and the **Add Widget** side
+    slot, the old position is not kept), and the **Add widget** side
     panel lists the registry with STATIC previews (icon + description
     over skeleton bars — the real body never mounts there, so opening
     it fires zero relay calls), multi-select rows, and a one-action
@@ -705,33 +777,59 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   2026-11-29 app-plane ruling — its tables are in the env DB, while the
   shared bell stays on the admin plane). CLIENT-rendered through the relay
   (the layout gates auth; a 403 renders as a quiet panel naming the any-of
-  scope trio, never a 500): the stats cards
-  (open / due today / completed week / overdue — lumen computes them in
-  the `X-Client-Timezone` zone the relay client sends), the My day /
-  Upcoming / All views, the RIGHT RAIL (status · assignee · priority + sort
-  as collapsible/reorderable panes — the posts/photos rail anatomy; at xl the
-  rail appears, below it the same body rides the bottom sheet behind the
-  toolbar's slider chip; everything is client-side over the loaded view, and
-  the assignee vocabulary is the people the loaded rows show — a member with
-  no task in the view is deliberately absent), the projects SUB-SIDEBAR (role
-  - counts, the admin settings door, the new-project form) and the grouped
-    list (checkbox-style toggle, priority badge, assignee, due label; the row
-    title opens the drawer). Person labels are **display names** (the assignee
-    picker, the roster and the invite search; selections still submit
-    `userId`/the resolved username, never a label), and the project-invite
-    field doubles as a people search: typing `@` opens a debounced dropdown of
-    matching accounts (display name + `@username`; username/display-name
-    prefixes and an exact email are the server's match keys). The **drawer** is
-    the existing right-side `Sheet`: details (inline title, explicit notes,
-    auto-save priority/due/assignee, done, soft delete), checklist,
-    comments (author/project-admin delete), activity. Project settings carry
+  scope trio, never a 500). The full-fidelity round (2026-12-03) replaced
+  the stats cards, the projects sub-sidebar, the right filter rail and the
+  project-grouped list with the frame anatomy:
+  - **Header**: the shared `PageHeader`. Desktop titles the section
+    ("Tasks"); below `md` the title is the active view (390 reads "My
+    day"). The subtitle carries the live counts — `{scope} · N open · N
+done today · the project is the privacy boundary` — and the retired
+    stat cards live on there, in the band counts and in the list footer
+    (`N open · N done today` / `showing N of M` + the scope). Lumen still
+    computes the view/counts in the `X-Client-Timezone` zone the relay
+    client sends.
+  - **Projects rail**: a card on desktop (project rows with open/total +
+    the caller's role, the admin settings door, `+ New` / `+ New
+project`, the privacy-boundary footnote); below `lg` it is one
+    horizontal chip strip. The project filter is the rail, not a select.
+  - **Composer**: one inline add-task row (title + Add; project,
+    priority, due and assignee pickers on desktop). A created task hands
+    itself to the drawer, because My day can legitimately not carry the
+    new row. The separate New task dialog is retired.
+  - **Views and filters**: `My day / Upcoming / All` as underline tabs.
+    The docked right rail is retired; desktop filters are one compact row
+    (search, assignee, priority, status, sort, Clear), and below `lg` the
+    same filter body rides the bottom sheet behind the toolbar's slider
+    chip. Everything is client-side over the loaded view, and the
+    assignee vocabulary is the people the loaded rows show — a member
+    with no task in the view is deliberately absent.
+  - **The list**: one due-date banded card (OVERDUE · TODAY · THIS WEEK ·
+    LATER · NO DATE · COMPLETED) with collapsible header rows carrying
+    their counts; a mixed-project view names each row's project. Each row
+    keeps the checkbox toggle, priority badge, comment/checklist counts,
+    due label and assignee, and its title opens the drawer. `DataTable`
+    is deliberately not used here (DESIGN-PORTAL §14.3 gives Tasks its own
+    grouped list).
+  - **The drawer**: the existing right-side `Sheet` (a bottom sheet below
+    `md`, where every section stacks instead of tabs). Details (inline
+    title, explicit notes, auto-save priority/due/assignee, done, soft
+    delete), checklist, comments (author/project-admin delete), activity,
+    plus the save/delete footer. The projects' create-project dialog
+    carries the name field and the frame copy; project settings carry
     rename / complete / soft delete, the member roster (role changes; the
     last admin is refused with lumen's 409 copy), invite-by-username and
-    revoke. Pending invitations ride a banner at the top (accept/decline).
-    The bell's click-through `/tasks?task=<id>` is observed on same-route
-    navigations and cleared on close. Scope courtesy: affordances hidden
-    without the matching scope; the drawer degrades read-only without
-    `tasks:update`.
+    revoke. Pending invitations ride a banner at the top (accept/decline);
+    the settings dialog can only show the invitation the session created
+    — the wire has no pending-list read. The bell's click-through
+    `/tasks?task=<id>` is observed on same-route navigations and cleared
+    on close. Scope courtesy: affordances hidden without the matching
+    scope; the drawer degrades read-only without `tasks:update`.
+    Person labels are **display names** (the assignee picker, the roster and
+    the invite search; selections still submit `userId`/the resolved
+    username, never a label), and the project-invite field doubles as a
+    people search: typing `@` opens a debounced dropdown of matching
+    accounts (display name + `@username`; username/display-name prefixes and
+    an exact email are the server's match keys).
 - **Finance (`/finance`)** — the second app (M0 shell + M1 workspaces,
   2026-11-29). The rail shows it for ANY of the eleven `finance:*` scopes (the
   Tools group gates each row independently — Tasks and Finance never bleed),
@@ -755,12 +853,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   action, add-line chips for the categories not yet budgeted, and the
   plan-specific category manager (add/archive, recurring flag). Amounts are
   integer minor units in mono; the totals row shows allocated/unallocated.
-  The designed finance sub-sidebar and the expense/analysis surfaces land
-  with M3–M7; the portal-native shell and tokens are the contract they build
-  on. **M4 UI**: an expenses/basket block — plan/account chips, a description
-  and date, item rows with category chips, quantity, unit price and a computed
-  total, Save basket, a recent list with plan/account/item counts, and delete
-  behind the house Confirm. A one-item basket is the individual-expense path;
+  The finance surfaces landed through M3–M7 and now sit on the portal-native
+  top-strip shell and tokens. **M4 UI**: an expenses/basket block — plan/account chips, a
+  description and date, item rows with category chips, quantity, unit price and
+  a computed total, Save basket, a recent list with plan/account/item counts,
+  and delete behind the house Confirm. A one-item basket is the individual-expense path;
   replay is 200 and the list refreshes after each write. **M5 UI**: a
   commitments block under the plan budget — funded/expected progress,
   source-plan links with pause/resume, inline amount save and unlink behind
@@ -787,30 +884,30 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   never leaks a debt line into this month's loan due. The block renders nothing and makes no
   request unless `permissions.analysisRead`; plan and workspace analyses fail
   independently, so one error never discards the other's successful result.
-  Loading/error states are generation-guarded. **M7 UI**: the finance door is
-  a desktop shell — workspace selector and finance sub-sidebar (Overview/
-  Budget/Expenses/Analysis/Settings, `?view=`), a breadcrumb + 30px view title
-  header with plan/period selects and New plan/Add expense actions, and
-  permission-gated views. **M10 UI**: Overview composes workspace analysis and
-  workspace contributions; Budget holds plans/periods/budget allocations,
-  sub-item allocations and commitments; Expenses is list-only (edit/delete);
-  Analysis holds plan analysis; Settings holds the workspace card,
-  roster/invites/archive and Accounts/Ledger tabs. Plan create/settings live
+  Loading/error states are generation-guarded. **M7 UI**: the finance door is a
+  top-strip shell — a header crumb and title, the workspace chip, plan/period
+  selectors on Budget/Analysis, New plan/Add expense actions, and
+  `FinanceTabs` (Overview/Budget/Expenses/Analysis/Accounts/Settings, `?view=`)
+  under the header. Every view is permission-gated. **M10 UI**: Overview
+  composes workspace analysis and workspace contributions; Budget holds
+  plans/periods/budget allocations, sub-item allocations and commitments;
+  Expenses is list-only (edit/delete); Analysis holds plan analysis; Settings
+  holds the workspace card, roster/invites/archive; Accounts holds the
+  accounts/ledger surface. Plan create/settings live
   in `PlanDialog`; expense create/edit lives in `ExpenseDialog` (desktop
   dialog, mobile bottom Sheet) opened by New expense or the header/FAB
-  action. The workspace selector is the themed Select in the desktop
-  sub-sidebar; on mobile the dock avatar (left cap) opens `WorkspaceSheet`
-  (switch, Workspace settings, New workspace) and `CreateWorkspaceSheet`
-  performs creation inline — no route through Settings. Plan/period are
-  separate; portal shape and mono money grammar hold. **M8 UI**: a generic
-  `AppTabBar` (fixed bottom, safe-area padding), hidden at `lg`; mobile renders
-  it as a floating dock — workspace avatar cap, four icon destinations
-  (Overview/Budget/Expenses/Analysis), a sliding active pill and a separate
-  raised Create FAB gated on a readable+writable Add expense. Settings is
-  reached through the avatar's workspace sheet, not an icon slot. The finance
-  header keeps its 24px title on mobile while desktop keeps the
-  sub-sidebar/30px title.
-  Cards stack and the section reserves tab-bar space. **M11 visuals:** Overview
+  action. The workspace chip in the Finance header opens `WorkspaceSheet`
+  (switch, Workspace settings, New workspace) at every width;
+  `CreateWorkspaceSheet` performs creation inline — no route through Settings.
+  Plan/period are separate; portal shape and mono money grammar hold. **M8 UI**:
+  Finance views ride the same `FinanceTabs`, a horizontally scrollable top
+  strip; the global mobile `MobileDock` is the only bottom navigation
+  (DESIGN-PORTAL §5.1/§5.3). The old Finance-only bottom dock is gone: Settings
+  is a Finance view inside the strip, the page-owned FAB carries Add expense
+  when readable+writable, and the strip scrolls instead of squeezing the action.
+  The finance header carries its view title at 20px on mobile and the 24px
+  Inter page title on desktop (the Fraunces/30px exception is retired).
+  Cards stack and the section reserves dock space. **M11 visuals:** Overview
   and Analysis use custom SVG rings and 4px bars (no chart library) — the
   plan budget ring with pace, cash-vs-debt, the plan funding target with
   milestone copy/dots, workspace savings and per-plan spend bars, and
@@ -826,14 +923,14 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   dialogs plus rich cards; Budget uses stat cards, collapsible sub-items and
   one-click money saves; finance money fields use `MoneyInput` (text, no
   stepper); labels never expose wire enums; Generate periods is gone from
-  Budget; the mobile dock is icon-only with a sliding active pill, avatar cap
-  and a separate raised FAB; ring values are centered with captions outside.
+  Budget; the global mobile dock carries 9px labels and a separate page-owned
+  FAB (DESIGN-PORTAL §5.1); ring values are centered with captions outside.
   M13 adds fixed table column widths (`colgroup` + `table-fixed`), clipped cells
   with titles, a 760px table floor, ghost auto-width money fields in Budget, and
-  an auto-fit Accounts card grid. The workspace avatar opens
+  an auto-fit Accounts card grid. The Finance header's workspace chip opens
   WorkspaceSheet/CreateWorkspaceSheet; sub-items animate with a grid-rows panel;
   Plan settings refreshes the CURRENT plan instead of reselecting. M14 aligns the
-  dock/FAB centers and reserves 7rem of mobile content bottom space behind a bottom
+  dock/FAB centers and reserves mobile content bottom space behind a bottom
   fade; the workspace sheet uses an inset visible border; stat cards scale instead
   of truncating; the Budget allocation table scrolls horizontally with a sticky
   category column; Expenses toolbar controls share h-9. M15 switches Budget
@@ -848,8 +945,8 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   Over-allocated, removes the visible Expenses caption, and moves Add
   account/Record entry into the Accounts/Ledger tab header. Free-text expense items
   are allowed even when the category has period allocations; supplied
-  sub-items stay strict. **M3 UI**: an accounts/ledger
-  block under the plan surface — asset and
+  sub-items stay strict. **M3 UI**: the accounts/ledger surface (now the
+  Accounts view) — asset and
   liability columns (liabilities rendered as owed), account create with
   conditional card/loan fields, an income/transfer/debt-payment recorder
   with account chips and a date, and the recent signed ledger. Account setup
@@ -869,31 +966,40 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
 - **Lists** (posts/photos/tags): table + status tags; row actions revealed on hover **and
   on row focus** — the AGENTS §10.5 lesson, restated for keyboards: _"no mouse-only
   affordance in the admin either."_ Filter/tool rows use the `Pill` chip language.
-- **Post editor**: split view — CodeMirror left, true-to-prod preview right (**toggle
-  button + palette command**, owner call 2026-11-08); a collapsible **settings rail**
-  (title/subtitle, slug — auto from title until authored, date, tags as a
-  search-and-create combobox over the vocabulary, media — cover preview + set/change/
-  clear and insert-image via the shared ImagePicker, export block, timeline of
-  created/published/updated) at the content's right —
-  Ghost's shape, not Notion's sprawl. The meta bar above the editor holds ONLY the
-  preview toggle; the rail is headed **post** and its first labeled section,
-  **actions**, carries the verbs — quiet `save draft`
-  (outlined; ⌘Enter/⌘S), the one violet verb the state machine allows (`publish` /
-  `unpublish`), and a quiet `delete`. (Owner call 2026-11-08: actions live with
-  settings, like Ghost's publish box — but labeled as their own section; publish
-  verbs are not "settings".)
-  The **source pane renders the artifact in the article's own colors**: links wear
-  the preview's underline, fence-language words and destinations step down to
-  `--muted-foreground`, marks stay quiet (§11.3 token palette) — you edit what
-  publishes, down to the contrast.
-  `/posts/new` opens the editor directly — no intermediate form. Below `lg`, a
-  **thumb band** under the panes carries the pane controls — `[write] [preview]`
-  tabs left (roving tabindex), `[wrap] [post]` right (the post chip summons the
-  settings sheet) — instead of stacking or stretch-height rows; reading the
-  render of a long post must never cost a scroll or a grip shift. Both panes
-  stay mounted, so switching is instant and the hidden preview keeps
-  rendering ahead of the visit. On `lg+` wrap lives in the meta band beside the
-  eye toggle — same snippet, two bands. (Owner call 2026-11-08.)
+- **Post editor**: one compose head spans the content box — the in-page **Back**
+  control, the inline title (the article's serif) and dek, the status badge, the
+  `slug · N min · rev N` readout, and the wide action band (Sync, Wrap, Image,
+  the Write/Split/Preview switch, Publish at tablet width). The source is
+  CodeMirror left and the true-to-prod preview right from the 43rem split; both
+  panes stay mounted and the switch collapses a track to 0fr, so selection,
+  scroll and history survive the round trip. From `lg` a 336px **settings rail**
+  (status + save/publish, preview excerpt, slug — auto from title until
+  authored, date, tags as a search-and-create combobox over the vocabulary,
+  media — cover preview + set/change/clear and insert-image via the shared
+  ImagePicker, export block, timeline of created/published/updated) rides the
+  content's right — Ghost's shape, not Notion's sprawl. The rail is headed
+  **post** and its first section, **actions**, carries the verbs — quiet
+  `save draft` (outlined; ⌘Enter/⌘S), the one violet verb the state machine
+  allows (`publish` / `unpublish`), and a quiet `delete`. (Owner call
+  2026-11-08: actions live with settings, like Ghost's publish box — but labeled
+  as their own section; publish verbs are not "settings".) Below `lg` the same
+  body is the **Post settings** sheet, opened by the head's kebab (the tablet
+  frame) or the phone bar's settings control.
+  The pane bars name the artifact (`<slug>.md · Markdown · N words`,
+  `preview · gofar.id · N min read`); the preview reads as the article — date
+  eyebrow, headline, dek and tags above the compiled body, never a duplicate
+  title. The **source pane renders the artifact in the article's own colors**:
+  links wear the preview's underline, fence-language words and destinations step
+  down to `--muted-foreground`, marks stay quiet (§11.3 token palette) — you
+  edit what publishes, down to the contrast.
+  `/posts/new` opens the editor directly — no intermediate form. Below 43rem the
+  **56px compose bar** carries `[write] [preview]` tabs (roving tabindex), the
+  word count, settings and the state machine's primary verb; while the body is
+  being edited the 52px formatting toolbar replaces it above the OS keyboard
+  (bold, italic, H2, list, quote, link sheet, image). The OS keyboard is never
+  drawn. The tablet keeps the head's Publish + kebab and hides the pane switch;
+  Sync/Wrap/Image sit in the head band (labels from 55rem, icon-only at tablet)
+  and the persisted Sync toggle keeps the source-line mapping honest.
   **The whole rail is palette-reachable** (control-center parity, §7): title/subtitle/
   date as `✎` edit buffers, slug only pre-creation, tags as a live toggle submenu with
   eager create, cover as the upload-then-set / pick-as-cover task, export as three
@@ -915,8 +1021,8 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   blog); the editor's fold maps to the preview's offset through the
   anchors (binary search + interpolation inside a block's range; hidden
   mermaid fences donate their box's geometry) — two-way, rAF-throttled,
-  suppression-latched, the **Sync** toggle in the meta bar (lg+ only,
-  persisted `mellon.syncscroll`, default ON).
+  suppression-latched, the **Sync** toggle in the compose head's action band
+  (persisted `mellon.syncscroll`, default ON).
   **Autosave + the save-confirm gate (owner round 2026-11-21):** every draft
   mutation feeds a **pending-edit buffer** through the `PostEditStore` port
   (`pending-edit.ts` — localStorage today, a future lumen working-copy by
@@ -927,17 +1033,18 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   vault-fed, `kv/mellon/shared`, default 60). On mount, a buffer that
   differs from the clean editor banners "Recovered unsaved changes" —
   Review (the diff page) / Restore / Discard. Every save/publish verb with
-  pending changes (rail, ⌘S/⌘Enter, palette) first opens the save-confirm
-  dialog: changed attribute NAMES only; `Check diff` walks to
-  `/posts/[slug]/diff`, `Save directly` proceeds. A 409 conflict message
-  carries the same `review diff` door.
+  pending changes (compose bar, head, rail, ⌘S/⌘Enter, palette) first opens
+  the save-confirm dialog: changed attribute NAMES plus the body pointer;
+  `Check diff` walks to `/posts/[slug]/diff`, the verb proceeds. A 409
+  conflict message carries the same `review diff` door.
 - **Photos (the darkroom)**: presented as a working library, not a moodboard.
   Two views — tiles (the default; phones only ever see tiles) and a sortable
   table (`photo · alt · collection · gallery · size · created`, headers linking
-  `?sort=&dir=` through the API). A right sidebar (inline at `lg+`, bottom sheet
-  below, same curtain/collapse/snippet architecture as posts) holds **sort,
-  date range, and collections (OR toggles)**; the always-visible strip keeps
-  only the gallery axes + select-all, with a badge-counted filters key. Every tile and row carries the same two
+  `?sort=&dir=` through the API). One compact filter row under the search
+  (inline at `lg+`, the same controls in a bottom sheet below) carries the
+  gallery axes, **Collection**, the **Created** date window, **Sort** and
+  select-all, with the result count pinned at the row's end; sort and the date
+  window pause while engine search owns the order. Every tile and row carries the same two
   controls: an **eye key** toggling the `gallery` flag (uploads default OFF —
   publishing to the blog's Gallery is a deliberate act; the public list serves
   only gallery=true photos, collection-agnostic), and a single-select
@@ -950,13 +1057,24 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   mid-cursor. Filters ride the URL like posts'; the vocabulary is admin-internal.
   The tile IMAGE and the table ALT cell are links to the photo's own page — the curation
   keys stay on top (absolute, later in DOM) so both doors coexist.
-- **Photo detail** (`/photos/[id]`, owner calls 2026-11-08): the image's dedicated page.
-  Left: a **`.photo-canvas` preview** — permanently dark inset (`#0b0b0f`, deliberately
-  un-themed; a white photo must still read; lightbox backdrop, not a surface), image
-  contained and centered. Right: the **hideable metadata pane** — the established curtain
-  (`photoRail`, `w-80` ↔ `w-9` vertical-label strip, persisted; the collapsed label shows
-  `· edit` while the form is dirty), and below `lg` the same snippet rides a **RailDrawer
-  sheet** behind an Info key. The sheet UNMOUNTS when closed, so the draft form state
+- **Photo detail** (`/photos/[id]`, owner calls 2026-11-08; frame-aligned 2026-12-03):
+  the page header spans the content box — the `← Photos` parent hop INLINE with the
+  title, the page verbs (Download, Copy link, Open image; Details below `lg`) at the
+  right; the subtitle carries dimensions + created date only (the stored filename never
+  renders). Below it, a body row. Left: a **`.photo-canvas` preview** — permanently dark
+  inset (`#0b0b0f`, deliberately un-themed; a white photo must still read; lightbox
+  backdrop, not a surface), the image **contained/letterboxed** in a scrollable viewport
+  (never covered — the full frame and its watermark stay visible) with the frame's
+  floating viewer toolbar (zoom out/percent/zoom in — the fitted box is SIZED to
+  fit×zoom, layout not transform, centred while it fits and scroll-reachable to both
+  edges once it overflows — Fit ↔ 1:1, copy link, open image). Right: the
+  **hideable metadata pane** — the
+  established curtain (356px ↔ `w-9` vertical-label strip, persisted; the collapsed
+  label shows `· edit` while the form is dirty), and below `lg` the same snippet rides a
+  **RailDrawer sheet** behind an Info key. The rail fills the body row: METADATA heading,
+  ALT TEXT, COLLECTION, Public gallery, USED IN, the EXIF rows (Camera / Lens / Exposure
+  / Taken — only the fields that survived lumen's allowlist), PUBLIC URL + copy, and the
+  pinned Save/Delete band. The sheet UNMOUNTS when closed, so the draft form state
   lives in the PAGE — hiding the UI never hides the edits.
   Metadata is a **FORM WITH EXPLICIT SAVE** (owner correction: not auto-patched fields):
   an editable copy of `{alt, collection, gallery}` against a saved baseline; per-field
@@ -966,10 +1084,11 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
   editor: `beforeunload` + `beforeNavigate` confirm.
   The pane also carries: **used in** — posts whose content embeds this src, loaded
   server-side WITH the photo (a delete warning that hydrates late is advice already
-  acted upon), each linking into its post editor; read-only facts (dims, created,
-  mono src + copy-link); and the pinned action band — `Save changes`,
-  `Download` (blob save-as named from the alt text; open-in-tab as the honest
-  cross-origin fallback), `Delete image` (danger-outline → red on hover).
+  acted upon), each linking into its post editor; the **public URL** row (the served
+  `src`, copy-link) with the private key absent; and the pinned action band —
+  `Save changes` + `Delete image` (danger-outline → red on hover). `Download` lives in
+  the page header (blob save-as named from the alt text; open-in-tab as the honest
+  cross-origin fallback).
   The pane is fully **⌘K-reachable** (kit-built, §7 parity): `Set alt text` seeded
   buffer, `Set collection` submenu (single-home: rows SET, `uncategorized` clears,
   `+ create` rides the local vocabulary), `Toggle gallery` with the live
@@ -1006,11 +1125,12 @@ minSpan, body }` — **adding a widget = one folder + one registry line**
 - **Settings**: max-width form, same voice; the section nav starts with **Profile**
   (display name + private email + read-only username/scopes; `/settings/profile`,
   2026-11-29). Then the appearance setting (owner call 2026-11-08: the theme became an
-  ACTUAL setting — an **appearance** segment `[☀ light | ☾ dark]` above the editor group,
-  radiogroup semantics, writing through the ONE `setTheme()` (store + cookie + View
-  Transition) that the account menu and the palette command share; three doors, zero
-  forked logic — the segment itself is the shared `ThemeSegmented` component,
-  2026-11-16). The stale "theme follows the toggle in the top bar" footnote died with
+  ACTUAL setting — an **appearance** segment `[☀ light | ☾ dark | 🖥 system]` above the
+  editor group, radiogroup semantics (System appears only when the theme ships both
+  halves and follows `prefers-color-scheme`), writing through the ONE `setTheme()`
+  (store + cookie + View Transition) that the account menu and the palette command
+  share; three doors, zero forked logic — the segment itself is the shared
+  `ThemeSegmented` component, 2026-11-16). The stale "theme follows the toggle in the top bar" footnote died with
   it — a control with documentation pretending to be a setting was the bug).
 - **Login**: the brand moment — centered gate, the sanctioned aura radial behind
   it (§11.3), theme toggle reachable in the corner. Nothing else on the screen
@@ -1024,12 +1144,13 @@ instrument, not an article. If either half fails, the page is not done.
 
 ## Information architecture (2026-11-11, owner)
 
-Three nav sections — Content (editorial), **Control Plane** (Configs landing =
-summary matrix · Vault = the value cockpit · Compare; future GitOps features
-land here), Admin (Users, role-gated and reactive). The account story moved
+The rail's groups are Home, Content (editorial), Tools (Tasks/Finance), **Control
+plane** (Vault: Browse/Values/Compare; future GitOps features land here) and Admin
+(Users, scope-gated and reactive). The account story moved
 2026-11-16 (owner): the sidebar footer keeps ONLY the collapse toggle —
 identity, Settings, theme and End session live in the top bar's account
-avatar menu (§11.1). Sentence case across all rendered chrome
+avatar menu (§11.1); the mobile More sheet adds Settings and Theme rows for the
+thumb (DESIGN-PORTAL §5.2). Sentence case across all rendered chrome
 (one-word labels Title, mid-sentence wraps untouched); 'mellon' stays
 lowercase — it is the mark, not a sentence. Password changes run through ONE
 server flow (performPasswordChange: change → revoke → re-mint) behind two

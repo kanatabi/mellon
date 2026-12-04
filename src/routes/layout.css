@@ -37,6 +37,10 @@
 	--muted: #edeaf6;
 	--muted-foreground: #6f6a80;
 	--accent: #ece8f4;
+	/* accent/subtle (DESIGN-PORTAL §3.1): the active dock tile wash. The
+	   canonical light value is the design literal; dark derives from each
+	   theme's own brand + card so it stays a wash, not a light chip. */
+	--accent-subtle: #f1eafe;
 	--border: #dcd6e9;
 	/* the shell surface: rail + topbar sit a step apart from the canvas */
 	--chrome: #f1eef8;
@@ -194,6 +198,9 @@
 
 [data-mode='dark'] {
 	color-scheme: dark;
+	/* the dock/rail active wash on every dark family: the brand at a low
+	   mix over that family's card (the light literal above would glare). */
+	--accent-subtle: color-mix(in oklab, var(--brand) 16%, var(--card));
 }
 
 @custom-variant dark (&:where([data-mode='dark'], [data-mode='dark'] *));
@@ -213,6 +220,7 @@
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
+	--color-accent-subtle: var(--accent-subtle);
 	--color-border: var(--border);
 	--color-chrome: var(--chrome);
 	--color-brand: var(--brand);
@@ -636,20 +644,19 @@
    every theme (white text + a black scrim); its hues are token-derived, so
    each theme still paints its own aurora. Motion is transform/opacity only. */
 
-.auth-page-glow {
-	position: absolute;
-	inset: -20% -10% auto;
-	height: 70svh;
-	background: radial-gradient(
-		closest-side,
-		color-mix(in oklab, var(--brand) 12%, transparent),
-		transparent
-	);
-	pointer-events: none;
-}
-
+/* The panel's hero is the deep brand aurora on phones in EVERY mode (the
+   phone frame's band), and flips on the desktop split: pale lavender + ink
+   text in light, the deep aurora + white text in dark. Text colours ride
+   these vars so the postcard, the label row and the headline share one
+   scheme. */
 .auth-visual {
 	isolation: isolate;
+	--auth-fg: #fff;
+	--auth-muted: rgb(255 255 255 / 0.72);
+	--auth-faint: rgb(255 255 255 / 0.45);
+	--auth-hairline: rgb(255 255 255 / 0.15);
+	--auth-glass-bg: rgb(255 255 255 / 0.08);
+	--auth-glass-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
 	background:
 		linear-gradient(to top, rgb(0 0 0 / 0.55), transparent 52%),
 		linear-gradient(
@@ -657,6 +664,60 @@
 			color-mix(in oklab, var(--brand), #000 50%),
 			color-mix(in oklab, var(--brand), #000 72%)
 		);
+	color: var(--auth-fg);
+}
+
+@media (min-width: 1024px) {
+	[data-mode='light'] .auth-visual {
+		--auth-fg: var(--foreground);
+		--auth-muted: color-mix(in oklab, var(--foreground) 66%, transparent);
+		--auth-faint: color-mix(in oklab, var(--foreground) 46%, transparent);
+		--auth-hairline: color-mix(in oklab, var(--foreground) 14%, transparent);
+		--auth-glass-bg: rgb(255 255 255 / 0.55);
+		--auth-glass-shadow: 0 18px 40px rgb(23 21 33 / 0.08);
+		background:
+			radial-gradient(
+				48% 54% at 16% 6%,
+				color-mix(in oklab, var(--brand) 9%, white),
+				transparent 64%
+			),
+			radial-gradient(
+				44% 50% at 84% 26%,
+				color-mix(in oklab, var(--accent-blue) 7%, white),
+				transparent 66%
+			),
+			radial-gradient(
+				52% 58% at 54% 96%,
+				color-mix(in oklab, var(--accent-teal) 9%, white),
+				transparent 70%
+			),
+			radial-gradient(
+				30% 40% at 92% 88%,
+				color-mix(in oklab, var(--accent-amber) 8%, white),
+				transparent 70%
+			),
+			linear-gradient(160deg, #f5f1fe, #ebe7fb 58%, #eee9f4);
+	}
+}
+
+.auth-ink {
+	color: var(--auth-fg);
+}
+
+.auth-muted {
+	color: var(--auth-muted);
+}
+
+.auth-faint {
+	color: var(--auth-faint);
+}
+
+.auth-dot {
+	background: var(--auth-muted);
+}
+
+.auth-hairline {
+	border-color: var(--auth-hairline);
 }
 
 .auth-visual::before,
@@ -695,6 +756,12 @@
 	animation: auth-drift-a 46s ease-in-out infinite alternate;
 }
 
+@media (min-width: 1024px) {
+	[data-mode='light'] .auth-visual::before {
+		opacity: 0.2;
+	}
+}
+
 .auth-visual::after {
 	background: conic-gradient(
 		from 120deg at 60% 40%,
@@ -707,6 +774,13 @@
 	opacity: 0.55;
 	mix-blend-mode: screen;
 	animation: auth-drift-b 64s linear infinite;
+}
+
+@media (min-width: 1024px) {
+	[data-mode='light'] .auth-visual::after {
+		opacity: 0.18;
+		mix-blend-mode: normal;
+	}
 }
 
 /* pointer parallax (desktop only; the component skips touch + reduced motion) */
@@ -730,7 +804,7 @@
 	z-index: 0;
 	background-image: var(--ascii-mask);
 	background-size: 520px;
-	opacity: 0.06;
+	opacity: 0.05;
 	mix-blend-mode: overlay;
 	animation: auth-glyph-drift 72s linear infinite alternate;
 	pointer-events: none;
@@ -753,18 +827,26 @@
 }
 
 .auth-glass {
-	border: 1px solid rgb(255 255 255 / 0.14);
+	border: 1px solid var(--auth-hairline);
 	border-radius: 14px;
-	background: rgb(255 255 255 / 0.08);
-	padding: 14px 16px;
-	box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
+	background: var(--auth-glass-bg);
+	padding: 12px 14px;
+	box-shadow: var(--auth-glass-shadow);
 	backdrop-filter: blur(14px);
 	animation: auth-bob 9s ease-in-out infinite alternate;
 	will-change: transform;
 }
 
-.auth-strip {
-	background: linear-gradient(90deg, var(--brand), var(--accent-blue), var(--accent-teal));
+@media (max-width: 1023px) {
+	.auth-glass {
+		padding: 10px 12px;
+	}
+}
+
+@media (min-width: 1024px) {
+	.auth-glass {
+		padding: 14px 16px;
+	}
 }
 
 @keyframes auth-drift-a {
@@ -859,6 +941,9 @@
 		left: auto;
 		top: auto;
 		width: 100% !important;
+		/* the rows are the content here: let the card hug them instead
+		   of reserving the desktop span's dead space */
+		height: auto !important;
 		margin-bottom: 16px;
 	}
 }
@@ -923,6 +1008,58 @@
 	to {
 		transform: translateX(100%);
 	}
+}
+
+/* ── TOUCH TARGETS (portal platform contract, DESIGN-PORTAL §5.5/§6.1) ─────
+   The VISIBLE control keeps the box it was designed at — 40 primary /
+   secondary / tab, 36 filter chip, 44 topbar icon — while the HIT FRAME is
+   at least 44×44, and at least 48×48 under `pointer: coarse` (the 48dp
+   Android slop around the 44px frame). The frame is an invisible absolutely
+   positioned overlay, so it expands what a finger can hit without growing
+   padding, layout or the painted surface: a 36px icon still paints 36px.
+
+   Rules of use:
+     • the target must accept `position: relative` (this utility sets it) —
+       never combine it with `absolute`/`fixed` placement;
+     • no `overflow: hidden` ancestor between the target and the frame's
+       edge, or the slop is clipped away (the control's OWN overflow does
+       not clip its own ::after);
+     • the focus ring lives on the control itself; this overlay is hit
+       testing only — it never paints. */
+@utility touch-target {
+	position: relative;
+
+	&::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: max(100%, 2.75rem); /* 44px */
+		height: max(100%, 2.75rem);
+		transform: translate(-50%, -50%);
+		background: transparent;
+	}
+
+	@media (pointer: coarse) {
+		&::after {
+			width: max(100%, 3rem); /* 48dp */
+			height: max(100%, 3rem);
+		}
+	}
+}
+
+/* ── SAFE AREAS (DESIGN-PORTAL §5.5) ─────────────────────────────────────
+   The app draws NO phone chrome: the status bar, the home indicator and the
+   software keyboard belong to the OS. These utilities only keep the app's
+   own chrome and content clear of the insets the OS reports, and they are
+   inert (env() = 0) on devices and viewports without any — max() makes the
+   zero floor explicit. Compose with calc() when a designed spacing must sit
+   ON TOP of the inset, e.g. `pb-[calc(1.25rem+env(safe-area-inset-bottom))]`. */
+@utility safe-top {
+	padding-top: max(0px, env(safe-area-inset-top));
+}
+@utility safe-bottom {
+	padding-bottom: max(0px, env(safe-area-inset-bottom));
 }
 
 /* The Attachment queue's in-flight title (uploading/preparing): a text-clip

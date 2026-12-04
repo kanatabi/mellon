@@ -63,6 +63,15 @@ export function isOverdue(
 	return startOfLocalDay(due) < startOfLocalDay(now);
 }
 
+/** The due local day's distance from today in whole days (negative = past).
+ *  `null` when the wire carries no due date or an unparsable instant — the
+ *  banding treats both as "No date". Same local-day boundary as isOverdue. */
+export function dueDayOffset(iso: string | null, now: number = Date.now()): number | null {
+	const due = instant(iso);
+	if (due === null) return null;
+	return Math.round((startOfLocalDay(due) - startOfLocalDay(now)) / DAY_MS);
+}
+
 /** The pending-invite breadcrumb: `expires in 23h`, `expires Nov 30`, or the
  *  honest `expired` (accept answers 410 and the row is consumed). */
 export function expiryLabel(iso: string, now: number = Date.now()): string {

@@ -41,9 +41,10 @@
 	// The mounts render the component ALREADY-OPEN ({#if confirmDelete}), so
 	// open starts true. The TYPE-TO-CONFIRM stays ours: it IS the component's
 	// point (GitHub's pattern, owner call 2026-11-08 — destructive actions
-	// need more than a click). The destructive grammar holds: --danger, never
-	// the violet; no autofocus on the verb — the block's focus scope lands on
-	// the typed field first, and that IS the arm.
+	// need more than a click). The destructive grammar holds (frame 07
+	// Dialogs): the warning tile + 15px question up top, the retyped object
+	// on the quiet surface, and the OUTLINED danger verb — card + danger
+	// border + danger text — never the violet, never a danger fill.
 	let open = $state(true);
 	let typed = $state('');
 	let busy = $state(false);
@@ -70,32 +71,37 @@
 		if (!o && !busy) onClose();
 	}}
 >
-	<AlertDialog.Content class="max-w-md rounded-lg border-0 bg-card p-5 shadow-2xl sm:max-w-md">
+	<AlertDialog.Content
+		class="max-w-md gap-3 rounded-xl border border-border bg-card p-5 ring-0 sm:max-w-md"
+	>
 		<form
+			class="flex flex-col gap-3"
 			onsubmit={(e) => {
 				e.preventDefault();
 				void submit();
 			}}
 		>
-			<div class="mb-3 flex items-start gap-3">
-				<TriangleAlert class="mt-0.5 size-5 shrink-0 text-danger" />
-				<AlertDialog.Title class="text-xl leading-snug font-semibold tracking-tight">
+			<div class="flex items-center gap-2.5">
+				<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-muted">
+					<TriangleAlert class="size-[15px] text-danger" aria-hidden="true" />
+				</span>
+				<AlertDialog.Title class="text-[15px] leading-5 font-semibold text-foreground">
 					{heading}
 				</AlertDialog.Title>
 			</div>
-			<AlertDialog.Description class="text-sm leading-relaxed text-muted-foreground">
+			<AlertDialog.Description class="text-[13px] leading-[19px] text-muted-foreground">
 				{description}
 			</AlertDialog.Description>
 			{#if references?.length}
-				<div class="mt-3">
+				<div>
 					<p class="mb-1.5 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
 						used in · {references.length}
 					</p>
 					<ul
-						class="max-h-36 overflow-y-auto rounded-md border border-border bg-muted/30 px-3 py-2"
+						class="max-h-36 overflow-y-auto rounded-md border border-border bg-muted/30 px-2.5 py-1.5"
 					>
 						{#each references as ref (ref.slug)}
-							<li class="truncate py-0.5 text-sm">
+							<li class="truncate py-0.5 text-[13px]">
 								<span class="text-foreground">{ref.title}</span>
 								<span class="ml-1.5 font-mono text-[10px] text-muted-foreground">{ref.slug}</span>
 							</li>
@@ -103,18 +109,18 @@
 					</ul>
 				</div>
 			{/if}
-			<p
-				class="mt-3 rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-sm select-all"
-			>
+			<!-- The object being deleted, on the quiet surface (frame 07's
+			     object row): the exact string the arm expects, selectable. -->
+			<p class="rounded-md bg-muted px-2.5 py-2 font-mono text-[13px] text-foreground select-all">
 				{confirmText}
 			</p>
-			<label class="mt-3 flex flex-col gap-1.5">
+			<label class="flex flex-col gap-1.5">
 				<span class="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
 					{confirmLabel}
 				</span>
 				<input
 					type="text"
-					class="rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm outline-none focus-visible:border-danger"
+					class="rounded-md border border-border bg-transparent px-2.5 py-2 font-mono text-[13px] outline-none focus-visible:border-danger"
 					autocomplete="off"
 					spellcheck="false"
 					placeholder={confirmText}
@@ -124,16 +130,16 @@
 			</label>
 			{#if failed}
 				<p
-					class="mt-3 text-xs leading-relaxed text-danger"
+					class="text-xs leading-relaxed text-danger"
 					role="alert"
 					transition:fade={{ duration: 120 }}
 				>
 					{failed}
 				</p>
 			{/if}
-			<div class="mt-5 flex items-center justify-end gap-2">
+			<div class="flex items-center justify-end gap-2">
 				<AlertDialog.Cancel
-					class="h-auto rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+					class="h-8 bg-card px-3.5 py-0 text-[13px] font-medium text-foreground"
 					onclick={(e) => {
 						if (busy) e.preventDefault();
 					}}
@@ -142,8 +148,8 @@
 				</AlertDialog.Cancel>
 				<Button
 					type="submit"
-					variant="primary"
-					class="bg-danger disabled:opacity-40"
+					variant="danger"
+					class="h-8 rounded-lg border-danger bg-card px-3.5 py-0 text-[13px] font-medium"
 					disabled={!ready}
 				>
 					{busy ? 'Deleting…' : submitText}

@@ -5,7 +5,7 @@
 	import { widgetHeld, type WidgetDef } from './widgets/registry.ts';
 
 	/**
-	 * The widget PICKER — the "Add Widget" side panel (the tray's
+	 * The widget PICKER — the "Add widget" side panel (the tray's
 	 * replacement, Round D). Rows carry a STATIC preview (the widget's
 	 * icon + description over skeleton bars — the real body NEVER mounts
 	 * here, so opening the panel fires zero relay calls), a checkbox per

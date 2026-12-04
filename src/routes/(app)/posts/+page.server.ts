@@ -1,4 +1,5 @@
 import { createApi } from '#lib/api/index.ts';
+import { publicSiteUrl } from '#lib/public-site.ts';
 import { requireAuthed, requireScope, SESSION_COOKIE } from '#lib/session.ts';
 import type { PageServerLoad } from './$types';
 
@@ -44,9 +45,11 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	return {
 		posts: paged.items,
 		total: paged.total,
+		pageSize: paged.pageSize,
 		totalPages: Math.ceil(paged.total / paged.pageSize),
 		page: paged.page,
 		tags,
+		publicSiteUrl: publicSiteUrl(),
 		...opts,
 		statusFilter: opts.status ?? null
 	};

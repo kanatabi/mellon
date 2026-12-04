@@ -5,13 +5,12 @@
 		ArrowDownWideNarrow,
 		ArrowUpNarrowWide,
 		Check,
+		ChevronDown,
 		Eye,
 		EyeOff,
 		Images,
 		LayoutGrid,
 		Link,
-		PanelRightClose,
-		PanelRightOpen,
 		Plus,
 		SlidersHorizontal,
 		Table,
@@ -21,21 +20,22 @@
 		Folder,
 		Search
 	} from 'lucide-svelte';
-	import { fade } from 'svelte/transition';
 	import { onMount } from 'svelte';
 	import { SvelteURLSearchParams, SvelteSet } from 'svelte/reactivity';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import DateRange from '#lib/components/DateRange.svelte';
 	import ImagePicker from '#lib/components/ImagePicker.svelte';
 	import RailDrawer from '#lib/components/RailDrawer.svelte';
-	import Watermark from '#lib/components/Watermark.svelte';
+	import PageHeader from '#lib/components/content/page-header.svelte';
+	import DataTable, { type ContentColumn } from '#lib/components/content/data-table.svelte';
+	import EmptyState from '#lib/components/content/empty-state.svelte';
 	import { client } from '#lib/api/client.ts';
-	import { photosRail } from '#lib/rails.svelte.ts';
 	import SectionCard from '#lib/components/SectionCard.svelte';
 	import { photosSections } from '#lib/sections.svelte.ts';
-	import { reorderable } from '#lib/drag-reorder.ts';
 	import { editField, stateToggle, vocabSubmenu } from '#lib/command-kit.ts';
 	import { setPageCommands } from '#lib/page-commands.svelte.ts';
 	import { parseDateExpr } from '#lib/date-expr.ts';
@@ -48,8 +48,6 @@
 	}
 
 	let { data }: Props = $props();
-
-	$effect(() => photosRail.init());
 
 	/* ── Curation overlays ───────────────────────────────────────────────────
 	   Mutations are optimistic (edit a per-id overlay, fire updatePhoto, revert
@@ -179,11 +177,36 @@
 	}
 
 	const sortChips = [
-		{ label: 'newest', sort: 'created', dir: 'desc', Icon: ArrowDownWideNarrow },
-		{ label: 'oldest', sort: 'created', dir: 'asc', Icon: ArrowUpNarrowWide },
-		{ label: 'alt', sort: 'title', dir: 'asc', Icon: undefined },
-		{ label: 'collection', sort: 'collection', dir: 'asc', Icon: undefined }
+		{ label: 'Newest', sort: 'created', dir: 'desc', Icon: ArrowDownWideNarrow },
+		{ label: 'Oldest', sort: 'created', dir: 'asc', Icon: ArrowUpNarrowWide },
+		{ label: 'Alt', sort: 'title', dir: 'asc', Icon: undefined },
+		{ label: 'Collection', sort: 'collection', dir: 'asc', Icon: undefined }
 	] as const;
+	const sortItems = sortChips.map((chip) => ({ value: chip.label, label: chip.label }));
+	// The closed select names the ACTUAL order, including a direction the
+	// table header flipped to (title/collection desc have no chip).
+	const sortValue = $derived(
+		data.sort === 'created'
+			? data.dir === 'asc'
+				? 'Oldest'
+				: 'Newest'
+			: data.sort === 'title'
+				? 'Alt'
+				: 'Collection'
+	);
+	const sortLabel = $derived(
+		data.sort === 'created'
+			? data.dir === 'asc'
+				? 'Oldest'
+				: 'Newest'
+			: data.sort === 'title'
+				? data.dir === 'asc'
+					? 'Alt A–Z'
+					: 'Alt Z–A'
+				: data.dir === 'asc'
+					? 'Collection A–Z'
+					: 'Collection Z–A'
+	);
 
 	/* ── Engine search (lumen M3 desk round): the input is LOCAL, the URL is
 	   the truth. ~250ms debounce → goto; empty commits drop the param (the
@@ -327,6 +350,21 @@
 	const sheetCount = $derived(
 		data.activeCollections.length + (data.from ? 1 : 0) + (data.to ? 1 : 0)
 	);
+	// Desktop Collection popover: a filter pick navigates, so the URL moving
+	// under the panel closes it (same rule as the phone sheet).
+	let collectionOpen = $state(false);
+	$effect(() => {
+		void data.activeCollections;
+		void data.q;
+		collectionOpen = false;
+	});
+	const collectionLabel = $derived(
+		data.activeCollections.length === 0
+			? 'All'
+			: data.activeCollections.length === 1
+				? data.activeCollections[0]
+				: `${data.activeCollections.length} selected`
+	);
 	let filtersSheet = $state(false);
 	let filtersTrigger = $state<HTMLElement | null>(null);
 	let pickerOpen = $state(false);
@@ -371,16 +409,41 @@
 			new Date(iso)
 		);
 
-	// table columns; `field` marks the sortable headers (API-side)
-	const photoCols: { label: string; field: 'created' | 'title' | 'collection' | null }[] = [
-		{ label: '', field: null },
-		{ label: 'photo', field: null },
-		{ label: 'alt', field: 'title' },
-		{ label: 'collection', field: 'collection' },
-		{ label: 'gallery', field: null },
-		{ label: 'size', field: null },
-		{ label: 'created', field: 'created' }
+	// table columns (DESIGN-PORTAL §14.3): the page owns the header snippet
+	// (10px uppercase, sortable CREATED), the kit owns band, tracks and footer.
+	const photoColumns: ContentColumn[] = [
+		{ key: 'select', label: 'Select', width: '2rem' },
+		{ key: 'photo', label: 'Photo', width: '5rem' },
+		{ key: 'alt', label: 'Alt', grow: true },
+		{ key: 'collection', label: 'Collection', width: '11rem' },
+		{ key: 'gallery', label: 'Gallery', width: '5.5rem' },
+		{ key: 'dimensions', label: 'Dimensions', width: '6.5rem', hideOnMobile: true },
+		{ key: 'created', label: 'Created', width: '7.5rem', hideOnMobile: true }
 	];
+
+	// The stored file's name is derived from the served path: no extra field,
+	// no fabricated copy (the row's second line in the table and the detail's
+	// title line both read this).
+	const fileOf = (p: AdminPhoto) => p.src.split('/').filter(Boolean).pop() ?? p.id;
+
+	// Footer counts are the PAGE's truth: on a single page that is the whole
+	// filtered library; across pages it says how many are in view.
+	const galleryOn = $derived(rows.filter((p) => p.gallery).length);
+	const galleryOff = $derived(rows.length - galleryOn);
+	const countLabel = $derived(
+		data.totalPages > 1
+			? `${rows.length} of ${data.total} on this page`
+			: `${data.total} ${data.total === 1 ? 'image' : 'images'} · ${galleryOn} in gallery · ${galleryOff} out`
+	);
+	const orderLabel = $derived(
+		searching
+			? 'relevance'
+			: data.sort === 'created'
+				? `created · ${data.dir === 'asc' ? 'oldest first' : 'newest first'}`
+				: data.sort === 'title'
+					? `alt · ${data.dir === 'asc' ? 'a-z' : 'z-a'}`
+					: `collection · ${data.dir === 'asc' ? 'a-z' : 'z-a'}`
+	);
 
 	$effect(() => photosSections.init());
 </script>
@@ -390,22 +453,21 @@
 </svelte:head>
 
 <section class="flex h-full min-h-0 gap-4">
-	<div class="flex min-w-0 grow flex-col gap-6">
-		<!-- The controls block owns its rhythm (flex-col gap-4): the b61dead split
-	     made title/search/chips grandchildren of the page's gap-6 — a plain
-	     block stacks with zero margin. gap-4 inside, gap-6 to the rows. -->
-		<div class="flex shrink-0 flex-col gap-4">
-			<div class="flex items-end justify-between gap-4">
-				<div class="flex flex-col gap-1">
-					<h1 class="text-3xl font-semibold tracking-tight">Photos</h1>
-					<p class="text-xs leading-relaxed text-muted-foreground">
-						Curate the image library — collections, gallery, alt text.
-					</p>
-				</div>
-				<div class="flex items-center gap-3">
-					<!-- View segment (md+): tiles ⇄ table. -->
+	<div class="flex min-w-0 grow flex-col gap-4">
+		<!-- The controls block owns its rhythm (flex-col gap-3): the b61dead split
+	     made title/search/chips grandchildren of the page's gap-4 — a plain
+	     block stacks with zero margin. The frame's rhythm is 12 inside,
+	     16 to the rows. -->
+		<div class="flex shrink-0 flex-col gap-3">
+			<PageHeader
+				title="Photos"
+				subtitle="Curate the image library: collections, gallery, alt text."
+			>
+				{#snippet actions()}
+					<!-- View segment (lg+): tiles ⇄ table. Below lg the table's
+					     columnar grammar has no header, so the tiles stay the view. -->
 					<div
-						class="hidden rounded-lg border border-border bg-muted p-0.5 md:flex"
+						class="hidden rounded-lg border border-border bg-muted p-0.5 lg:flex"
 						role="group"
 						aria-label="Photos view"
 					>
@@ -413,7 +475,7 @@
 							type="button"
 							onclick={() => setView('tiles')}
 							aria-pressed={view === 'tiles'}
-							class="flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition-colors {view ===
+							class="touch-target flex h-9 items-center gap-1.5 rounded-md px-3 text-xs transition-colors {view ===
 							'tiles'
 								? 'bg-card text-foreground ring-1 ring-border'
 								: 'text-muted-foreground hover:text-foreground'}"
@@ -424,7 +486,7 @@
 							type="button"
 							onclick={() => setView('table')}
 							aria-pressed={view === 'table'}
-							class="flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition-colors {view ===
+							class="touch-target flex h-9 items-center gap-1.5 rounded-md px-3 text-xs transition-colors {view ===
 							'table'
 								? 'bg-card text-foreground ring-1 ring-border'
 								: 'text-muted-foreground hover:text-foreground'}"
@@ -434,14 +496,15 @@
 					</div>
 					<Button
 						type="button"
-						variant="quiet"
-						class="gap-2 px-4 py-2 text-sm hover:border-brand active:scale-[0.98]"
+						variant="primary"
+						size="mobile"
+						class="gap-1.5"
 						onclick={() => (pickerOpen = true)}
 					>
 						<Plus class="size-4" /> Upload
 					</Button>
-				</div>
-			</div>
+				{/snippet}
+			</PageHeader>
 
 			<!-- Engine search: debounced into the URL (?q=), lumen routes it to
 		     Meilisearch — typo-tolerant over the whole library (alt text and
@@ -458,8 +521,8 @@
 					oninput={searchSoon}
 					autocomplete="off"
 					aria-label="Search photos"
-					placeholder="search photos — alt text, collections"
-					class="w-full py-2 pr-9 pl-9 text-xs placeholder:text-muted-foreground/60 focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40"
+					placeholder="search photos: alt text, collections"
+					class="h-11 w-full py-2 pr-9 pl-9 text-xs placeholder:text-muted-foreground/60 focus-visible:border-border focus-visible:ring-2 focus-visible:ring-brand/40 lg:h-9"
 				/>
 				{#if qInput}
 					<Button
@@ -475,55 +538,147 @@
 				{/if}
 			</div>
 
-			<!-- Filter strip: the always-visible axes (gallery state, select-all) live
-	     here; collection + dates + sort moved to the sidebar (like posts). -->
-			<div
-				class="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
-			>
-				<div class="flex shrink-0 items-center gap-2" role="group" aria-label="Filter by gallery">
-					<a
-						href={buildUrl({ gallery: true })}
-						aria-current={data.gallery === true ? 'true' : undefined}
-						class="flex shrink-0 items-center gap-1.5 rounded-md border px-3 py-1 text-xs whitespace-nowrap transition-colors {data.gallery ===
-						true
-							? 'border-accent-teal bg-accent-teal/10 text-foreground'
-							: 'border-border text-muted-foreground hover:text-foreground'}"
-					>
-						<Eye class="size-3" /> in gallery
-					</a>
-					<a
-						href={buildUrl({ gallery: false })}
-						aria-current={data.gallery === false ? 'true' : undefined}
-						class="flex shrink-0 items-center gap-1.5 rounded-md border px-3 py-1 text-xs whitespace-nowrap transition-colors {data.gallery ===
-						false
-							? 'border-accent-teal bg-accent-teal/10 text-foreground'
-							: 'border-border text-muted-foreground hover:text-foreground'}"
-					>
-						<EyeOff class="size-3" /> out
-					</a>
-				</div>
-				{#if hasFilters}
-					<a
-						href="/photos"
-						class="flex shrink-0 items-center gap-1 self-center rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-					>
-						<X class="size-3" /> clear
-					</a>
-				{/if}
-				<Button
-					type="button"
-					variant="quiet"
-					class="shrink-0 gap-1.5 self-center py-1"
-					onclick={selectAll}
+			<!-- Filter toolbar (§14.4 / content-photos frame): the gallery axis,
+			     the compact Collection / Created / Sort controls, select-all
+			     and the count all ride one row under the search at desktop.
+			     Below lg the three selects collapse into the Filters sheet;
+			     the strip keeps the gallery chips. -->
+			<div class="flex min-w-0 items-center gap-2">
+				<div
+					class="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
 				>
-					<Check class="size-3" />
-					{selection.size === rows.length && rows.length > 0 ? 'deselect all' : 'select all'}
-				</Button>
-				<!-- Sheet trigger (phones only): collections + dates + sort live behind it. -->
+					<div class="flex shrink-0 items-center gap-2" role="group" aria-label="Filter by gallery">
+						<a
+							href={buildUrl({ gallery: null })}
+							aria-current={data.gallery === undefined ? 'true' : undefined}
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
+							undefined
+								? 'border-brand bg-accent text-foreground'
+								: 'border-border text-muted-foreground hover:text-foreground'}"
+						>
+							All
+						</a>
+						<a
+							href={buildUrl({ gallery: true })}
+							aria-current={data.gallery === true ? 'true' : undefined}
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
+							true
+								? 'border-accent-teal bg-accent-teal/10 text-foreground'
+								: 'border-border text-muted-foreground hover:text-foreground'}"
+						>
+							<Eye class="size-3" /> in gallery
+						</a>
+						<a
+							href={buildUrl({ gallery: false })}
+							aria-current={data.gallery === false ? 'true' : undefined}
+							class="touch-target flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs whitespace-nowrap transition-colors lg:h-7 lg:px-2 lg:text-[11px] {data.gallery ===
+							false
+								? 'border-accent-teal bg-accent-teal/10 text-foreground'
+								: 'border-border text-muted-foreground hover:text-foreground'}"
+						>
+							<EyeOff class="size-3" /> out
+						</a>
+					</div>
+					{#if hasFilters}
+						<a
+							href="/photos"
+							class="flex shrink-0 items-center gap-1 self-center rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+						>
+							<X class="size-3" /> clear
+						</a>
+					{/if}
+
+					<!-- Desktop: the frame's compact Collection / Created / Sort trio. -->
+					<div class="hidden shrink-0 items-center gap-2 lg:flex">
+						<Popover.Root bind:open={collectionOpen}>
+							<Popover.Trigger
+								aria-label="Collection: {collectionLabel}"
+								class="group flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2 whitespace-nowrap transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+							>
+								<span class="text-[10px] text-muted-foreground">Collection</span>
+								<span class="max-w-28 truncate text-[11px] font-medium text-foreground"
+									>{collectionLabel}</span
+								>
+								<ChevronDown
+									class="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180"
+								/>
+							</Popover.Trigger>
+							<Popover.Content
+								align="start"
+								side="bottom"
+								class="w-64 rounded-lg border border-border bg-card p-3 shadow-xl"
+							>
+								{@render collectionChips()}
+							</Popover.Content>
+						</Popover.Root>
+
+						<!-- PhotoDoc carries no date attribute: the engine cannot honor
+						     a window while q lives, so the desktop control PAUSES with
+						     the same inert/opacity contract as the sheet. -->
+						<div
+							class={searching ? 'opacity-40' : ''}
+							inert={searching || undefined}
+							title={searching ? 'date windows pause during engine search' : undefined}
+						>
+							<DateRange
+								from={data.from}
+								to={data.to}
+								label="Created"
+								emptyLabel="Any time"
+								onchange={(f, t) => void goto(buildUrl({ from: f ?? null, to: t ?? null }))}
+							/>
+						</div>
+
+						<Select.Root
+							type="single"
+							items={sortItems}
+							value={sortValue}
+							disabled={searching}
+							onValueChange={(value) => {
+								const chip = sortChips.find((c) => c.label === value);
+								if (chip) void goto(buildUrl({ sort: chip.sort, dir: chip.dir }));
+							}}
+						>
+							<Select.Trigger
+								size="sm"
+								aria-label="Sort photos"
+								title={searching ? 'relevance order while searching' : undefined}
+								class="h-7 gap-1.5 rounded-md bg-card px-2"
+							>
+								<span class="flex items-baseline gap-1.5 whitespace-nowrap">
+									<span class="text-[10px] text-muted-foreground">Sort</span>
+									<span class="text-[11px] font-medium text-foreground">{sortLabel}</span>
+								</span>
+							</Select.Trigger>
+							<Select.Content>
+								{#each sortChips as chip (chip.label)}
+									<Select.Item value={chip.label} label={chip.label} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+
+					<Button
+						type="button"
+						variant="quiet"
+						class="shrink-0 gap-1.5 self-center lg:h-7 lg:border-0 lg:bg-transparent lg:px-2 lg:text-[11px] lg:text-foreground"
+						onclick={selectAll}
+					>
+						<Check class="size-3" />
+						{selection.size === rows.length && rows.length > 0 ? 'Deselect all' : 'Select all'}
+					</Button>
+				</div>
+				<span
+					class="ml-auto hidden shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums sm:inline"
+				>
+					{data.total}
+					{data.total === 1 ? 'image' : 'images'}
+				</span>
+				<!-- Sheet trigger (phones/tablets): collections + dates + sort live behind it. -->
 				<Button
 					type="button"
 					variant="soft"
-					class="relative ml-auto h-9 w-11 shrink-0 rounded-md border bg-card transition-colors active:scale-[0.98] lg:hidden {sheetCount
+					class="relative ml-auto h-9 w-11 shrink-0 rounded-md border bg-card transition-colors active:scale-[0.98] sm:ml-0 lg:hidden {sheetCount
 						? 'border-brand bg-accent text-foreground'
 						: 'border-border text-muted-foreground hover:text-foreground'}"
 					bind:ref={filtersTrigger}
@@ -547,8 +702,7 @@
 	     a mode, not a permanent limb). -->
 			{#if selection.size > 0}
 				<div
-					transition:fade={{ duration: 140 }}
-					class="flex flex-wrap items-center gap-3 rounded-lg border border-brand/40 bg-brand/5 px-3 py-2"
+					class="flex animate-in flex-wrap items-center gap-3 rounded-lg border border-brand/40 bg-brand/5 px-3 py-2 duration-150 fade-in-0"
 					role="toolbar"
 					aria-label="Bulk curation"
 				>
@@ -609,35 +763,47 @@
 
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
 			{#if rows.length === 0}
-				<div class="relative flex flex-col items-center gap-3 py-24">
-					<Watermark
-						class="pointer-events-none absolute inset-0 m-auto aspect-square w-72"
-						opacity={0.08}
-					/>
-					<Images class="relative size-6 text-muted-foreground" />
-					<p class="relative text-xs leading-relaxed text-muted-foreground">
-						{data.q
-							? `nothing matches “${data.q}”`
+				<div class="rounded-lg border border-border bg-card">
+					<EmptyState
+						icon={Images}
+						title={data.q
+							? `Nothing matches “${data.q}”`
 							: hasFilters
-								? 'nothing matches these filters'
-								: 'no photographs yet — the darkroom is empty'}
-					</p>
+								? 'Nothing matches these filters'
+								: 'The darkroom is empty'}
+						description={data.q
+							? 'Search covers alt text and collections. Clear the search to browse the whole library.'
+							: hasFilters
+								? 'Clear the active filters to see the whole library again.'
+								: 'Upload the first image to start the library.'}
+						action={emptyActions}
+					/>
 				</div>
 			{:else}
-				<div class="grid grid-cols-2 gap-4 md:grid-cols-3 {view === 'table' ? 'md:hidden' : ''}">
+				<!-- Tiles: 2 up on phones, 3 on tablet, 4 at 1440. The table view
+				     hides them only at lg+, where its columnar grammar exists. -->
+				<div
+					class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 {view === 'table'
+						? 'lg:hidden'
+						: ''}"
+				>
 					{#each rows as p (p.id)}
 						{@const sel = selection.has(p.id)}
-						<figure class="flex flex-col gap-2">
+						<figure
+							class="flex flex-col overflow-hidden rounded-lg border bg-card transition-colors {sel
+								? 'border-brand ring-1 ring-brand'
+								: 'border-border'}"
+						>
 							<div class="relative">
 								<!-- the image is the door to the detail page; the overlay
 							     keys (absolute, later in DOM) keep click priority -->
-								<a href="/photos/{p.id}" aria-label="Open {p.alt} in detail view">
+								<a href="/photos/{p.id}" aria-label="Open {p.alt || p.id} in detail view">
 									<img
 										src={p.src}
 										alt={p.alt}
 										width={p.width}
 										height={p.height}
-										class="aspect-[4/3] w-full rounded-lg border border-border object-cover transition-opacity hover:opacity-90"
+										class="aspect-[4/3] w-full object-cover transition-opacity hover:opacity-90"
 									/>
 								</a>
 								<!-- checkbox key -->
@@ -645,10 +811,12 @@
 									type="button"
 									onclick={() => toggleSelect(p.id)}
 									aria-pressed={selection.has(p.id)}
-									aria-label={selection.has(p.id) ? `Deselect ${p.alt}` : `Select ${p.alt}`}
-									class={sel
-										? 'absolute top-2 left-2 flex size-7 items-center justify-center rounded-full border border-brand bg-brand text-primary-foreground backdrop-blur transition-colors'
-										: 'absolute top-2 left-2 flex size-7 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:text-foreground'}
+									aria-label={selection.has(p.id)
+										? `Deselect ${p.alt || p.id}`
+										: `Select ${p.alt || p.id}`}
+									class="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] {sel
+										? 'border-brand bg-brand text-primary-foreground'
+										: 'border-border bg-card/80 text-muted-foreground hover:text-foreground'}"
 								>
 									<Check class="size-3.5" />
 								</button>
@@ -656,9 +824,9 @@
 								<button
 									type="button"
 									onclick={() => void copyLink(p)}
-									aria-label={`Copy link for ${p.alt}`}
+									aria-label={`Copy link for ${p.alt || p.id}`}
 									title="Copy link"
-									class="absolute top-2 right-10 flex size-7 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+									class="absolute top-2 right-14 flex size-7 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-foreground"
 								>
 									<Link class="size-3.5" />
 								</button>
@@ -668,10 +836,10 @@
 									onclick={() => void patch(p.id, { gallery: !p.gallery })}
 									aria-pressed={p.gallery}
 									aria-label={p.gallery
-										? `Remove ${p.alt} from gallery`
-										: `Add ${p.alt} to gallery`}
+										? `Remove ${p.alt || p.id} from gallery`
+										: `Add ${p.alt || p.id} to gallery`}
 									title="In gallery"
-									class="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors {p.gallery
+									class="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full border backdrop-blur transition-colors after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] {p.gallery
 										? 'border-brand bg-brand/90 text-primary-foreground'
 										: 'border-border bg-card/80 text-muted-foreground hover:text-foreground'}"
 								>
@@ -680,7 +848,10 @@
 							</div>
 							<!-- the picker sits in the flow; figcaption stays the figure's
 					     last child (a11y). -->
-							<div>
+							<figcaption class="flex flex-col gap-2 p-3">
+								<span class="truncate text-[13px] leading-[18px] font-medium text-foreground">
+									{p.alt || 'Untitled image'}
+								</span>
 								<Combobox
 									items={data.collections.map((c) => ({ name: c.name, count: c.photos }))}
 									multiple={false}
@@ -690,141 +861,52 @@
 									create={(n) => client.createCollection(n)}
 									onchange={(next) => void patch(p.id, { collection: next[0] ?? null })}
 								/>
-							</div>
-							<figcaption class="text-xs leading-relaxed text-muted-foreground">
-								{p.width}×{p.height} · {p.alt}
+								<span class="font-mono text-[10px] text-muted-foreground tabular-nums">
+									{p.width}×{p.height} · {fmtDate(p.createdAt)}
+								</span>
 							</figcaption>
 						</figure>
 					{/each}
 				</div>
 
-				<!-- Table view (md+; phones always see tiles): same controls as the
-		     tiles — checkbox, collection combobox, gallery key — laid out in
-		     sortable columns through the API (headers are links). -->
+				<!-- Table view (lg+): the kit's DataTable carries the card, the
+				     44px rows and the subtle 44px band; this page owns the 10px
+				     uppercase head and the sortable CREATED cell (aria-sort). -->
 				{#if view === 'table'}
-					<div role="table" aria-label="Photos" class="hidden flex-col md:flex">
-						<div
-							role="row"
-							class="mb-1 grid grid-cols-[2.25rem_5.5rem_minmax(0,1fr)_11rem_5.5rem_5.5rem_7rem] items-center gap-4 border-b border-border bg-background pb-2 md:sticky md:top-0 md:z-10"
+					<div class="hidden lg:block">
+						<DataTable
+							columns={photoColumns}
+							{rows}
+							rowKey={(p) => p.id}
+							label="Photos"
+							headTone="subtle"
+							footerTone="subtle"
+							footerCompact
+							sticky
+							head={photosHead}
+							cell={photosCell}
+							rowClass={(p) =>
+								selection.has(p.id) ? 'bg-accent hover:bg-accent focus-within:bg-accent' : ''}
 						>
-							{#each photoCols as col (col.label)}
-								{#if col.field}
-									<a
-										role="columnheader"
-										href={searching ? undefined : sortUrl(col.field)}
-										aria-disabled={searching || undefined}
-										title={searching ? 'relevance order while searching' : undefined}
-										aria-sort={data.sort === col.field
-											? data.dir === 'asc'
-												? 'ascending'
-												: 'descending'
-											: 'none'}
-										class="flex items-center gap-1 font-mono text-[10px] tracking-widest uppercase transition-colors {searching
-											? 'opacity-40'
-											: data.sort === col.field
-												? 'text-foreground'
-												: 'text-muted-foreground hover:text-foreground'}"
-									>
-										{col.label}
-										{#if data.sort === col.field}
-											{#if data.dir === 'asc'}
-												<ArrowUpNarrowWide class="size-3" />
-											{:else}
-												<ArrowDownWideNarrow class="size-3" />
-											{/if}
-										{/if}
-									</a>
-								{:else}
-									<span
-										role="columnheader"
-										class="font-mono text-[10px] tracking-widest text-muted-foreground uppercase"
-									>
-										{col.label}
-									</span>
-								{/if}
-							{/each}
-						</div>
-						{#each rows as p (p.id)}
-							{@const sel = selection.has(p.id)}
-							<div
-								role="row"
-								class="grid grid-cols-[2.25rem_5.5rem_minmax(0,1fr)_11rem_5.5rem_5.5rem_7rem] items-center gap-4 border-b border-border py-2.5 transition-colors focus-within:bg-accent/40 hover:bg-accent/40"
-							>
-								<span role="cell">
-									<button
-										type="button"
-										onclick={() => toggleSelect(p.id)}
-										aria-pressed={sel}
-										aria-label={sel ? `Deselect ${p.alt}` : `Select ${p.alt}`}
-										class="flex size-6 items-center justify-center rounded border transition-colors {sel
-											? 'border-brand bg-brand text-primary-foreground'
-											: 'border-border text-muted-foreground hover:text-foreground'}"
-									>
-										<Check class="size-3" />
-									</button>
+							{#snippet footer()}
+								<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+									{countLabel}
 								</span>
-								<span role="cell">
-									<img
-										src={p.src}
-										alt={p.alt}
-										width={p.width}
-										height={p.height}
-										loading="lazy"
-										class="h-10 w-14 rounded border border-border object-cover"
-									/>
-								</span>
-								<span role="cell" class="min-w-0 truncate text-[13px] text-muted-foreground">
-									<a href="/photos/{p.id}" class="transition-colors hover:text-foreground">
-										{p.alt}
-									</a>
-								</span>
-								<div role="cell" class="w-44">
-									<Combobox
-										items={data.collections.map((c) => ({ name: c.name, count: c.photos }))}
-										multiple={false}
-										selected={p.collection ? [p.collection] : []}
-										emptyLabel="Uncategorized"
-										noneLabel="Uncategorized"
-										create={(n) => client.createCollection(n)}
-										onchange={(next) => void patch(p.id, { collection: next[0] ?? null })}
-									/>
-								</div>
-								<span role="cell" class="flex items-center gap-1.5">
-									<button
-										type="button"
-										onclick={() => void patch(p.id, { gallery: !p.gallery })}
-										aria-pressed={p.gallery}
-										aria-label={p.gallery
-											? `Remove ${p.alt} from gallery`
-											: `Add ${p.alt} to gallery`}
-										class="flex size-7 items-center justify-center rounded border transition-colors {p.gallery
-											? 'border-brand bg-accent text-foreground'
-											: 'border-border text-muted-foreground hover:text-foreground'}"
-									>
-										{#if p.gallery}<Eye class="size-3.5" />{:else}<EyeOff class="size-3.5" />{/if}
-									</button>
-									<button
-										type="button"
-										onclick={() => void copyLink(p)}
-										aria-label={`Copy link for ${p.alt}`}
-										title="Copy link"
-										class="flex size-7 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:text-foreground"
-									>
-										<Link class="size-3.5" />
-									</button>
-								</span>
-								<span role="cell" class="font-mono text-[11px] text-muted-foreground tabular-nums">
-									{p.width}×{p.height}
-								</span>
-								<span role="cell" class="font-mono text-[11px] text-muted-foreground tabular-nums">
-									{fmtDate(p.createdAt)}
-								</span>
-							</div>
-						{/each}
+								<span class="font-mono text-[11px] text-muted-foreground">{orderLabel}</span>
+							{/snippet}
+						</DataTable>
 					</div>
 				{/if}
-			{/if}
 
+				<!-- Tile-view footer: the same counts the table's slim band shows. -->
+				<p
+					class="font-mono text-[11px] text-muted-foreground tabular-nums {view === 'table'
+						? 'lg:hidden'
+						: ''}"
+				>
+					{countLabel}
+				</p>
+			{/if}
 			<!-- Pager: links, not fetch logic. Hidden when everything fits one page. -->
 			{#if data.totalPages > 1}
 				<div class="flex items-center justify-between gap-4 text-xs">
@@ -852,67 +934,14 @@
 		</div>
 	</div>
 
-	<!-- Right rail (lg+): sort + dates + collections — the posts page's
-	     sidebar architecture, same curtain, same collapse, same sheet below
-	     lg. The body is ONE snippet serving both. -->
-	<div
-		class="hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block {photosRail.collapsed
-			? 'w-9'
-			: 'w-60'}"
-	>
-		{#if photosRail.collapsed}
-			<button
-				type="button"
-				onclick={photosRail.toggle}
-				aria-label="Open filters"
-				class="flex w-9 flex-col items-center gap-3 rounded-lg border border-border bg-card py-3 text-muted-foreground transition-colors hover:text-foreground"
-			>
-				<PanelRightOpen class="size-4" />
-				<span class="font-mono text-[10px] tracking-widest uppercase [writing-mode:vertical-rl]">
-					filters{#if sheetCount}
-						· {sheetCount}{/if}
-				</span>
-			</button>
-		{:else}
-			<aside
-				transition:fade={{ duration: 120 }}
-				use:reorderable={{ store: photosSections }}
-				class="rail-scroll flex h-full w-60 flex-col gap-3 overflow-y-auto overscroll-contain"
-				aria-label="Photo filters"
-			>
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<!-- dblclick reset is enhancement; keyboard moves live on each pane -->
-				<div
-					style="order:-1"
-					class="flex items-center justify-between"
-					title="Double-click resets pane order"
-					ondblclick={photosSections.reset}
-				>
-					<p class="text-xs font-medium tracking-widest text-muted-foreground uppercase">filters</p>
-					<button
-						type="button"
-						onclick={photosRail.toggle}
-						aria-label="Collapse filters"
-						class="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
-					>
-						<PanelRightClose class="size-4" />
-					</button>
-				</div>
-				{@render filtersBody(true)}
-			</aside>
-		{/if}
-	</div>
-
-	{#snippet filtersBody(movable: boolean)}
+	{#snippet filtersBody()}
 		<SectionCard
 			id="sort"
-			reorderable={movable}
+			reorderable={false}
 			label="sort"
 			icon={ArrowUpDown}
 			open={photosSections.isOpen('sort')}
 			ontoggle={() => photosSections.toggle('sort')}
-			onmove={(d) => photosSections.move('sort', d)}
-			order={movable ? photosSections.pos('sort') : undefined}
 		>
 			<div class="flex flex-wrap gap-1.5" role="group" aria-label="Sort photos">
 				{#each sortChips as chip (chip.label)}
@@ -939,13 +968,11 @@
 
 		<SectionCard
 			id="dates"
-			reorderable={movable}
+			reorderable={false}
 			label="dates"
 			icon={CalendarDays}
 			open={photosSections.isOpen('dates')}
 			ontoggle={() => photosSections.toggle('dates')}
-			onmove={(d) => photosSections.move('dates', d)}
-			order={movable ? photosSections.pos('dates') : undefined}
 		>
 			<!-- PhotoDoc carries no date attribute: the engine cannot honor a
 			     window while q lives, so the control PAUSES (inert = keyboard-
@@ -965,41 +992,13 @@
 
 		<SectionCard
 			id="collections"
-			reorderable={movable}
+			reorderable={false}
 			label="collections"
 			icon={Folder}
 			open={photosSections.isOpen('collections')}
 			ontoggle={() => photosSections.toggle('collections')}
-			onmove={(d) => photosSections.move('collections', d)}
-			order={movable ? photosSections.pos('collections') : undefined}
 		>
-			<!-- OR semantics across toggled names, like posts' tags. -->
-			<div class="flex flex-wrap gap-1.5">
-				{#each data.collections as c (c.name)}
-					{@const on = data.activeCollections.includes(c.name)}
-					<a
-						href={buildUrl({ toggleCollection: c.name })}
-						aria-current={on ? 'true' : undefined}
-						class="flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors {on
-							? 'border-brand bg-accent text-foreground'
-							: 'border-border text-muted-foreground hover:text-foreground'}"
-					>
-						{c.name}
-						<span class="text-muted-foreground/60">{c.photos}</span>
-					</a>
-				{/each}
-				<a
-					href={buildUrl({ toggleCollection: 'uncategorized' })}
-					aria-current={data.activeCollections.includes('uncategorized') ? 'true' : undefined}
-					class="rounded-md border border-dashed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors {data.activeCollections.includes(
-						'uncategorized'
-					)
-						? 'border-brand text-foreground'
-						: 'border-border hover:text-foreground'}"
-				>
-					Uncategorized
-				</a>
-			</div>
+			{@render collectionChips()}
 		</SectionCard>
 
 		<p class="text-xs leading-relaxed text-muted-foreground/60" style="order:999">
@@ -1007,11 +1006,172 @@
 		</p>
 	{/snippet}
 
+	<!-- OR semantics across toggled names, like posts' tags — ONE body for the
+	     desktop Collection popover and the phone sheet. -->
+	{#snippet collectionChips()}
+		<div class="flex flex-wrap gap-1.5">
+			{#each data.collections as c (c.name)}
+				{@const on = data.activeCollections.includes(c.name)}
+				<a
+					href={buildUrl({ toggleCollection: c.name })}
+					aria-current={on ? 'true' : undefined}
+					class="flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors {on
+						? 'border-brand bg-accent text-foreground'
+						: 'border-border text-muted-foreground hover:text-foreground'}"
+				>
+					{c.name}
+					<span class="text-muted-foreground/60">{c.photos}</span>
+				</a>
+			{/each}
+			<a
+				href={buildUrl({ toggleCollection: 'uncategorized' })}
+				aria-current={data.activeCollections.includes('uncategorized') ? 'true' : undefined}
+				class="rounded-md border border-dashed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors {data.activeCollections.includes(
+					'uncategorized'
+				)
+					? 'border-brand text-foreground'
+					: 'border-border hover:text-foreground'}"
+			>
+				Uncategorized
+			</a>
+		</div>
+	{/snippet}
+
 	<!-- Phones: the sidebar arrives as a bottom sheet. -->
 	<RailDrawer label="Photo filters" bind:open={filtersSheet} bind:trigger={filtersTrigger}>
-		{@render filtersBody(false)}
+		{@render filtersBody()}
 	</RailDrawer>
 </section>
+
+{#snippet emptyActions()}
+	{#if hasFilters}
+		<a href="/photos" class="text-[13px] font-medium text-foreground hover:text-brand"
+			>Clear filters</a
+		>
+	{:else}
+		<Button type="button" variant="quiet" class="gap-1.5" onclick={() => (pickerOpen = true)}>
+			<Plus class="size-3.5" /> Upload an image
+		</Button>
+	{/if}
+{/snippet}
+
+{#snippet photosHead(cols: ContentColumn[])}
+	{#each cols as column (column.key)}
+		<div
+			role="columnheader"
+			aria-sort={column.key === 'created'
+				? data.sort === 'created'
+					? data.dir === 'asc'
+						? 'ascending'
+						: 'descending'
+					: 'none'
+				: undefined}
+			class="min-w-0 font-mono text-[10px] font-medium tracking-widest text-muted-foreground uppercase {column.align ===
+			'right'
+				? 'text-right'
+				: ''}"
+		>
+			{#if column.key === 'select'}
+				<span class="sr-only">{column.label}</span>
+			{:else if column.key === 'created'}
+				<button
+					type="button"
+					disabled={searching}
+					aria-disabled={searching || undefined}
+					title={searching ? 'relevance order while searching' : undefined}
+					class="touch-target inline-flex items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
+					onclick={() => void goto(sortUrl('created'))}
+				>
+					{column.label}
+					{#if data.sort === 'created' && data.dir === 'asc'}
+						<ArrowUpNarrowWide class="size-3" aria-hidden="true" />
+					{:else}
+						<ArrowDownWideNarrow class="size-3" aria-hidden="true" />
+					{/if}
+				</button>
+			{:else}
+				{column.label}
+			{/if}
+		</div>
+	{/each}
+{/snippet}
+
+{#snippet photosCell(p: AdminPhoto, column: ContentColumn)}
+	{#if column.key === 'select'}
+		<button
+			type="button"
+			onclick={() => toggleSelect(p.id)}
+			aria-pressed={selection.has(p.id)}
+			aria-label={selection.has(p.id) ? `Deselect ${p.alt || p.id}` : `Select ${p.alt || p.id}`}
+			class="touch-target flex size-6 items-center justify-center rounded border transition-colors {selection.has(
+				p.id
+			)
+				? 'border-brand bg-brand text-primary-foreground'
+				: 'border-border text-muted-foreground hover:text-foreground'}"
+		>
+			<Check class="size-3" />
+		</button>
+	{:else if column.key === 'photo'}
+		<img
+			src={p.src}
+			alt=""
+			width={p.width}
+			height={p.height}
+			loading="lazy"
+			class="h-10 w-14 rounded border border-border object-cover"
+		/>
+	{:else if column.key === 'alt'}
+		<a href="/photos/{p.id}" class="flex min-w-0 flex-col transition-colors hover:text-brand">
+			<span class="truncate text-[13px] leading-[18px] font-medium text-foreground">
+				{p.alt || 'Untitled image'}
+			</span>
+			<span class="truncate font-mono text-[10px] text-muted-foreground">{fileOf(p)}</span>
+		</a>
+	{:else if column.key === 'collection'}
+		<Combobox
+			items={data.collections.map((c) => ({ name: c.name, count: c.photos }))}
+			multiple={false}
+			selected={p.collection ? [p.collection] : []}
+			emptyLabel="Uncategorized"
+			noneLabel="Uncategorized"
+			create={(n) => client.createCollection(n)}
+			onchange={(next) => void patch(p.id, { collection: next[0] ?? null })}
+		/>
+	{:else if column.key === 'gallery'}
+		<span class="flex items-center gap-5">
+			<button
+				type="button"
+				onclick={() => void patch(p.id, { gallery: !p.gallery })}
+				aria-pressed={p.gallery}
+				aria-label={p.gallery
+					? `Remove ${p.alt || p.id} from gallery`
+					: `Add ${p.alt || p.id} to gallery`}
+				class="touch-target flex size-7 items-center justify-center rounded border transition-colors {p.gallery
+					? 'border-brand bg-accent text-foreground'
+					: 'border-border text-muted-foreground hover:text-foreground'}"
+			>
+				{#if p.gallery}<Eye class="size-3.5" />{:else}<EyeOff class="size-3.5" />{/if}
+			</button>
+			<button
+				type="button"
+				onclick={() => void copyLink(p)}
+				aria-label={`Copy link for ${p.alt || p.id}`}
+				title="Copy link"
+				class="touch-target flex size-7 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:text-foreground"
+			>
+				<Link class="size-3.5" />
+			</button>
+		</span>
+	{:else if column.key === 'dimensions'}
+		<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+			{p.width}×{p.height}
+		</span>
+	{:else}
+		<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+			{fmtDate(p.createdAt)}
+		</span>
+	{/if}
+{/snippet}
 
 {#if pickerOpen}
 	<ImagePicker

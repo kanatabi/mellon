@@ -58,6 +58,21 @@ export interface SlashEdit {
 }
 
 /**
+ * A markdown template edit, computed OFF the editor (the formatting
+ * toolbar's pure brain, `compose/markdown-templates.ts`): replace
+ * `[from, to)` with `insert`, then set the selection. Plain offsets over
+ * the whole document — no CodeMirror types, so the module stays
+ * offline-testable and the editor just dispatches the result.
+ */
+export interface TemplateEdit {
+	from: number;
+	to: number;
+	insert: string;
+	/** Post-edit selection; `head` omitted ⇒ a caret at `anchor`. */
+	selection: { anchor: number; head?: number };
+}
+
+/**
  * The handle passed to `onReady`. The first six methods are the ones
  * CodeMirrorEditor already exposes (scroll-sync + completion doors); the
  * last three are MarkdownEditor-level conveniences.
@@ -70,6 +85,13 @@ export interface EditorReadyApi {
 	topLine: () => number;
 	scrollToLine: (line: number) => void;
 	getScrollDom: () => HTMLElement | null;
+	/** The current main selection: offsets into the whole document plus the
+	 *  selected text — the toolbar's read door for computing templates. */
+	readSelection: () => { from: number; to: number; text: string };
+	/** Re-seat a captured selection (the toolbar's tap snapshot), clamped. */
+	restoreSelection: (sel: { from: number; to: number }) => void;
+	/** Dispatch a template edit (markdown-templates.ts) and refocus. */
+	applyTemplate: (edit: TemplateEdit) => void;
 	/** Focus the CodeMirror content. */
 	focus: () => void;
 	/** The current document (a fresh string). */

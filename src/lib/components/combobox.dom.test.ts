@@ -37,6 +37,35 @@ describe('the Combobox contract', () => {
 		});
 	});
 
+	it('the tag search renders ONE field surface — no border inside the input group', async () => {
+		render(Combobox, {
+			props: {
+				items: collections,
+				multiple: true,
+				selected: ['field-notes'],
+				onchange: () => {},
+				emptyLabel: 'choose tags'
+			}
+		});
+		document.body.querySelector('[data-slot="popover-trigger"]')?.closest('button')?.click();
+		await tick();
+		const input = (await waitFor(() => {
+			const el = document.querySelector('input[aria-label="Search"]') as HTMLInputElement | null;
+			expect(el).toBeTruthy();
+			return el!;
+		})) as HTMLInputElement;
+		// the search input is the inner control of the InputGroup; that group is
+		// the field surface. The input itself must not carry a second border.
+		const surface = input.closest('[data-slot="input-group"]') as HTMLElement;
+		expect(surface).toBeTruthy();
+		expect(surface.className).toContain('border');
+		// the inner control is borderless (the group draws the one hairline);
+		// border-0 = no width, so the leftover color token paints nothing
+		expect(input.className).toContain('border-0');
+		expect(input.className).not.toContain('border border-border');
+		expect(input.className).not.toContain('rounded-md');
+	});
+
 	it('multi mode APPENDS and stays open', async () => {
 		const onchange = vi.fn();
 		render(Combobox, {

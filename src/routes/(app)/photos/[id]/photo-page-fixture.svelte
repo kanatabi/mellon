@@ -2,30 +2,49 @@
 	smoke (the v4.0.0 hydration 500: `bind:ref={undefined}` against the
 	cast's `ref = $bindable(null)`). The exif prop serves the EXIF block's
 	two states: absent (default) = the honest empty state; a capture object
-	= the rows. -->
+	= the rows. The rest shape the page header and the metadata pane. -->
 <script lang="ts">
 	import PhotoPage from './+page.svelte';
 
-	interface Props {
-		exif?: Record<string, unknown> | null;
+	interface FixtureReference {
+		slug: string;
+		title: string;
 	}
 
-	let { exif = null }: Props = $props();
+	interface Props {
+		exif?: Record<string, unknown> | null;
+		alt?: string;
+		src?: string;
+		gallery?: boolean;
+		collection?: string | null;
+		collections?: Array<{ name: string; photos: number }>;
+		references?: FixtureReference[];
+	}
+
+	let {
+		exif = null,
+		alt = 'a fixture photo',
+		src = 'http://localhost/api/media/hero.webp',
+		gallery = false,
+		collection = null,
+		collections = [],
+		references = []
+	}: Props = $props();
 
 	const data = $derived({
 		photo: {
 			id: 'p1',
-			src: 'http://localhost/api/media/p1',
-			alt: 'a fixture photo',
+			src,
+			alt,
 			width: 4,
 			height: 3,
 			exif,
-			gallery: false,
-			collection: null,
-			createdAt: '2026-11-21'
+			gallery,
+			collection,
+			createdAt: '2026-11-21T12:00:00Z'
 		},
-		collections: [],
-		references: []
+		collections,
+		references
 	} as never);
 </script>
 

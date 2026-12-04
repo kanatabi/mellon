@@ -27,6 +27,15 @@ export const variables = defineEnvVars({
 			'gets the staging service; same image as production, different env. ' +
 			'Path classes live in src/lib/api/routing.ts.'
 	},
+	PUBLIC_SITE_URL: {
+		schema: (value) => value,
+		description:
+			'Canonical public origin of this environment’s blog (scheme + host, no trailing ' +
+			'slash): https://gofar.id in production, https://staging.gofar.id in staging. ' +
+			'SERVER-SIDE ONLY: the posts desk composes the share card’s absolute post URL ' +
+			'from it. Unset = no share control is offered (the console cannot know a public ' +
+			'URL, and one is never guessed).'
+	},
 	PORTAL_ENV: {
 		schema: (value) => value,
 		description:

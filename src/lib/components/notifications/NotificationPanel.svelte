@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { BellOff, CheckCheck } from 'lucide-svelte';
+	import { BellOff, X } from 'lucide-svelte';
 	import { client, errorText } from '#lib/api/client.ts';
 	import type { NotificationItem } from '#lib/api/types.ts';
+	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { isSameOriginPath, renderNotificationBody } from '#lib/notifications/render.ts';
@@ -14,6 +15,9 @@
 	 * the panel IS the refresh trigger — each open fetches a fresh page.
 	 * Lumen's copy is rendered as-is (ghost-field); bodies pass through the
 	 * shared sanitizer; click-through accepts same-origin paths only.
+	 * Frame anatomy (07 Notifications): the 15px head with the X door, the
+	 * unread count and Mark-all-read on the sub line, 12px titles with the
+	 * amber unread dot, and the quiet muted foot.
 	 */
 	interface Props {
 		/** The bell's current unread count — gates the "mark all" action. */
@@ -119,24 +123,36 @@
 </script>
 
 <div class="flex max-h-[min(75vh,32rem)] flex-col">
-	<div class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-		<h2 class="text-sm font-semibold text-foreground">Notifications</h2>
-		<Button
+	<div class="flex shrink-0 items-center justify-between gap-3 px-3.5 pt-3.5 pb-2">
+		<h2 class="text-[15px] leading-5 font-semibold text-foreground">Notifications</h2>
+		<Popover.Close
+			class="grid size-6.5 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+		>
+			<X class="size-3.5" aria-hidden="true" />
+			<span class="sr-only">Close notifications</span>
+		</Popover.Close>
+	</div>
+	<div class="flex shrink-0 items-center justify-between gap-3 px-3.5 pb-2.5">
+		<p class="text-[11px] leading-4 text-muted-foreground">{unread} unread</p>
+		<button
 			type="button"
-			variant="soft"
-			size="xs"
-			class="gap-1.5 text-[11px] text-muted-foreground"
+			data-slot="mark-all-read"
+			class="rounded-sm text-[11px] leading-4 font-medium text-foreground transition-colors hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
 			disabled={unread === 0 || loading || markingAll}
 			onclick={() => void markAll()}
 		>
-			<CheckCheck class="size-3" aria-hidden="true" />
 			Mark all read
-		</Button>
+		</button>
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-border">
 		{#if loading}
-			<div class="space-y-4 p-4" role="status" aria-busy="true" aria-label="Loading notifications">
+			<div
+				class="space-y-4 p-3.5"
+				role="status"
+				aria-busy="true"
+				aria-label="Loading notifications"
+			>
 				{#each [0, 1, 2] as i (i)}
 					<div class="space-y-2">
 						<Skeleton class="h-3 w-2/3" />
@@ -145,17 +161,17 @@
 				{/each}
 			</div>
 		{:else if loadError}
-			<div class="space-y-2 p-4">
-				<p class="text-sm text-muted-foreground">couldn't load notifications</p>
+			<div class="space-y-2 p-3.5">
+				<p class="text-[13px] text-muted-foreground">couldn't load notifications</p>
 				<p class="font-mono text-[11px] break-words text-muted-foreground">{loadError}</p>
 				<Button type="button" variant="quiet" class="mt-1 px-2.5 py-1" onclick={() => void load()}>
 					Try again
 				</Button>
 			</div>
 		{:else if items.length === 0}
-			<div class="flex flex-col items-center gap-2 px-4 py-10 text-center text-muted-foreground">
+			<div class="flex flex-col items-center gap-2 p-3.5 py-10 text-center text-muted-foreground">
 				<BellOff class="size-5" aria-hidden="true" />
-				<p class="text-sm">You're all caught up.</p>
+				<p class="text-[13px]">You're all caught up.</p>
 			</div>
 		{:else}
 			<ul aria-label="Notifications">
@@ -163,50 +179,53 @@
 					{@const target = typeof item.payload?.url === 'string' ? item.payload.url : null}
 					{@const opens = target !== null && isSameOriginPath(target)}
 					{@const rowUnread = item.readAt === null}
-					<li class="border-b border-border/60 last:border-b-0">
+					<li class="border-b border-border last:border-b-0">
 						<!-- A row is a button-shaped target (the house clickable-row
 						     pattern): Enter/Space mirror the click; nested body links
-						     keep their own navigation. The popover owns Esc/outside. -->
+						     keep their own navigation. The popover owns Esc/outside.
+						     The amber dot is the unread mark — the only unread wash
+						     is the dot itself, per the frame. -->
 						<div
 							role="button"
 							tabindex="0"
 							data-slot="notification-row"
 							data-unread={rowUnread ? 'true' : undefined}
-							class="flex cursor-pointer items-start gap-2.5 px-4 py-3 transition-colors outline-none last:border-b-0 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset {rowUnread
-								? 'bg-brand/5'
-								: ''}"
+							class="flex cursor-pointer items-start gap-2.5 px-3.5 py-3 transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset"
 							onclick={(e) => onRowClick(e, item)}
 							onkeydown={(e) => onRowKey(e, item)}
 						>
 							<span
 								aria-hidden="true"
-								class="mt-1.5 size-1.5 shrink-0 rounded-full {rowUnread
-									? 'bg-brand'
+								class="mt-[5px] size-1.5 shrink-0 rounded-full {rowUnread
+									? 'bg-accent-amber'
 									: 'bg-transparent'}"
 							></span>
 							<div class="min-w-0 flex-1">
 								<div class="flex items-baseline justify-between gap-3">
 									<p
-										class="truncate text-sm {rowUnread
-											? 'font-semibold text-foreground'
-											: 'text-muted-foreground'}"
+										class="truncate text-xs text-foreground {rowUnread
+											? 'font-semibold'
+											: 'font-medium'}"
 									>
 										{item.title}
 									</p>
 									<time
 										datetime={item.createdAt}
-										class="shrink-0 font-mono text-[10px] text-muted-foreground"
+										class="shrink-0 font-mono text-[10px] leading-4 text-muted-foreground"
 									>
 										{relativeTime(item.createdAt)}
 									</time>
 								</div>
 								{#if item.html}
 									<div
-										class="notification-body mt-1 text-xs/relaxed break-words text-muted-foreground [&_a]:text-brand [&_a]:underline [&_a]:underline-offset-2 [&_b]:font-semibold [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono"
+										class="notification-body mt-[3px] text-[11px] leading-[15px] break-words text-muted-foreground [&_a]:text-brand [&_a]:underline [&_a]:underline-offset-2 [&_b]:font-semibold [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono"
 									>
 										<!-- eslint-disable-next-line svelte/no-at-html-tags -- item.html IS sanitized output of renderNotificationBody (DOMPurify + lumen's inline allowlist; href/style re-scoped), never raw wire HTML -->
 										{@html item.html}
 									</div>
+								{/if}
+								{#if item.app}
+									<p class="mt-[3px] text-[10px] leading-4 text-muted-foreground">{item.app}</p>
 								{/if}
 								{#if opens}
 									<span class="sr-only">opens {target}</span>
@@ -221,9 +240,25 @@
 
 	{#if actionError}
 		<p
-			class="shrink-0 border-t border-border px-4 py-2 text-[11px] break-words text-muted-foreground"
+			class="shrink-0 border-t border-border px-3.5 py-2 text-[10px] leading-4 break-words text-muted-foreground"
+			role="status"
 		>
 			mark all read failed — {actionError}
 		</p>
+	{/if}
+	{#if !loading && !loadError && items.length > 0}
+		<!-- The frame's quiet foot: the surface's rule on the left, the row
+		     count on the right — both real, nothing invented. -->
+		<div
+			class="flex shrink-0 items-center justify-between gap-3 bg-muted px-3.5 py-2.5"
+			data-slot="notification-foot"
+		>
+			<p class="text-[10px] leading-4 text-muted-foreground">
+				Newest first. Opening a row marks it read.
+			</p>
+			<p class="shrink-0 font-mono text-[10px] leading-4 text-muted-foreground">
+				{items.length} recent
+			</p>
+		</div>
 	{/if}
 </div>

@@ -30,9 +30,9 @@ describe('the widget picker (Round D)', () => {
 			}
 		});
 		expect(open(c)).toBeTruthy();
-		// four rows, zero canvas bodies — the previews mount the REAL
+		// five rows, zero canvas bodies — the previews mount the REAL
 		// bodies in preview mode (placeholder content, no fetch)
-		expect(c.getAllByLabelText(/widget row/)).toHaveLength(4);
+		expect(c.getAllByLabelText(/widget row/)).toHaveLength(5);
 		// the posts preview shows the real row shape: status pill chrome
 		expect(c.container.textContent?.toLowerCase()).toContain('draft');
 		// the placeholder bars must RENDER — percentage widths need a
@@ -122,8 +122,11 @@ describe('the widget picker (Round D)', () => {
 				onClose: () => {}
 			}
 		});
-		expect(c.getAllByLabelText(/widget row/)).toHaveLength(1);
+		// the tasks family opens BOTH tasks cards: the Needs-you summary
+		// (any-of across content/tasks/secrets) and the Tasks desk
+		expect(c.getAllByLabelText(/widget row/)).toHaveLength(2);
 		expect(row(c, 'Tasks')).toBeTruthy();
+		expect(row(c, 'Needs you')).toBeTruthy();
 		expect(c.container.textContent).toContain('needs tasks:create · tasks:update · tasks:manage');
 	});
 

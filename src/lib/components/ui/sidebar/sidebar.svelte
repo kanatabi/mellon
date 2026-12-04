@@ -12,14 +12,22 @@
 		collapsible = 'offcanvas',
 		class: className,
 		children,
+		/** Forwarded to the mobile sheet's focus scope. */
+		onCloseAutoFocus,
+		/** Render the block's own mobile sheet. The nav rail opts out below
+		 *  lg because the shell mounts the designed More sheet instead; the
+		 *  other rails keep the default. */
+		mobileSheet = true,
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		side?: 'left' | 'right';
 		variant?: 'sidebar' | 'floating' | 'inset';
 		collapsible?: 'offcanvas' | 'icon' | 'none';
-		/** A2: forwarded to the mobile `Sheet.Root` — mellon returns focus to
-		 *  the hamburger when the USER closes the sheet (X / Esc / backdrop). */
+		/** Forwarded to the mobile `Sheet.Root` for close notifications. */
 		onOpenChange?: (open: boolean) => void;
+		/** Bits UI's close-auto-focus hook on the mobile sheet. */
+		onCloseAutoFocus?: (event: Event) => void;
+		mobileSheet?: boolean;
 	} = $props();
 
 	const sidebar = useSidebar();
@@ -37,32 +45,39 @@
 		{@render children?.()}
 	</div>
 {:else if sidebar.isMobile}
-	<Sheet.Root bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)} {...restProps}>
-		<Sheet.Content
-			bind:ref
-			data-sidebar="sidebar"
-			data-slot="sidebar"
-			data-mobile="true"
-			class={cn(
-				'w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden',
-				className
-			)}
-			style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
-			{side}
+	{#if mobileSheet}
+		<Sheet.Root
+			bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)}
+			{...restProps}
 		>
-			<Sheet.Header class="sr-only">
-				<Sheet.Title>Sidebar</Sheet.Title>
-				<Sheet.Description>Displays the mobile sidebar.</Sheet.Description>
-			</Sheet.Header>
-			<div class="flex h-full w-full flex-col">
-				{@render children?.()}
-			</div>
-		</Sheet.Content>
-	</Sheet.Root>
+			<Sheet.Content
+				bind:ref
+				data-sidebar="sidebar"
+				data-slot="sidebar"
+				data-mobile="true"
+				{onCloseAutoFocus}
+				class={cn(
+					'w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden',
+					className
+				)}
+				style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
+				{side}
+			>
+				<Sheet.Header class="sr-only">
+					<Sheet.Title>Sidebar</Sheet.Title>
+					<Sheet.Description>Displays the mobile sidebar.</Sheet.Description>
+				</Sheet.Header>
+				<div class="flex h-full w-full flex-col">
+					{@render children?.()}
+				</div>
+			</Sheet.Content>
+		</Sheet.Root>
+	{/if}
 {:else}
 	<!-- A2: `lg:block`/`lg:flex`, not the block's `md:*` — mellon's rail starts
-	     at lg (owner call 2026-11-08); below lg the hamburger + sheet own nav.
-	     IsMobile (hooks/is-mobile) is patched to the same 1024 line. -->
+	     at lg (owner call 2026-11-08); below lg the dock's More slot + More
+	     sheet own nav. IsMobile (hooks/is-mobile) is patched to the same 1024
+	     line. -->
 	<div
 		bind:this={ref}
 		class="group peer hidden text-sidebar-foreground lg:block"

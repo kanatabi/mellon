@@ -320,7 +320,7 @@
 				type="button"
 				onclick={onDelete}
 				aria-label={`Delete ${def.title} from the dashboard`}
-				title="Delete from the dashboard (re-add from the Add Widget panel)"
+				title="Delete from the dashboard (re-add from the Add widget panel)"
 				class="rounded-full p-1 text-muted-foreground/50 transition-colors hover:text-danger"
 			>
 				<Trash2 class="size-3.5" />

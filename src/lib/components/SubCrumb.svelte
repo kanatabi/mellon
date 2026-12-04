@@ -7,8 +7,10 @@
 	 * topbar — sub-pages carry their own, ABOVE the title block, naming only
 	 * the PARENT (parent pages show none). Grammar follows the photo detail's
 	 * original crumb: mono-xs muted, lowercase label, chevron onward. The
-	 * editor stops at the chevron (the title below is the current crumb);
-	 * pages with no on-canvas title pass their current crumb as children.
+	 * page's own title is the current crumb (no second hop); pages with no
+	 * on-canvas title pass their current crumb as children. The post editor
+	 * does not use this line — its compose head carries the parent hop as a
+	 * Back control beside the inline title.
 	 */
 	interface Props {
 		href: string;

@@ -5,11 +5,12 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
+	import StatusBadge from '#lib/components/content/status-badge.svelte';
 	import ColorPicker from '#lib/components/ColorPicker.svelte';
 	import { CORE_TOKENS, type CoreToken } from '#lib/theme-registry.ts';
 	import { slugify, ThemeValidationError, validateCustomTheme } from '#lib/custom-theme.ts';
 	import { customThemes, getCustomTheme, saveCustomTheme } from '#lib/custom-themes.svelte.ts';
-	import { reapplyThemeVars, setTheme } from '#lib/theme-state.svelte.ts';
+	import { reapplyThemeVars, setTheme, themeState } from '#lib/theme-state.svelte.ts';
 	import { computedTokens, readThemeTokens } from '#lib/theme-css.ts';
 	import ThemePane from '#lib/components/ThemePane.svelte';
 	import type { ThemeId, ThemeMode } from '#lib/theme.ts';
@@ -167,6 +168,10 @@
 	 *  a reload, so a hard close heals itself on the next paint. */
 	$effect(() => {
 		if (!live) return;
+		// `system` follows the OS: an OS flip re-resolves data-mode and the
+		// shared apply seam (which repaints the STORED theme). Re-read the
+		// draft on that flip so a live edit is never left overwritten.
+		void themeState.resolvedMode;
 		const draft = tokens[editMode];
 		const el = document.documentElement;
 		for (const t of CORE_TOKENS) {
@@ -201,7 +206,9 @@
 			const theme = validateCustomTheme({ id: finalId, name: n, tokens });
 			saveCustomTheme(theme);
 			setTheme(theme.id);
-			void goto('/settings');
+			// the editor is reached FROM Appearance; saving returns to the
+			// specimen + library, not to the directory.
+			void goto('/settings/appearance');
 		} catch (e) {
 			issues = e instanceof ThemeValidationError ? e.issues : ['could not save'];
 		}
@@ -228,9 +235,9 @@
 	     verb. No mismatched pill heights. -->
 	<div class="flex items-center gap-2">
 		<a
-			href="/settings"
-			aria-label="Back to settings"
-			title="Back to settings"
+			href="/settings/appearance"
+			aria-label="Back to appearance"
+			title="Back to appearance"
 			class="grid size-8 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground"
 		>
 			<ArrowLeft class="size-4" />
@@ -244,6 +251,21 @@
 				class="w-full truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-2xl font-semibold tracking-tight text-foreground transition-colors outline-none placeholder:text-muted-foreground/40 hover:border-border focus:border-brand"
 			/>
 		</label>
+		{#if !existingId}
+			<StatusBadge label="Draft" tone="attention" />
+		{/if}
+		<button
+			type="button"
+			aria-pressed={live}
+			onclick={() => (live = !live)}
+			class="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors {live
+				? 'border-brand/40 bg-accent text-foreground'
+				: 'border-border bg-card text-muted-foreground hover:text-foreground'}"
+			title={live ? 'Stop painting the draft over the app' : 'Preview the draft on the app'}
+		>
+			<span class="size-2 rounded-full {live ? 'bg-brand' : 'bg-muted-foreground/50'}"></span>
+			Live preview
+		</button>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
 				aria-label="Theme draft actions"
@@ -264,20 +286,6 @@
 					<RotateCcw class="mr-2 inline size-3.5" />
 					Reset to fork base
 				</DropdownMenu.Item>
-				<DropdownMenu.Separator class="my-1" />
-				<!-- preview live rides here (the diff page's 'Changed only'
-				     pattern): a checked menu item, not a form row — the
-				     panes own the editing switch -->
-				<DropdownMenu.CheckboxItem
-					checked={live}
-					onCheckedChange={(v) => {
-						if (v !== undefined) live = v;
-					}}
-					closeOnSelect={false}
-					class="rounded-md py-1.5 text-xs"
-				>
-					Preview live
-				</DropdownMenu.CheckboxItem>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button type="button" variant="primary" onclick={save}>Save theme</Button>
@@ -285,7 +293,7 @@
 
 	<!-- the preview is the CO-STAR: sticky ~460px column, first on
 	     mobile — and the panes ARE the editing switcher (click a pane to
-	     edit that half); the live toggle lives in the ⋯ menu -->
+	     edit that half); the visible header toggle owns live preview -->
 	<div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_460px]">
 		<div class="order-1 flex flex-col gap-3 lg:order-2">
 			<div class="flex flex-col gap-2 lg:sticky lg:top-4">
@@ -304,6 +312,20 @@
 							.map(([k, v]) => `--${k}: ${v}`)
 							.join('; ')}
 					>
+						<span class="mb-2 flex items-center justify-between gap-2 px-0.5">
+							<span
+								class="text-[10px] leading-4 font-medium tracking-widest text-muted-foreground uppercase"
+							>
+								{m}
+							</span>
+							<span
+								class="font-mono text-[10px] leading-4 {editMode === m
+									? 'text-brand'
+									: 'text-muted-foreground/60'}"
+							>
+								{editMode === m ? 'editing' : 'click to edit'}
+							</span>
+						</span>
 						<!-- the shared pane: the complete inventory, painted from the
 					     draft (the theme card shows the same component) -->
 						<ThemePane tokens={pane} />

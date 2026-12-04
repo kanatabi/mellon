@@ -1,15 +1,16 @@
 <script lang="ts">
-	import { CircleCheck, CircleAlert, TriangleAlert, X } from 'lucide-svelte';
+	import { CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-svelte';
 	import { fly } from 'svelte/transition';
 	import { dismissFlash, flashState } from '#lib/flash.svelte.ts';
 
 	/**
-	 * THE SNACKBAR v2 (the flash round, 2026-11-22): the shadcn Alert's
-	 * anatomy as a floating card — the circled leading icon, the bold
-	 * title, the muted description lines, the dismiss — bottom-RIGHT
-	 * (the owner's spec), ~360px, easily visible. The danger kind is
-	 * sticky (an error must not dissolve while unread); the actionable
-	 * kinds carry their in-card button (the save conflict's diff door).
+	 * THE SNACKBAR v3 (the fidelity round, frame 01 Snackbars): the flash
+	 * round's anatomy rebuilt to the frame — a 360px card floating 40px off
+	 * the corner, a 26px icon TILE that carries the kind (the success tile
+	 * on the quiet brand surface, the others on the muted surface), the
+	 * 11px bold title, the 10px description lines, the accent-colored in-card
+	 * action, and the small dismiss. The danger kind is sticky (an error must
+	 * not dissolve while unread); the actionable kinds carry their action.
 	 * ONE instance, mounted in the app layout.
 	 */
 	const f = $derived(flashState.current);
@@ -17,39 +18,46 @@
 
 {#if f}
 	<div
-		class="fixed right-6 bottom-6 z-50 w-[22rem] max-w-[calc(100vw-3rem)]"
+		class="fixed right-10 bottom-10 z-50 w-[360px] max-w-[calc(100vw-2rem)]"
 		transition:fly={{ x: 24, duration: 200 }}
 	>
 		<div
 			role={f.kind === 'danger' ? 'alert' : 'status'}
-			class="flex items-start gap-3 rounded-xl border bg-card p-4 pr-2 shadow-sm {f.kind ===
-			'danger'
-				? 'border-danger/50'
-				: f.kind === 'warn'
-					? 'border-accent'
-					: 'border-border'}"
+			class="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3 shadow-[0_12px_32px_rgba(23,21,33,0.15)]"
 		>
-			<div class="pt-0.5">
+			<!-- The kind's tile: ok on the quiet brand surface with the positive
+			     mark; warn/danger on the muted surface with their marks. -->
+			<div
+				class="grid size-6.5 shrink-0 place-items-center rounded-md {f.kind === 'ok'
+					? 'bg-accent-subtle'
+					: 'bg-muted'}"
+			>
 				{#if f.kind === 'danger'}
-					<TriangleAlert class="size-4.5 text-danger" aria-hidden="true" />
+					<TriangleAlert class="size-[13px] text-danger" aria-hidden="true" />
 				{:else if f.kind === 'warn'}
-					<CircleAlert class="size-4.5 text-accent-amber" aria-hidden="true" />
+					<CircleAlert class="size-[13px] text-accent-amber" aria-hidden="true" />
 				{:else}
-					<CircleCheck class="size-4.5 text-brand" aria-hidden="true" />
+					<CircleCheck class="size-[13px] text-diff-add" aria-hidden="true" />
 				{/if}
 			</div>
 			<div class="min-w-0 flex-1">
-				<p class="text-sm font-medium text-foreground">{f.title}</p>
+				<p class="text-[11px] leading-4 font-semibold text-foreground">{f.title}</p>
 				{#if f.description}
-					<p class="mt-0.5 text-sm leading-relaxed text-muted-foreground">{f.description}</p>
+					<p class="mt-0.5 text-[10px] leading-[15px] break-words text-muted-foreground">
+						{f.description}
+					</p>
 				{/if}
 				{#if f.action}
 					<button
 						type="button"
-						class="mt-2 rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-muted-foreground hover:text-foreground"
+						class="mt-1 text-[10px] leading-4 font-medium text-brand underline-offset-2 transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 						onclick={() => {
+							// Take the door from the module BEFORE dismissing: the
+							// derived card state re-evaluates the moment the flash
+							// retires, and the template's `f` would read null.
+							const action = flashState.current?.action;
 							dismissFlash();
-							f.action?.run();
+							action?.run();
 						}}
 					>
 						{f.action.label}
@@ -60,9 +68,9 @@
 				type="button"
 				onclick={dismissFlash}
 				aria-label="Dismiss notification"
-				class="rounded-full p-1.5 text-muted-foreground/60 transition-colors hover:text-foreground"
+				class="rounded-full p-1 text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
 			>
-				<X class="size-4" />
+				<X class="size-3" aria-hidden="true" />
 			</button>
 		</div>
 	</div>

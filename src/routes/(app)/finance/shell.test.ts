@@ -38,8 +38,18 @@ describe('finance desktop shell source contract', () => {
 		expect(source).toContain('if (id === planId) return;');
 		expect(source).toContain('replaceQuery({ view: next })');
 	});
+	it('does not advertise orphan table columns', () => {
+		expect(source).not.toContain('role="row"');
+		expect(source).not.toContain('role="columnheader"');
+	});
+
 	it('keeps the header and expense/plan dialogs wired', () => {
-		expect(source).toContain('text-2xl');
+		// the Finance title rides the Inter page-title scale: 20px phone,
+		// 24px desktop — the branded 30px exception is retired.
+		expect(source).toContain('text-xl leading-7');
+		expect(source).toContain('lg:text-2xl');
+		expect(source).not.toContain('font-brand');
+		expect(source).not.toContain('lg:text-[30px]');
 		expect(source).not.toContain('Workspace selector (mobile)');
 		expect(source).toContain('<PlanDialog');
 		expect(source).toContain('<ExpenseDialog');
@@ -60,17 +70,17 @@ describe('finance desktop shell source contract', () => {
 		expect(accountsLedger).toContain('role="tablist"');
 		expect(accountsLedger).toContain("tab = 'ledger'");
 	});
-	it('filters the sub-nav and write actions by effective permissions', () => {
+	it('filters the view strip and write actions by effective permissions', () => {
 		expect(source).toContain('visibleFinanceViews(');
-		expect(source).toContain('{#each availableViews as item');
+		expect(source).toContain('items={availableViews}');
 		expect(source).toContain('(planCanWrite || (selected?.permissions.budgetWrite ?? false))');
 		expect(source).toContain("availableViews.some((item) => item.id === 'expenses')");
 		expect(source).toContain("class:hidden={effectiveView !== 'budget'}");
 		expect(source).toContain("effectiveView !== 'settings'");
 		expect(source).toContain('!selected.permissions.workspaceManage');
 		expect(source).not.toContain('<select');
-		expect(source).toContain('<WorkspaceSheet');
-		expect(source).toContain('<CreateSheet');
+		expect(source).toContain('<WorkspacePicker');
+		expect(source).toContain('<FinanceTabs');
 		expect(source).toContain('<CreateWorkspaceSheet');
 		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
 		expect(source).not.toContain("onNewWorkspace={() => setView('settings')}");
@@ -89,20 +99,18 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('<div class="flex flex-wrap items-center gap-2">');
 		expect(source).toContain('flex h-9 min-w-36 items-center');
 		expect(source).toContain('flex h-9 min-w-40 items-center');
-		expect(source).toContain('class="h-9 px-3"');
+		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
 	});
 
-	it('summarises the period with StatCards in IDR', () => {
-		expect(source).toContain("import StatCard from '#lib/components/finance/StatCard.svelte'");
-		expect(source).toContain('label="Planned income"');
-		expect(source).toContain('label="Allocated"');
-		expect(source).toContain("unallocatedPreview < 0 ? 'Over-allocated' : 'Unallocated'");
-		expect(source).toContain('label="Spent"');
-		expect(source).toContain('`IDR ${format(budget.plannedIncomeMinor)}`');
-		expect(source).toContain('`IDR ${format(budget.spentMinor)}`');
-		expect(source).toContain("tone={unallocatedPreview < 0 ? 'danger' : 'default'}");
-		expect(source).toContain('No planned income is set for this period.');
-		expect(source).toContain('help="Income expected for this period."');
+	it('summarises the period in the allocation header', () => {
+		expect(source).toContain('Unallocated');
+		expect(source).toContain('of {format(budget.plannedIncomeMinor)} planned income');
+		expect(source).toContain('{format(budget.allocatedMinor)} planned');
+		expect(source).toContain('reading spending…');
+		expect(source).toContain('budgetGroups');
+		expect(source).toContain('budgetPct');
+		expect(source).toContain('budgetSpentTotal === null');
+		expect(source).toContain('over-allocated');
 		expect(source).not.toContain('planned {budget.plannedIncomeMinor}');
 	});
 
@@ -125,11 +133,10 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).toContain('expandLine(lineID)');
 	});
 
-	it('uses ghost auto-width MoneyInputs for budget money fields', () => {
+	it('uses bounded cell MoneyInputs for budget money fields', () => {
 		expect(source).toContain("import MoneyInput from '#lib/components/finance/MoneyInput.svelte'");
-		expect(source).toContain('variant="ghost"');
-		expect(source).toContain('autoWidth');
-		expect(source).toContain('minWidth={80}');
+		expect(source).toContain('variant="cell"');
+		expect(source).toContain('class="w-full"');
 		expect(source).toContain('bind:value={lineAmounts[line.id]}');
 		expect(source).toContain('bind:value={subItemAmounts[sub.id]}');
 		expect(source).toContain('bind:value={subItemAmount}');
@@ -142,32 +149,63 @@ describe('finance shell polish (Stream A)', () => {
 		expect(source).not.toContain('ensurePeriods');
 	});
 
-	it('gives archive a danger accent and the copy mode a human label', () => {
+	it('gives archive a danger accent and keeps both plan doors', () => {
 		expect(source).toContain('variant="danger"');
-		expect(source).toContain('copyModeLabel(selectedPlan.budgetCopyMode)');
+		expect(source).toContain('Plan settings');
+		expect(source).toContain('Add category');
 		expect(source).not.toContain('{selectedPlan.budgetCopyMode}');
 	});
 
-	it('feeds the dock four per-view icons and hides Settings behind the avatar', () => {
+	it('moves the views into the top strip and drops the Finance bottom dock', () => {
 		expect(source).toContain(
-			"const navItems = $derived(availableViews.filter((item) => item.id !== 'settings'))"
+			"import FinanceTabs from '#lib/components/finance/FinanceTabs.svelte'"
 		);
-		expect(source).toContain('icon: viewIcons[item.id]');
-		expect(source).toContain('overview: LayoutDashboard');
-		expect(source).toContain('budget: Wallet');
-		expect(source).toContain('expenses: Receipt');
-		expect(source).toContain('analysis: ChartPie');
-		expect(source).toContain('workspaceInitials={workspaceInitials(selected.name)}');
-		expect(source).toContain('onWorkspace={() => (workspaceSheetOpen = true)}');
-		expect(source).toContain("fabLabel={canAddExpense ? 'Create' : undefined}");
-		expect(source).toContain('onFab={canAddExpense ? () => (createSheetOpen = true) : undefined}');
-		expect(source).not.toContain('canOpenCreate');
+		expect(source).toContain(
+			'<FinanceTabs items={availableViews} active={effectiveView} onSelect={setView} />'
+		);
+		expect(source).not.toContain('AppTabBar');
+		expect(source).not.toContain('createSheetOpen');
+		expect(source).not.toContain('lg:grid-cols-[280px_1fr]');
+		expect(source).not.toContain('Finance sections');
+		// No dead dock reserve: the global dock branch owns the next inset.
+		expect(source).not.toContain('7rem');
+		expect(source).not.toContain('env(safe-area-inset-bottom)');
 	});
 
-	it('mounts the dock for the avatar even with no readable surface', () => {
-		// The avatar/sheet opener is gated on the workspace, not on views.
-		expect(source).toContain('{#if selected}\n\t\t<AppTabBar');
-		expect(source).not.toContain('{#if selected && availableViews.length > 0}');
+	it('hands the mobile FAB the same Add expense action and keeps one visible button', () => {
+		expect(source).toContain("import { registerDockFab } from '#lib/dock-fab.svelte.ts'");
+		expect(source).toContain("label: 'Add expense'");
+		expect(source).toContain('onclick: addExpense');
+		expect(source).toContain('() => canAddExpense');
+		expect(source).toContain('Boolean(selected?.permissions.expenseWrite)');
+		expect(source).toContain("availableViews.some((item) => item.id === 'expenses')");
+		// exactly one visible Add expense on mobile; the header keeps desktop
+		expect(source).toContain('class="h-9 px-3 max-lg:hidden"');
+	});
+
+	it('puts the workspace picker in the header, desktop popover and phone sheet in one door', () => {
+		expect(source).toContain('<WorkspacePicker');
+		expect(source).toContain('workspaces={data.workspaces}');
+		expect(source).toContain('currentId={selectedId}');
+		expect(source).toContain('onSelect={(id) => (selectedId = id)}');
+		expect(source).toContain("onSettings={() => setView('settings')}");
+		expect(source).toContain('onNewWorkspace={() => (createWorkspaceOpen = true)}');
+	});
+
+	it('loads the current month independently of the active view', () => {
+		expect(source).toContain('.financeOverview(workspaceID)');
+		expect(source).toContain('headerMonth = overview.month');
+		expect(source).toContain('monthLabel(selectedPeriod?.startsOn ?? headerMonth)');
+	});
+
+	it('uses the design header grammar: Finance, metadata, tabs', () => {
+		expect(source).toContain('<span class="lg:hidden">{viewTitle}</span>');
+		expect(source).toContain('<span class="hidden lg:inline">Finance</span>');
+		expect(source).toContain('subtitleParts');
+		expect(source).toContain('periodLabel');
+		expect(source).toContain('selected?.defaultCurrency ?? data.meta.defaultCurrency');
+		expect(source).not.toContain('API {data.meta.apiVersion}');
+		expect(source).not.toContain('Workspace selector');
 	});
 
 	it('marks destructive allocation actions as danger and labels the plan door honestly', () => {
