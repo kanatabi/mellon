@@ -81,6 +81,7 @@ export function renderNotificationBody(html: string): string {
 		RETURN_DOM_FRAGMENT: true
 	});
 
+	if (!fragment) return '';
 	const doc = fragment.ownerDocument;
 	if (!doc) return '';
 
