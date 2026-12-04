@@ -72,7 +72,12 @@ beforeEach(() => {
 	api.financeMembers.mockResolvedValue([member]);
 	api.financePeople.mockResolvedValue([]);
 	api.financeWorkspaceUpdate.mockResolvedValue({});
-	api.financeInviteCreate.mockResolvedValue({});
+	api.financeInviteCreate.mockResolvedValue({
+		id: 'i-1',
+		workspaceId: 'w-family',
+		role: 'admin',
+		createdAt: '2026-12-04T09:00:00Z'
+	});
 	page.url = new URL('http://localhost/finance?view=settings');
 });
 
@@ -126,6 +131,10 @@ describe('the Finance settings frame', () => {
 		await waitFor(() =>
 			expect(api.financeInviteCreate).toHaveBeenCalledWith('w-family', '@rina', 'admin')
 		);
+		// the frame's pending row appears with its resend/revoke doors
+		expect(await screen.findByText('@rina')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Resend' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Revoke' })).toBeTruthy();
 	});
 
 	it('keeps archive behind the confirm dialog', async () => {
